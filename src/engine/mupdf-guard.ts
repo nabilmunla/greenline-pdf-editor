@@ -33,7 +33,33 @@ export const mupdfStack = () => (sp() ? (SP!.value as number) : -1);
 /** restart well before the ~1,200 where corruption starts */
 export const MUPDF_ERROR_LIMIT = 400;
 
-const CLASSES = ['Document', 'PDFDocument', 'Page', 'PDFPage', 'PDFAnnotation', 'PDFWidget', 'PDFObject', 'PDFGraftMap', 'Font', 'Image', 'Pixmap', 'ColorSpace', 'Buffer', 'StructuredText', 'DrawDevice', 'Device', 'DisplayList', 'OutlineIterator', 'Link', 'Stream', 'Path', 'Text'];
+const CLASSES = ['Document', 'PDFDocument', 'Page', 'PDFPage', 'PDFAnnotation', 'PDFWidget', 'PDFObject', 'PDFGraftMap', 'Font', 'Image', 'Pixmap', 'ColorSpace', 'Buffer', 'StructuredText', 'DrawDevice', 'Device', 'DisplayList', 'OutlineIterator', 'Link', 'Stream', 'Path', 'Text', 'DocumentWriter'];
+
+/** one call into MuPDF, counted and its stack put back as the wrappers below do (shared by them) */
+function run<T>(key: string, f: () => T): T {
+  depth++;
+  // (the stack pointer as it was before the outermost call: put back after an error)
+  const sp0 = depth === 1 && sp() ? (SP!.value as number) : -1;
+  // counted once, where it leaves MuPDF (not again by every wrapper it passes through)
+  try { return f(); } catch (e) {
+    if (depth === 1) {
+      count++;
+      if (sp0 >= 0 && SP) { if (SP.value !== sp0) SP.value = sp0; } else leaks++;
+      if (trace) trace(key, e);
+    }
+    throw e;
+  } finally {
+    depth--;
+    if (gcEvery && depth === 0) { calls++; if (++since >= gcEvery && !pending) { pending = true; setImmediate(collect).unref?.(); } }
+  }
+}
+/**
+ * A constructor (or any call) made outside a guarded method: `new mupdf.Image(...)` and the like
+ * call MuPDF themselves and are not wrapped (a class can't be swapped for a wrapper in the module's
+ * exports) - one that throws leaked its stack, uncounted (0.14.2 fix). Wrap such a call in
+ * this at the places where a failure is expected.
+ */
+export function guarded<T>(fn: () => T): T { return run('new', fn); }
 
 /**
  * Tests only (the stress run, tests/run-suites.sh stress; PLAN 10.19): the garbage collector forced
@@ -81,23 +107,7 @@ export function guardMupdf(mupdf: typeof M) {
         if (!d || typeof d.value !== 'function' || !d.writable) continue;
         const f = d.value as (...a: unknown[]) => unknown;
         if ((f as { __guarded?: boolean }).__guarded) continue;
-        const g = function (this: unknown, ...a: unknown[]) {
-          depth++;
-          // (the stack pointer as it was before the outermost call: put back after an error)
-          const sp0 = depth === 1 && sp() ? (SP!.value as number) : -1;
-          // counted once, where it leaves MuPDF (not again by every wrapper it passes through)
-          try { return f.apply(this, a); } catch (e) {
-            if (depth === 1) {
-              count++;
-              if (sp0 >= 0 && SP) { if (SP.value !== sp0) SP.value = sp0; } else leaks++;
-              if (trace) trace(key, e);
-            }
-            throw e;
-          } finally {
-            depth--;
-            if (gcEvery && depth === 0) { calls++; if (++since >= gcEvery && !pending) { pending = true; setImmediate(collect).unref?.(); } }
-          }
-        };
+        const g = function (this: unknown, ...a: unknown[]) { return run(key, () => f.apply(this, a)); };
         (g as { __guarded?: boolean }).__guarded = true;
         try { Object.defineProperty(proto, key, { ...d, value: g }); } catch { /* frozen: leave it */ }
       }

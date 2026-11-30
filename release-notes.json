@@ -1,4 +1,23 @@
 {
+  "0.14.2": {
+    "Fixes": [
+      "Protect with a password, Remove hidden information and Print › Save as PDF no longer write over the PDF open in this tab or in another tab. They say so: choose another name.",
+      "Save As onto the file already open, with its name typed in other capitals (PLAN.pdf for plan.pdf), is now treated as the same file (Windows).",
+      "A save is no longer reported as failed when only the automatic recovery copy could not be removed afterwards.",
+      "If you kept editing while a save was running and the editing engine then restarted, the tab could be left with no document. A new recovery copy is now made after such a save, and if a copy can't be used the document comes back from the saved file (edits made after that save may be missing).",
+      "A digitally signed PDF: after deleting a page and then undoing it, saving adds the changes to the file again instead of rewriting it, so the undone deletion no longer breaks the signatures or shows that warning.",
+      "If Undo or Redo hit an error, the step could disappear from the list. It now stays there so it can be tried again.",
+      "Flatten no longer burns in or removes hidden comments, hidden form fields or file attachments. Batch flatten now burns in comments on layers that had no drawn appearance, and keeps hidden comments and file attachments instead of deleting them.",
+      "The list of links on a page could be out of date after the editing engine restarted, after a save, or while the page was being redrawn. It is now read again.",
+      "A page scale set while the editing engine was restarting could be used for measuring although it was not in the file. It now takes effect only once the document has it.",
+      "Callout comments made by some other programs had their arrow drawn off the page. It now points where it should.",
+      "Very long or very dense pages, and page numbers that start at a huge value, are now kept within set limits, so they no longer use unlimited memory (very large page numbers in roman numerals or letters are shown as plain numbers). Page pictures for reading scanned text are kept to a size the app can handle; pages up to A0 are read as before.",
+      "Pages, comments or pictures that cannot be drawn no longer leave memory behind each time. A temporary copy made for drawing that could not be opened is now deleted instead of being left on the disk.",
+      "Export to Word: logos and drawings on pages turned sideways now come out the right way round, not turned and stretched.",
+      "Export to Excel: in a line above or below a table, an amount followed by more text in the same column was lost. Both are now kept in the cell (the amount as a plain number, e.g. 1234 for 1,234.00).",
+      "Linux (.deb): the downloaded update is checked again (checksum) just before the package installer opens."
+    ]
+  },
   "0.14.1": {
     "Fixes": [
       "Scrolling or paging to another page of a heavy drawing at the same zoom could leave the new page waiting while the page you left finished drawing. The page you left now stops, so the new page starts sooner. A page still being opened can't be stopped part-way, so the first look at a very heavy page can still take a moment."

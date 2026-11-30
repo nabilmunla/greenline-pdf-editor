@@ -344,6 +344,48 @@ test('Word: a vector figure on a page printed sideways is cut from the right spo
   }
 });
 
+test('Word: a figure on a page printed sideways comes out turned with the page (DS 0.14.2 D20)', () => {
+  // (0.14.2 fix: the picture was cut upright from the sheet while its box
+  // is in the turned page - a quarter turn off and stretched.) A figure 140 x 80 pt whose half nearer
+  // the page's left as read is red, the other blue: the picture's left half is red, its shape the box's
+  for (const [tm, y0] of [['0 1 -1 0', 150], ['0 -1 1 0', 650]] as const) {
+    const make = (redTop: boolean) => {
+      const d = new mupdf.PDFDocument();
+      const F1 = d.addSimpleFont(new mupdf.Font('Helvetica'));
+      // two halves, each with a corner cut (not plain boxes: those are read as cell shading)
+      const top = '400 740 m 540 740 l 540 772 l 532 780 l 400 780 l h f ', bot = '400 700 m 532 700 l 540 708 l 540 740 l 400 740 l h f ';
+      let c = `1 0 0 rg ${redTop ? top : bot}0 0 1 rg ${redTop ? bot : top}0 g `;
+      for (let k = 0; k < 24; k++) c += `BT /F1 10 Tf ${tm} ${80 + k * 14} ${y0} Tm (Sideways words number ${k}) Tj ET `;
+      d.insertPage(-1, d.addPage([0, 0, 595, 842], 0, d.addObject({ Font: { F1 } }), c));
+      return mupdf.Document.openDocument(d.saveToBuffer('').asUint8Array().slice(), 'application/pdf');
+    };
+    const probe = new ExportJob(make(true), { format: 'docx' });
+    probe.read(0);
+    const tn = probe.pages[0].turned;
+    assert.ok(tn && tn.turn !== 2, 'the page was read a quarter turned');
+    // (a quarter turn up the sheet: the page's top is on the left as read; the other way, its bottom)
+    const j = new ExportJob(make(tn!.turn === 1), { format: 'docx' });
+    j.read(0);
+    const z = unzipSync(j.finish());
+    const png = Object.keys(z).filter((k) => /^word\/media\/.*\.png$/.test(k));
+    assert.equal(png.length, 1, 'one figure picture');
+    const px = new mupdf.Image(z[png[0]]).toPixmap();
+    const W = px.getWidth(), H = px.getHeight(), n = px.getNumberOfComponents(), data = px.getPixels();
+    // (the box as read: 80 wide, 140 tall, with the 2 pt margin round it)
+    assert.ok(Math.abs(W / H - 84 / 144) < 0.05, `the picture's shape is the box's: ${W} x ${H}, text matrix ${tm}`);
+    const share = (x0: number, x1: number, red: boolean) => {
+      let k = 0, all = 0;
+      for (let y = Math.floor(H * 0.1); y < H * 0.9; y++) for (let x = Math.floor(x0); x < x1; x++) {
+        const i = (y * W + x) * n; all++;
+        if (red ? data[i] > 200 && data[i + 2] < 80 : data[i + 2] > 200 && data[i] < 80) k++;
+      }
+      return k / all;
+    };
+    assert.ok(share(W * 0.1, W * 0.4, true) > 0.8, 'the left half is red, text matrix ' + tm);
+    assert.ok(share(W * 0.6, W * 0.9, false) > 0.8, 'the right half is blue, text matrix ' + tm);
+  }
+});
+
 test('Word: a table carried over a page break leaves out the repeated header even when OCR read it differently', () => {
   const mk = (rows: { head?: boolean; kind?: 'heading'; text: string[] }[]): Table => ({
     box: [50, 100, 560, 700], xs: [50, 300, 560], size: 9, page: 0, ruled: 'grid',

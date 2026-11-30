@@ -142,21 +142,24 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
       const pic: Pic = { box, full };
       pm.pics.push(pic);
       if (!o.pictures || full || bw < 6 || bh < 6) return;
+      let pix: mupdf.Pixmap | undefined, dev: mupdf.DrawDevice | undefined;
       try {
         const s = o.dpi / 72;
         const tw = Math.max(1, Math.min(4000, Math.round(bw * s))), th = Math.max(1, Math.min(4000, Math.round(bh * s)));
-        const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, tw, th], false);
+        pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, tw, th], false);
         pix.clear(255);
-        const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+        dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
         // page space -> picture pixels
         draw(dev, [tw / bw, 0, 0, th / bh, -box[0] * tw / bw, -box[1] * th / bh]);
         dev.close();
         const big = tw * th > 300_000;
         pic.data = (big ? pix.asJPEG(88) : pix.asPNG()).slice();
         pic.ext = big ? 'jpeg' : 'png';
-        dev.destroy?.();
-        pix.destroy?.();
-      } catch { /* a picture MuPDF can't draw: left out */ }
+      } catch { /* a picture MuPDF can't draw: left out */ } finally {
+        // (let go either way - #17)
+        dev?.destroy?.();
+        pix?.destroy?.();
+      }
     };
     const tbounds = (t: mupdf.Text, ctm: M): Box | null => {
       try { const b = t.getBounds(null as unknown as mupdf.StrokeState, ctm); return [b[0] - ox, b[1] - oy, b[2] - ox, b[3] - oy]; } catch { return null; }

@@ -14,7 +14,7 @@ import type { FileSpec, PdfDoc } from './doc';
 /** the printer driver's own preferences window exists only on Windows */
 const WINDOWS = /Windows/i.test(navigator.userAgent);
 import { PAPERS, paperName, sheetLayout, PRINT_BIG, printShare, type PrintOpts } from '../engine/printlayout';
-import { toRanges, paperSheets, samePath, pickPages } from './dlgutil';
+import { toRanges, paperSheets, copyTargetRefused, pickPages } from './dlgutil';
 import { PagePick } from './PagePick';
 
 export interface PrintSettings {
@@ -303,8 +303,8 @@ export function PrintDlg(p: Props) {
     const to = await gcc.saveDialog({ title: 'Save as PDF (as it would print)', name: doc.name.replace(/\.pdf$/i, '') + ' (print).pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (!to) return;
     // (the open PDF itself: replaced by its print version while its tab still held the old one - F16)
-    if (doc.path && samePath(to, doc.path)) { p.toast('That is the PDF itself – choose another name.', 'err'); return; }
-    if (p.openPaths.some((x) => samePath(to, x))) { p.toast('That file is open in another tab – choose another name.', 'err'); return; }
+    const no = copyTargetRefused(to, doc.path, p.openPaths);
+    if (no) { p.toast(no, 'err'); return; }
     stop.current = false;
     try {
       step('Making the PDF…');

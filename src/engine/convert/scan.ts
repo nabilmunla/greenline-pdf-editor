@@ -9,9 +9,16 @@ import type { FontTable } from './extract';
 export interface OcrIn { words: { text: string; box: number[]; conf: number }[]; angle: number }
 
 const DPI = 200;
+/** most pixels of the page picture (A0 at 200 dpi is 62 million: unchanged) - a long strip was drawn
+ *  at 200 dpi whatever its size (X1) */
+const OCR_MAX_PX = 64e6;
+/** pixels per page point of the page picture: 200 dpi, less for a page bigger than A0 */
+export function ocrScale(W: number, H: number): number {
+  return Math.min(DPI / 72, Math.sqrt(OCR_MAX_PX / Math.max(1, W * H)));
+}
 
 export function ocrPage(doc: mupdf.Document, pm: PageModel, o: OcrIn, fonts: FontTable, opts: ExportOpts): PageModel {
-  const s = DPI / 72;
+  const s = ocrScale(pm.w, pm.h);
   const W = pm.w, H = pm.h;
   const a = o.angle || 0;
   const cx = W / 2, cy = H / 2;
@@ -19,14 +26,19 @@ export function ocrPage(doc: mupdf.Document, pm: PageModel, o: OcrIn, fonts: Fon
   /** original page point -> straightened page point */
   const fwd = (x: number, y: number): [number, number] => [cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca];
   // ---------------------------------------------------------------- the picture, straightened
-  const pw = Math.round(W * s), ph = Math.round(H * s);
+  let pw = Math.round(W * s), ph = Math.round(H * s);
+  // (at the cap, rounding up would pass it)
+  if (pw * ph > OCR_MAX_PX) { pw = Math.floor(W * s); ph = Math.floor(H * s); }
   let rgb: Uint8ClampedArray | null = null;
+  let ink = new Uint8Array(0); // 1 dark neutral, 2 coloured ink
+  // (let go whatever happens: a page that could not be drawn kept all three - #16)
+  let page: mupdf.Page | null = null, pix: mupdf.Pixmap | null = null, dev: mupdf.DrawDevice | null = null;
   try {
-    const page = doc.loadPage(pm.i);
+    page = doc.loadPage(pm.i);
     const b = page.getBounds();
-    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pw, ph], false);
+    pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pw, ph], false);
     pix.clear(255);
-    const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+    dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
     // page -> origin at the page corner -> turn about the centre -> pixels
     let m = mupdf.Matrix.translate(-b[0] - cx, -b[1] - cy);
     m = mupdf.Matrix.concat(m, mupdf.Matrix.rotate((a * 180) / Math.PI));
@@ -37,18 +49,18 @@ export function ocrPage(doc: mupdf.Document, pm: PageModel, o: OcrIn, fonts: Fon
     const n = pix.getNumberOfComponents(), src = pix.getPixels();
     rgb = new Uint8ClampedArray(pw * ph * 3);
     for (let i = 0, j = 0; i < pw * ph; i++, j += n) { rgb[i * 3] = src[j]; rgb[i * 3 + 1] = src[j + 1]; rgb[i * 3 + 2] = src[j + 2]; }
-    dev.destroy?.();
-    pix.destroy?.();
-    page.destroy?.();
-  } catch { rgb = null; }
-  const ink = new Uint8Array(pw * ph); // 1 dark neutral, 2 coloured ink
-  if (rgb) {
+    ink = new Uint8Array(pw * ph);
     for (let i = 0; i < pw * ph; i++) {
       const r = rgb[i * 3], g = rgb[i * 3 + 1], bl = rgb[i * 3 + 2];
       const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
       const lum = (r * 77 + g * 150 + bl * 29) >> 8;
       if (lum < 165) ink[i] = mx - mn > 55 && mx > 70 ? 2 : 1;
     }
+  } catch { rgb = null; ink = new Uint8Array(0); }
+  finally {
+    try { dev?.destroy?.(); } catch { /* gone */ }
+    try { pix?.destroy?.(); } catch { /* gone */ }
+    try { page?.destroy?.(); } catch { /* gone */ }
   }
   const rulings = rgb ? findLines(ink, pw, ph, s) : [];
   // ---------------------------------------------------------------- words
@@ -277,7 +289,9 @@ export function arialEm(t: string): number {
 function findLines(ink: Uint8Array, W: number, H: number, s: number): Ruling[] {
   const out: Ruling[] = [];
   const dark = (x: number, y: number) => ink[y * W + x] === 1;
-  const gap = 2;
+  // (the pixel sizes below are of a 200 dpi picture: a page bigger than A0 is drawn at less - ocrScale)
+  const k = s / (DPI / 72);
+  const gap = Math.max(1, Math.round(2 * k));
   for (const o of ['h', 'v'] as const) {
     const A = o === 'h' ? H : W; // lines along the other axis
     const B = o === 'h' ? W : H;
@@ -306,10 +320,11 @@ function findLines(ink: Uint8Array, W: number, H: number, s: number): Ruling[] {
     done.push(...active);
     for (const sg of done) {
       const thick = sg.c1 - sg.c0 + 1;
-      if (thick > 7) continue; // a black block, not a line
+      if (thick > 7 * k) continue; // a black block, not a line
       // thin: little ink just beside it along its length (text rows are ink above and below)
       let side = 0, tot = 0;
-      for (const cc of [sg.c0 - 3, sg.c1 + 3]) {
+      const off = Math.max(1, Math.round(3 * k));
+      for (const cc of [sg.c0 - off, sg.c1 + off]) {
         if (cc < 0 || cc >= A) continue;
         for (let t = sg.a; t <= sg.b; t += 2) { tot++; if (o === 'h' ? dark(t, cc) : dark(cc, t)) side++; }
       }

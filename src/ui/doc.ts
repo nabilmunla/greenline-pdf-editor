@@ -7,6 +7,7 @@ import { tiles } from './tiles';
 import { offOf } from '../engine/off';
 import { forgetDragged } from './pagedrag';
 import { fileArg, isEngineDown, engineDown, type FileRef } from '../engine/rpc';
+import { samePath } from './dlgutil';
 import type { LinkView } from './linkview';
 import type { LockedBig } from '../engine/mu';
 import type { AnnotData, PageInfo, AnnotSpec, Rect, Pt, TBlock, TextStyle, PageMark, MarkContext, SaveOpts, OutNode, LayerInfo } from '../engine/mu';
@@ -293,7 +294,9 @@ export class PdfDoc {
     // dropMerged answer that comes meanwhile)
     if (!(src instanceof Uint8Array)) this.opening.add(src);
     try { await Promise.all(renderers.map((w) => w.call('open', [this.id, toArg(src), this.password]))); }
-    catch (e) { if (this.closed) { this.dropCopy(src); return; } throw e; }
+    // (not opened: the copy is never used - deleted, it was left in the work folder; #11. The files
+    // it shares with the copy still in use stay)
+    catch (e) { if (this.closed) { this.dropCopy(src); return; } this.dropCopy(src, true); throw e; }
     // (nothing awaited from here to `drawSrc = src` below: no dropMerged answer comes in between)
     finally { this.opening.delete(src as FileSpec); }
     if (this.closed) {
@@ -322,6 +325,9 @@ export class PdfDoc {
       this.crev = this.pages.map(nextRev);
       tiles.dropRevs(this.id, new Set(old));
       this.charCache.clear();
+      // (links too: read from the older copy meanwhile - #10)
+      this.linkCache.clear();
+      this.baseRev++;
       this.emit();
     }
   }
@@ -357,9 +363,11 @@ export class PdfDoc {
   }
   private srcPath() { return this.src && !(this.src instanceof Uint8Array) ? this.src.path : ''; }
   /** a drawing copy that is not going to be used: its temp files go (never the document's own file) */
-  private dropCopy(src: FileSpec | Uint8Array) {
+  private dropCopy(src: FileSpec | Uint8Array, open = false) {
     if (src instanceof Uint8Array) return;
-    const t = tempsOf(src).filter((x) => x !== this.srcPath() && !this.engineReads.has(x));
+    // (open: the tab is still open - not the files its current drawing copy or its other copies hold)
+    const held = open ? new Set([...this.temps, ...this.keptTemps, ...this.displayTemps, ...tempsOf(this.drawSrc instanceof Uint8Array ? null : this.drawSrc), ...[...this.opening].filter((s) => s !== src).flatMap((s) => tempsOf(s))]) : null;
+    const t = tempsOf(src).filter((x) => x !== this.srcPath() && !this.engineReads.has(x) && !held?.has(x));
     if (t.length) void gcc.dropTemp(t);
   }
   /** the drawing engines may not have the latest content (a redraw after a change failed):
@@ -419,11 +427,22 @@ export class PdfDoc {
    * the last recovery copy, or from its file. Undo history is gone.
    */
   async reopenAfterCrash() {
-    const rec = this.lastRecovery;
-    const from: FileSpec | Uint8Array | null = rec ? (rec.base ? { path: rec.base.path, size: rec.base.size, delta: rec.file } : { path: rec.file }) : this.src;
+    let rec = this.lastRecovery;
+    let from: FileSpec | Uint8Array | null = rec ? (rec.base ? { path: rec.base.path, size: rec.base.size, delta: rec.file } : { path: rec.file }) : this.src;
     if (!from) return;
     const user = await gcc.user(); // (the author's name, else the Windows user - not the whole settings file)
-    const r = await mu<{ pages: PageInfo[]; needsPassword: boolean }>('open', this.id, toArg(from), this.password, user);
+    let r: { pages: PageInfo[]; needsPassword: boolean };
+    try { r = await mu<{ pages: PageInfo[]; needsPassword: boolean }>('open', this.id, toArg(from), this.password, user); }
+    catch (e) {
+      // the recovery copy is refused (its base was saved over...): the tab must not be left with no
+      // document - its file instead (0.14.2 fix)
+      if (!rec || !this.src) throw e;
+      gcc.log('reopen: the recovery copy could not be opened, the file is used: ' + e);
+      rec = null;
+      this.lastRecovery = null;
+      from = this.src;
+      r = await mu<{ pages: PageInfo[]; needsPassword: boolean }>('open', this.id, toArg(from), this.password, user);
+    }
     if (r.needsPassword) return;
     if (rec) this.src = from; // the recovery file stays until this tab closes
     // (a whole recovery copy may number its objects anew: its merges are made again - PLAN 4.1)
@@ -444,6 +463,9 @@ export class PdfDoc {
     this.allCache = null;
     this.charCache.clear();
     this.blockCache.clear();
+    // (the links of the document as it was before the restart: read again - #12)
+    this.linkCache.clear();
+    this.baseRev++;
     // (the old pictures are never asked for again)
     tiles.drop(this.id + '|');
     try {
@@ -1081,6 +1103,9 @@ export class PdfDoc {
   /** links on a page (asked once per page and content version, not on every scroll) */
   async links(page: number) {
     if (this.gonePage(page)) return [];
+    // (the drawing engines have every change first, as for chars: a list read from their old copy
+    // while a failed redraw was retried was kept as the new one - 0.14.2 fix)
+    await this.drawReady();
     const k = this.baseRev + ':' + page;
     let l = this.linkCache.get(k);
     if (!l) {
@@ -1111,8 +1136,11 @@ export class PdfDoc {
   // -------------------------------------------------------------- data kept in the PDF
 
   async setData(patch: Partial<DocData>, name?: string) {
-    this.data = { ...this.data, ...patch };
-    await mu('setData', this.id, this.data, name);
+    // (taken in once the editing engine has it, as update() does: a refused call left a scale the
+    // file does not have - 0.14.2 fix)
+    const data = { ...this.data, ...patch };
+    await mu('setData', this.id, data, name);
+    this.data = data;
     this.changed();
   }
   /** document properties (title, author...): a change like any other - unsaved, in the
@@ -1176,8 +1204,9 @@ export class PdfDoc {
       // file the person has now kept its old content
       if (!st || !st.writable) return false;
     }
-    const sameFile = !to || to === this.path;
-    const opts = { incremental: sameFile && !o.password && !o.decrypt, ...o };
+    // (the same file under another spelling - case, / or \, "." steps - is the same file: #9)
+    const sameFile = !to || (!!this.path && samePath(to, this.path));
+    const opts ={ incremental: sameFile && !o.password && !o.decrypt, ...o };
     // written straight into the target's folder (hidden name), then swapped in: a 300 MB file
     // is not written to the temp folder first and copied across drives afterwards
     const part = joinPath(dirName(target), '.~' + baseName(target) + '.' + Math.random().toString(36).slice(2, 8) + '.part');
@@ -1198,8 +1227,8 @@ export class PdfDoc {
       f = await muFile<FileRef>('save', this.id, opts); // that folder refused: the temp folder, as before
     }
     const r = await gcc.commit(f.$file.path, target);
-    const wasSource = this.srcPath() === target;
-    if (wasSource || (this.drawSrc && !(this.drawSrc instanceof Uint8Array) && this.drawSrc.path === target)) this.sourceReplaced = true;
+    const wasSource = !!this.srcPath() && samePath(this.srcPath(), target);
+    if (wasSource || (this.drawSrc && !(this.drawSrc instanceof Uint8Array) && samePath(this.drawSrc.path, target))) this.sourceReplaced = true;
     this.path = target;
     this.name = baseName(target);
     this.size = r.size;
@@ -1232,8 +1261,18 @@ export class PdfDoc {
       // the saved file is now what a restarted engine would reopen; the source the editing engine
       // reads is kept until the tab closes (a temp one was dropped with the next drawing copy)
       const was = this.src && !(this.src instanceof Uint8Array) ? this.src : null;
-      if (was && was.path !== target) for (const t of tempsOf(was)) this.engineReads.add(t);
+      if (was && !samePath(was.path, target)) for (const t of tempsOf(was)) this.engineReads.add(t);
       this.src = { path: target };
+      // a change landed while saving (the tab stays unsaved) and the recovery copy holds only the
+      // changes against the file just written: that copy is refused from now on ("changed
+      // meanwhile") - dropped, and a new one started at once (0.14.2 fix). A base kept
+      // next to the recovery file (.base.pdf) is still good and stays.
+      if (this.changes !== gen && this.lastRecovery?.base && samePath(this.lastRecovery.base.path, target)) {
+        this.lastRecovery = null;
+        this.savedEpoch++;
+        this.changedSinceRecovery = true;
+        void this.writeRecoveryNow().catch((e) => { gcc.log('recovery after a save: ' + e); if (!this.closed && this.dirty) this.scheduleRecovery(); });
+      }
     }
     this.emit();
     return true;
@@ -1258,6 +1297,9 @@ export class PdfDoc {
     this.allCache = null;
     this.charCache.clear();
     this.blockCache.clear();
+    // (the links of the file before the save: read again - #12, IMPROVEMENTS addendum)
+    this.linkCache.clear();
+    this.baseRev++;
     // (the old pictures are never asked for again)
     tiles.drop(this.id + '|');
     await this.redraw(src);
@@ -1273,7 +1315,9 @@ export class PdfDoc {
     this.changedSinceRecovery = false;
     this.lastRecovery = null;
     this.savedEpoch++;
-    await gcc.recoveryClear(this.id);
+    // (the file is written: a copy that cannot be removed now is not a failed save - the steps
+    // after it, the reopen of Remove password or of a held file, still run; IMPROVEMENTS #12)
+    try { await gcc.recoveryClear(this.id); } catch (e) { gcc.log('recovery clear after a save: ' + e); }
     await this.dropKept();
   }
   private savedEpoch = 0;

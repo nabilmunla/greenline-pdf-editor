@@ -621,6 +621,11 @@ function slabFor(d: Doc, pg: number, p: PageCache, scale: number, x: number, y: 
 }
 function dropSlabs(d: Doc, pg?: number) { for (let k = slabs.length - 1; k >= 0; k--) if (slabs[k].d === d && (pg === undefined || slabs[k].pg === pg)) slabs.splice(k, 1); }
 
+/** most characters read of one page, and most links listed (#21, #22); tests may lower them */
+let CHARS_MAX = 2e6, LINKS_MAX = 20000;
+export function setCharsMax(n: number) { CHARS_MAX = n; }
+export function setLinksMax(n: number) { LINKS_MAX = n; }
+
 /** every character on the page with its box in page space (cached per page) */
 /** (`keep` false: a page not loaded is loaded for this only and let go after - a whole-file read,
  *  Link the sheets, kept up to 24 parsed pages, dense ones held for 8 s more: sweep S5) */
@@ -633,7 +638,8 @@ function charsOf(p: PageCache): CharInfo {
   if (p.chars) return p.chars;
   const q = Q();
   const tp = textPage(p);
-  const n = tp ? q.FPDFText_CountChars(tp) : 0;
+  // (the first CHARS_MAX characters: 16 bytes of boxes each, uncapped - #21)
+  const n = Math.min(CHARS_MAX, tp ? q.FPDFText_CountChars(tp) : 0);
   if (n <= 0) return (p.chars = { text: '', box: new Float32Array(0) });
   const text = textAt(tp, 0, n);
   const box = new Float32Array(n * 4);
@@ -770,7 +776,8 @@ export function links(id: string, pg: number): LinkInfo[] {
   const pos = malloc(4), lk = malloc(4), rc = malloc(16);
   M().HEAP32[pos >>> 2] = 0;
   try {
-    while (q.FPDFLink_Enumerate(p.ptr, pos, lk)) {
+    // (the first LINKS_MAX: a page of a million /Link annotations was listed whole - #22)
+    while (out.length < LINKS_MAX && q.FPDFLink_Enumerate(p.ptr, pos, lk)) {
       const link = M().HEAP32[lk >>> 2];
       if (!q.FPDFLink_GetAnnotRect(link, rc)) continue;
       const f = new Float32Array(M().HEAPU8.buffer, rc, 4); // left, top, right, bottom
@@ -963,8 +970,12 @@ export function buildSnap(id: string, pg: number): SnapIndex {
   for (let i = 0; i < count && !tooMany; i++) if (!countPieces(X.FPDFPage_GetObject(p.ptr, i), 0)) tooMany = true;
   if (!tooMany) for (let i = 0; i < count; i++) visit(X.FPDFPage_GetObject(p.ptr, i), p.aff[0], p.aff[1], p.aff[2], p.aff[3], p.aff[4], p.aff[5], 0);
   free(mat); free(xy);
-  const cols = 128, rows = Math.max(16, Math.round((128 * h) / w));
-  const cw = w / cols, ch = h / rows;
+  // (rows from the page's shape, at most 4096: a 1 x 8000 pt strip asked for a million rows - a
+  // grid of half a GB; a page with no usable size gets no index at all - #20)
+  const sized = Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0;
+  if (!sized) n = 0;
+  const cols = 128, rows = sized ? Math.min(4096, Math.max(16, Math.round((128 * h) / w))) : 16;
+  const cw = sized ? w / cols : 1, ch = sized ? h / rows : 1;
   // (each piece goes into every cell of its box: long slanting pieces over a whole sheet add up -
   // past SNAP_CELLS_MAX entries the page is too dense to snap, as with too many pieces, rather than
   // an index of gigabytes or a count that wraps; Phase 6 sweep)

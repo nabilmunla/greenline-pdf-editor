@@ -74,7 +74,7 @@ export class ExportJob {
     if (this.opts.dropStamps !== false) dropStampText(done);
     const layouts: PageLayout[] = done.map((pm) => analyzePage(pm, word));
     markRunning(layouts);
-    return word ? toWord(layouts, this.fonts.list, this.opts, (i, box) => regionPicture(this.doc, i, unturn(this.pages[i], unscale(this.pages[i], box)), 200)) : toExcel(layouts, this.fonts.list, this.opts);
+    return word ? toWord(layouts, this.fonts.list, this.opts, (i, box) => regionPicture(this.doc, i, unturn(this.pages[i], unscale(this.pages[i], box)), 200, this.pages[i]?.turned)) : toExcel(layouts, this.fonts.list, this.opts);
   }
 }
 
@@ -122,25 +122,39 @@ export function pagePng(doc: mupdf.Document, i: number, dpi: number): Uint8Array
   } finally { p.destroy?.(); }
 }
 
-/** a part of a page as a picture (vector figures: logos, charts) */
-export function regionPicture(doc: mupdf.Document, i: number, box: number[], dpi: number): { data: Uint8Array; ext: 'png' | 'jpeg' } | null {
+/** a part of a page as a picture (vector figures: logos, charts). `turned`: the page was read turned
+ *  (see readPage) - the part is drawn turned the same way, as its box in the turned page shows it */
+export function regionPicture(doc: mupdf.Document, i: number, box: number[], dpi: number, turned?: PageModel['turned']): { data: Uint8Array; ext: 'png' | 'jpeg' } | null {
   const p = doc.loadPage(i);
+  let pix: mupdf.Pixmap | undefined, dev: mupdf.DrawDevice | undefined;
   try {
     const b = p.getBounds();
     const pad = 2;
-    const x0 = box[0] - pad, y0 = box[1] - pad, w = box[2] - box[0] + pad * 2, h = box[3] - box[1] + pad * 2;
+    // the turn as a matrix (a, b, c, d, e, f: x' = a x + c y + e, y' = b x + d y + f), as readPage turned
+    // the page: x,y -> y,w-x for a quarter, h-y,x for three quarters, w-x,h-y for a half - the picture
+    // was cut upright while toWord places it in the turned box: a quarter turn off, stretched (#19)
+    const tn = turned;
+    const [ta, tb, tc, td, te, tf] = !tn ? [1, 0, 0, 1, 0, 0] : tn.turn === 1 ? [0, -1, 1, 0, 0, tn.w] : tn.turn === 3 ? [0, 1, -1, 0, tn.h, 0] : [-1, 0, 0, -1, tn.w, tn.h];
+    const T = (x: number, y: number) => [ta * x + tc * y + te, tb * x + td * y + tf];
+    const [q0, q1] = T(box[0], box[1]), [q2, q3] = T(box[2], box[3]);
+    const qb = [Math.min(q0, q2), Math.min(q1, q3), Math.max(q0, q2), Math.max(q1, q3)];
+    const x0 = qb[0] - pad, y0 = qb[1] - pad, w = qb[2] - qb[0] + pad * 2, h = qb[3] - qb[1] + pad * 2;
     const s = Math.min(dpi / 72, 2500 / Math.max(w, h));
     const pw = Math.max(1, Math.round(w * s)), ph = Math.max(1, Math.round(h * s));
-    const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pw, ph], false);
+    pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, pw, ph], false);
     pix.clear(255);
-    const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
-    p.run(dev, [s, 0, 0, s, -(x0 + b[0]) * s, -(y0 + b[1]) * s]);
+    dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+    // page (from its bounds' corner) -> turned -> picture pixels
+    p.run(dev, [s * ta, s * tb, s * tc, s * td, s * (te - ta * b[0] - tc * b[1] - x0), s * (tf - tb * b[0] - td * b[1] - y0)]);
     dev.close();
     const data = pix.asPNG().slice();
-    dev.destroy?.();
-    pix.destroy?.();
     return { data, ext: 'png' };
-  } catch { return null; } finally { p.destroy?.(); }
+  } catch { return null; } finally {
+    // (let go either way - #23)
+    dev?.destroy?.();
+    pix?.destroy?.();
+    p.destroy?.();
+  }
 }
 
 // ---------------------------------------------------------------- engine calls

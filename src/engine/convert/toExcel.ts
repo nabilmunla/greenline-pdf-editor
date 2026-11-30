@@ -334,7 +334,8 @@ function writeText(sh: XSheet, r: Row, main: Table | undefined, fonts: FontInfo[
       const text = p.map(plainWord).join(' ');
       const st = styleOf(p, fonts, def);
       const n = ocr ? null : parseNumber(text, decimalComma);
-      if (prev && typeof prev.v === 'string') prev.v += ' ' + text;
+      // (an amount written as a number is joined too, as the table path does - it was replaced: #18)
+      if (prev) prev.v = String(prev.v) + ' ' + text;
       else cells[c] = n && c > 0 ? { v: n.v, st: { ...st, fmt: n.fmt, h: 'right' } } : { v: text, st };
     }
   } else {

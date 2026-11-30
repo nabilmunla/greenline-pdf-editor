@@ -8,9 +8,12 @@ import assert from 'node:assert/strict';
 import * as mupdf from 'mupdf';
 import { unzipSync, strFromU8 } from 'fflate';
 import * as mu from '../src/engine/mu';
-import { parseRanges, planOutputs, uniqueNames, typedNumber, pdfDate, paperSheets, samePath } from '../src/ui/dlgutil';
+import { parseRanges, planOutputs, uniqueNames, typedNumber, pdfDate, paperSheets, samePath, setPathPlatform } from '../src/ui/dlgutil';
 import { wordsToTable, cellValue, excelCell, toTsv, toHtml } from '../src/ui/table';
 import { writeXlsx } from '../src/ui/xlsxwrite';
+
+// (Windows paths: compared as Windows does, whatever system the tests run on)
+setPathPlatform('win32');
 
 test('batch output: an empty addition to the names never writes over the originals', () => {
   const files = ['C:\\Jobs\\A.pdf', 'C:\\Jobs\\B.pdf'];

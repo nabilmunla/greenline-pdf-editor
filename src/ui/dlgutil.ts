@@ -89,17 +89,37 @@ export type OutMode = 'suffix' | 'folder' | 'replace';
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 const dirName = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
 const joinPath = (d: string, f: string) => d.replace(/[\\/]+$/, '') + (d.includes('\\') ? '\\' : '/') + f;
-/** the same file? (Windows: case and / or \ don't matter) */
-/** the same file however it is written: case, \ or /, and "." / ".." steps (F16: "C:\\a\\..\\a\\x.pdf" is
- *  "c:/a/x.pdf"). The share's two leading slashes are kept */
-export const samePath = (a: string, b: string) => {
+/** the system the paths belong to ('win32', 'linux', ...): case matters everywhere but on Windows.
+ *  The app's info says it (App sets it when the info comes); until then the window's user agent, as
+ *  the print dialog reads it - or, outside a window (tests), Node's own */
+let pathPlatform = ((): string => {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (ua && !/Node\.js/i.test(ua)) return /Windows/i.test(ua) ? 'win32' : /Mac/i.test(ua) ? 'darwin' : 'linux';
+  return (globalThis as { process?: { platform?: string } }).process?.platform || 'win32';
+})();
+export const setPathPlatform = (p: string | null | undefined) => { if (p) pathPlatform = p; };
+
+/** the same file however it is written: \ or /, "." / ".." steps (F16: "C:\\a\\..\\a\\x.pdf" is
+ *  "c:/a/x.pdf") and, on Windows only, case (Linux: PLAN.pdf and plan.pdf are two files). The
+ *  share's two leading slashes are kept */
+export const samePath = (a: string, b: string, platform = pathPlatform) => {
   const n = (p: string) => {
     const unc = /^[\\/]{2}/.test(p);
     const out: string[] = [];
     for (const s of p.replace(/[\\/]+/g, '/').replace(/\/$/, '').split('/')) { if (s === '.') continue; if (s === '..' && out.length > 1) out.pop(); else out.push(s); }
-    return (unc ? '//' : '') + out.join('/').replace(/^\/+/, '').toLowerCase();
+    const q = (unc ? '//' : '') + out.join('/').replace(/^\/+/, '');
+    return platform === 'win32' ? q.toLowerCase() : q;
   };
   return n(a) === n(b);
+};
+
+/** a new copy (protected, cleaned, the print version) must not be saved over the open PDF itself or
+ *  a file open in another tab - its tab would still hold the old document (F16; 0.14.2 fix).
+ *  What to say, or null when the name is fine */
+export const copyTargetRefused = (target: string, docPath: string | null | undefined, openPaths: string[]): string | null => {
+  if (docPath && samePath(target, docPath)) return 'That is the PDF itself – choose another name.';
+  if (openPaths.some((x) => samePath(target, x))) return 'That file is open in another tab – choose another name.';
+  return null;
 };
 
 export interface OutPlan {

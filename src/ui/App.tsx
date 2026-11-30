@@ -28,6 +28,7 @@ import { writeXlsx } from './xlsxwrite';
 import * as D from './Dialogs';
 import { dragged, dropPages, pagesLabel } from './pagedrag';
 import { followPages, cleanSettings } from './pagesel';
+import { copyTargetRefused, setPathPlatform } from './dlgutil';
 import type { Pt, Rect, AnnotData, AnnotSpec } from '../engine/mu';
 import { APP_NAME, WORD_LEAD, WORD_REST } from './brand';
 
@@ -266,6 +267,8 @@ export function App() {
     void (async () => {
       try {
         const i = await gcc.info();
+        // (file names compared as this system does: case matters except on Windows)
+        setPathPlatform(i.platform);
         // (a damaged entry in the settings file must not blank the window - nothing on screen could put it right)
         const raw = (await gcc.settings()) as Settings & { $stale?: boolean };
         const s = cleanSettings(raw);
@@ -1042,6 +1045,9 @@ export function App() {
       if (r !== 0) return;
       const target = await gcc.saveDialog({ name: doc.name.replace(/\.pdf$/i, '') + ' (clean).pdf' });
       if (!target) return;
+      // (over the open PDF itself or another open tab: that tab would still hold the old one - #25)
+      const no = copyTargetRefused(target, doc.path, docsRef.current.map((x) => x.path).filter((x): x is string => !!x));
+      if (no) { toast(no, 'err'); return; }
       const f = await busy('Cleaning…', () => doc.fileForSave({ sanitize: true, clearMetadata: true }));
       if (!f) return;
       try { await gcc.commit(f, target, { noBackup: true }); } catch (e) { void gcc.dropTemp([f]); fail(e); return; }

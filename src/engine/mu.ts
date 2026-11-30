@@ -15,7 +15,7 @@ import { runsText, reflowRuns, settle, dropKey, fullStyle, toRC, toDS, fromRC, c
 import type { Reader, ExtraPart } from './files';
 import { overlay } from './overlay';
 import { fixMupdfRefs } from './mupdf-refs';
-import { guardMupdf } from './mupdf-guard';
+import { guardMupdf, guarded } from './mupdf-guard';
 
 // one reference per wrapped PDF object, so what is let go of is freed (PLAN 10.19; see the file):
 // before guardMupdf, which wraps the methods it reads
@@ -469,7 +469,9 @@ export interface PageInfo { w: number; h: number; rot: number; label: string }
 /** one step of our undo history: page list before/after and what changed (for redrawing only that) */
 /** parts: MuPDF operations this one step is made of (a long job done in parts - MuPDF's undo
  *  bookkeeping slows down with the square of an operation's size) */
-interface Entry { name: string; kind: 'a' | 'c' | 'm'; before?: PageInfo[]; after?: PageInfo[]; change?: unknown; parts?: number }
+/** rcBefore / rcAfter: "something was removed for good" (removedContent) before and after the step -
+ *  put back by Undo / Redo (#5) */
+interface Entry { name: string; kind: 'a' | 'c' | 'm'; before?: PageInfo[]; after?: PageInfo[]; change?: unknown; parts?: number; rcBefore?: boolean; rcAfter?: boolean }
 
 interface Open {
   doc: mupdf.PDFDocument;
@@ -1357,6 +1359,9 @@ function labelsOf(o: Open, n: number): string[] | null {
 }
 function labelNum(style: string, v: number): string {
   if (style === 'D') return String(v);
+  // (a huge /St: written out it was millions of characters per page - the plain number instead, #1)
+  if ((style === 'R' || style === 'r') && v > 99_999) return String(v);
+  if ((style === 'A' || style === 'a') && v > 2_600) return String(v);
   if (style === 'R' || style === 'r') {
     let x = v, t = '';
     for (const [k, sym] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']] as const) while (x >= k) { t += sym; x -= k; }
@@ -1515,6 +1520,7 @@ const ours = (step: string | undefined) => !!step && step.startsWith(OURS);
 /** kind: a = markups, c = pages (content, page list), m = bookmarks only */
 function op<T>(o: Open, name: string, kind: 'a' | 'c' | 'm', fn: () => T, join = false): T {
   const before = kind === 'c' ? pageInfos(o) : undefined;
+  const rc0 = !!o.removedContent;
   const j0 = journalAt(o);
   // (an operation that adds no step leaves nothing for noteChange to write to)
   o.lastEntry = null;
@@ -1534,8 +1540,8 @@ function op<T>(o: Open, name: string, kind: 'a' | 'c' | 'm', fn: () => T, join =
     const parts = j0.position >= 0 && j1.position > j0.position ? j1.position - j0.position : 1;
     // (a later part of the same step: undone and redone with it)
     const last = o.undo[o.undo.length - 1];
-    if (join && last) { last.parts = (last.parts || 1) + parts; if (kind === 'c') { last.after = pageInfos(o); o.changedContent = true; } o.redo = []; o.lastEntry = last; return r; }
-    const entry: Entry = { name, kind, before, after: kind === 'c' ? pageInfos(o) : undefined };
+    if (join && last) { last.parts = (last.parts || 1) + parts; if (kind === 'c') { last.after = pageInfos(o); o.changedContent = true; } if (o.removedContent) last.rcAfter = true; o.redo = []; o.lastEntry = last; return r; }
+    const entry: Entry = { name, kind, before, after: kind === 'c' ? pageInfos(o) : undefined, rcBefore: rc0, rcAfter: !!o.removedContent };
     if (parts > 1) entry.parts = parts;
     o.undo.push(entry);
     o.lastEntry = entry;
@@ -1553,6 +1559,9 @@ function op<T>(o: Open, name: string, kind: 'a' | 'c' | 'm', fn: () => T, join =
     resetPages(o);
     o.fonts.clear();
     o.infos = before;
+    // (the operation was taken back all the way: nothing it would have removed is gone - in doubt
+    // the flag stays as the operation left it)
+    if (j0.position >= 0 && journalAt(o).position === j0.position) o.removedContent = rc0;
     throw e;
   }
 }
@@ -1575,6 +1584,33 @@ function opMore(o: Open) {
  *  none, and its note overwrote the step before - whose undo then redrew nothing */
 export function noteChange(id: string, change: unknown) { const o = O(id); const e = o.undo[o.undo.length - 1]; if (e && e === o.lastEntry) e.change = change; }
 
+/** MuPDF threw during Undo / Redo: the step goes back on its list (it can be tried again) and
+ *  nothing cached is trusted - pages, fonts and the page list read again from the file (#29).
+ *  done: parts of a step in parts already undone (redone) before the throw - the step is split
+ *  there, so each list holds as many journal parts as MuPDF's journal has on that side: the rest
+ *  stays on its list, the done ones go on the other (other: the list a whole step would have gone
+ *  to). Neither half has the page list of the state in between: read from the file when it gets there */
+function undoFailed(o: Open, list: Entry[], e: Entry, done = 0, other?: Entry[], dir?: 'undo' | 'redo') {
+  const parts = e.parts || 1;
+  if (done > 0 && done < parts && other) {
+    const rest = parts - done;
+    // undo: the step's last parts were undone - what stays ends in the middle (no after), what was
+    // undone starts in the middle (no before); redo: the other way round
+    const mid = (k: Entry, n: number, keepBefore: boolean): Entry => {
+      const x: Entry = { ...k, parts: n };
+      if (n <= 1) delete x.parts;
+      if (keepBefore) { delete x.after; delete x.rcAfter; } else { delete x.before; delete x.rcBefore; }
+      return x;
+    };
+    list.push(mid(e, rest, dir === 'undo'));
+    other.push(mid(e, done, dir !== 'undo'));
+  } else if (done >= parts && other) other.push(e); // (all of it done - a redo threw on what follows it)
+  else list.push(e);
+  resetPages(o);
+  o.fonts.clear();
+  o.infos = computeInfos(o);
+}
+
 export interface UndoResult { ok: boolean; kind: 'a' | 'c' | 'm'; name: string; pages: PageInfo[] | null; change?: unknown; dir?: 'undo' | 'redo' }
 export function undo(id: string): UndoResult {
   const o = O(id);
@@ -1582,14 +1618,21 @@ export function undo(id: string): UndoResult {
   // (out of step with MuPDF's journal: nothing more can be undone - say so, not "Undo" forever)
   if (!o.doc.canUndo() || !o.undo.length) { o.undo = []; return { ok: false, kind: 'a', name: '', pages: null }; }
   const e = o.undo.pop()!;
-  for (let part = 0; part < (e.parts || 1); part++) {
-    const j = journalOf(o);
-    let pos = j.position;
-    while (pos > 0 && !ours(j.step(pos - 1))) { o.doc.undo(); pos--; }
-    if (!o.doc.canUndo()) break;
-    o.doc.undo();
-  }
+  let whole = true;
+  let done = 0;
+  try {
+    for (let part = 0; part < (e.parts || 1); part++) {
+      const j = journalOf(o);
+      let pos = j.position;
+      while (pos > 0 && !ours(j.step(pos - 1))) { o.doc.undo(); pos--; }
+      if (!o.doc.canUndo()) { whole = false; break; }
+      o.doc.undo();
+      done++;
+    }
+  } catch (err) { undoFailed(o, o.undo, e, done, o.redo, 'undo'); throw err; }
   o.redo.push(e);
+  // (only a step undone all the way gives back what it removed - in doubt the flag stays)
+  if (whole && e.rcBefore !== undefined) o.removedContent = e.rcBefore;
   resetPages(o);
   // fonts made by an operation that is undone no longer exist: never reuse a cached one
   o.fonts.clear();
@@ -1602,16 +1645,25 @@ export function redo(id: string): UndoResult {
   o.lastEntry = null;
   if (!o.doc.canRedo() || !o.redo.length) { o.redo = []; return { ok: false, kind: 'a', name: '', pages: null }; }
   const e = o.redo.pop()!;
-  for (let part = 0; part < (e.parts || 1); part++) {
-    const j = journalOf(o);
-    let pos = j.position;
-    while (pos < j.length && !ours(j.step(pos))) { o.doc.redo(); pos++; }
-    if (!o.doc.canRedo()) break;
-    o.doc.redo();
-    pos++;
-    while (pos < j.length && !ours(j.step(pos))) { o.doc.redo(); pos++; }
+  let done = 0;
+  try {
+    for (let part = 0; part < (e.parts || 1); part++) {
+      const j = journalOf(o);
+      let pos = j.position;
+      while (pos < j.length && !ours(j.step(pos))) { o.doc.redo(); pos++; }
+      if (!o.doc.canRedo()) break;
+      o.doc.redo();
+      done++;
+      pos++;
+      while (pos < j.length && !ours(j.step(pos))) { o.doc.redo(); pos++; }
+    }
+  } catch (err) {
+    // 0.14.2 fix (D28): parts already redone may have removed something again - in doubt, set
+    if (done > 0 && e.rcAfter) o.removedContent = true;
+    undoFailed(o, o.redo, e, done, o.undo, 'redo'); throw err;
   }
   o.undo.push(e);
+  if (e.rcAfter !== undefined) o.removedContent = e.rcAfter;
   resetPages(o);
   // fonts made by an operation that is undone no longer exist: never reuse a cached one
   o.fonts.clear();
@@ -1675,7 +1727,7 @@ function readAnnot(a: mupdf.PDFAnnotation, page: number, o: Open): AnnotData {
   try { if (a.hasLine()) d.line = a.getLine().map((p) => [p[0], p[1]] as Pt); } catch { /* none */ }
   try { if (a.hasInkList()) d.ink = a.getInkList().map((s) => s.map((p) => [p[0], p[1]] as Pt)); } catch { /* none */ }
   try { if (a.hasLineEndingStyles()) { const l = a.getLineEndingStyles(); d.le = [l.start, l.end]; } } catch { /* none */ }
-  { const c = calloutOf(o, a); if (c.length) d.callout = c; }
+  { const c = calloutOf(o, a, page); if (c.length) d.callout = c; }
   // (read from the object: getIntent() throws for most markup types - see mupdf-guard.ts)
   { const it = obj.get('IT'); if (it.isName()) d.intent = it.asName(); }
   if (type === 'FreeText') {
@@ -1710,17 +1762,33 @@ function textOf(v: mupdf.PDFObject): string {
  * line came back as [p0, (p0.y, p1.x), (p1.x, p1.y)]) - moving a callout then sent its arrow off
  * somewhere else entirely.
  */
-function calloutOf(o: Open, a: mupdf.PDFAnnotation): Pt[] {
+function calloutOf(o: Open, a: mupdf.PDFAnnotation, page?: number): Pt[] {
   // (MuPDF gives every new FreeText a CL from the page corner: only a callout's counts)
   const it = a.getObject().get('IT');
   if (!it.isName() || it.asName() !== 'FreeTextCallout') return [];
   const cl = a.getObject().get('CL');
   if (!cl.isArray() || cl.length < 4) return [];
   const v = arr(cl, []);
-  const C = pageCtmOf(o, a);
+  const C = calloutCtm(o, a, page);
   const out: Pt[] = [];
   for (let i = 0; i + 1 < v.length && out.length < 3; i += 2) out.push([C[0] * v[i] + C[2] * v[i + 1] + C[4], C[1] * v[i] + C[3] * v[i + 1] + C[5]]);
   return out;
+}
+
+/**
+ * The page matrix a callout's /CL is read and written with. A markup with no /P (written by another
+ * program): the page it is read from (`page`), else the page object in hand that lists it - not a
+ * bare y-flip, which put every point above the sheet (0.14.2 fix).
+ */
+function calloutCtm(o: Open, a: mupdf.PDFAnnotation, page?: number): number[] {
+  if (!a.getObject().get('P').isNull()) return pageCtmOf(o, a);
+  if (page != null && page >= 0 && page < o.doc.countPages()) return pg(o, page).getTransform() as unknown as number[];
+  const me = a.getObject().asIndirect();
+  if (me) for (const [, pp] of o.pages) {
+    const list = pp.getObject().get('Annots');
+    if (list.isArray()) for (let k = 0; k < list.length; k++) if (list.get(k).asIndirect() === me) return pp.getTransform() as unknown as number[];
+  }
+  return pageCtmOf(o, a);
 }
 
 /**
@@ -1730,7 +1798,7 @@ function calloutOf(o: Open, a: mupdf.PDFAnnotation): Pt[] {
  */
 function setCallout(o: Open, a: mupdf.PDFAnnotation, pts: Pt[]) {
   a.setCalloutLine(pts as unknown as mupdf.Point[]);
-  const Ci = mupdf.Matrix.invert(pageCtmOf(o, a) as unknown as mupdf.Matrix) as unknown as number[];
+  const Ci = mupdf.Matrix.invert(calloutCtm(o, a) as unknown as mupdf.Matrix) as unknown as number[];
   a.getObject().put('CL', pts.flatMap(([x, y]) => [+(Ci[0] * x + Ci[2] * y + Ci[4]).toFixed(3), +(Ci[1] * x + Ci[3] * y + Ci[5]).toFixed(3)]));
 }
 
@@ -1777,22 +1845,25 @@ function colourAround(p: mupdf.PDFPage, r: Rect): number[] {
   const pad = 4, s = 2;
   const x0 = Math.floor((r[0] - pad) * s), y0 = Math.floor((r[1] - pad) * s), x1 = Math.ceil((r[2] + pad) * s), y1 = Math.ceil((r[3] + pad) * s);
   const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [x0, y0, x1, y1], false);
-  pix.clear(255);
-  const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
-  try { p.runPageContents(dev, mupdf.Matrix.scale(s, s)); } finally { dev.close(); }
-  const px = pix.getPixels(), w = x1 - x0, h = y1 - y0;
-  // commonest colour (in buckets), then the exact average of that bucket
+  let dev: mupdf.DrawDevice | undefined;
   const count = new Map<number, number[]>();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const inside = x >= pad * s && x < w - pad * s && y >= pad * s && y < h - pad * s;
-    if (inside) continue;
-    const i = (y * w + x) * 3;
-    const key = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
-    const c = count.get(key) || [0, 0, 0, 0];
-    c[0]++; c[1] += px[i]; c[2] += px[i + 1]; c[3] += px[i + 2];
-    count.set(key, c);
-  }
-  dev.destroy?.(); pix.destroy?.();
+  // (let go whatever the draw does: MuPDF memory is not seen by JavaScript's garbage collector - #28)
+  try {
+    pix.clear(255);
+    dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
+    try { p.runPageContents(dev, mupdf.Matrix.scale(s, s)); } finally { dev.close(); }
+    const px = pix.getPixels(), w = x1 - x0, h = y1 - y0;
+    // commonest colour (in buckets), then the exact average of that bucket
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const inside = x >= pad * s && x < w - pad * s && y >= pad * s && y < h - pad * s;
+      if (inside) continue;
+      const i = (y * w + x) * 3;
+      const key = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
+      const c = count.get(key) || [0, 0, 0, 0];
+      c[0]++; c[1] += px[i]; c[2] += px[i + 1]; c[3] += px[i + 2];
+      count.set(key, c);
+    }
+  } finally { dev?.destroy?.(); pix.destroy?.(); }
   let best: number[] = [1, 255, 255, 255];
   for (const c of count.values()) if (c[0] > best[0]) best = c;
   return [best[1] / best[0] / 255, best[2] / best[0] / 255, best[3] / best[0] / 255];
@@ -1911,7 +1982,7 @@ export function renderAnnots(id: string, page: number, scale: number, x: number,
   const mine = (a: mupdf.PDFAnnotation) => pass === 'all' || (pass === 'hl') === MULTIPLY.has(a.getType());
   if (!list.some(mine) && !widgets.length) return null;
   const hidden: mupdf.PDFAnnotation[] = [];
-  let pix: mupdf.Pixmap | undefined, dev: mupdf.DrawDevice | undefined;
+  let pix: mupdf.Pixmap | undefined, dev: mupdf.DrawDevice | undefined, drawn = false;
   // (the markups are shown again whatever fails from the first one hidden on - a tile too big for
   // memory, say - the page object is kept, so they would stay hidden for every later draw)
   try {
@@ -1920,15 +1991,19 @@ export function renderAnnots(id: string, page: number, scale: number, x: number,
         if (!a.getHiddenForEditing()) { a.setHiddenForEditing(true); hidden.push(a); }
       }
     }
-    pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [Math.round(x), Math.round(y), Math.round(x) + w, Math.round(y) + h], true);
+    // (a constructor is not guarded by itself: a tile too big for memory leaked MuPDF's stack - #8)
+    pix = guarded(() => new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [Math.round(x), Math.round(y), Math.round(x) + w, Math.round(y) + h], true));
     pix.clear();
     const m = mupdf.Matrix.scale(scale, scale);
     dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
     p.runPageAnnots(dev, m);
     if (pass !== 'hl') p.runPageWidgets(dev, m);
+    drawn = true;
   } finally {
     dev?.close();
     for (const a of hidden) a.setHiddenForEditing(false);
+    // (a failed draw lets go of its picture and device too - #4)
+    if (!drawn) { dev?.destroy?.(); pix?.destroy?.(); }
   }
   const px = pix!.getPixels();
   // MuPDF gives premultiplied RGBA; canvas ImageData wants straight alpha
@@ -1958,7 +2033,9 @@ export function renderOne(id: string, page: number, aid: number, scale: number):
   pix.clear();
   const m = mupdf.Matrix.scale(scale, scale);
   const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
-  try { a.run(dev, m); } finally { dev.close(); }
+  // (a failed draw lets go of its picture and device too - #4)
+  let drawn = false;
+  try { a.run(dev, m); drawn = true; } finally { dev.close(); if (!drawn) { dev.destroy?.(); pix.destroy?.(); } }
   const px = pix.getPixels();
   const out = new Uint8ClampedArray(px.length);
   for (let i = 0; i < px.length; i += 4) {
@@ -3812,6 +3889,9 @@ function linInv(m: number[]): number[] {
 
 // ---------------------------------------------------------------- flatten
 
+/** kinds with nothing to burn in: never flattened, listed or not (0.14.2 fix) */
+const NOT_FLATTENED = new Set(['FileAttachment', 'Sound', 'Movie', 'Screen', '3D', 'RichMedia']);
+
 /**
  * Burn markups into the page content. Only those listed (or all when `items` is null).
  * Locked ones are flattened too when asked for explicitly; form fields only with `widgets`.
@@ -3831,6 +3911,8 @@ export function flatten(id: string, items: { page: number; id: number }[] | null
       const list = p.getAnnotations().filter((a) => {
         const t = a.getType();
         if (t === 'Popup' || t === 'Link' || t === 'Redact') return false;
+        // (nothing to burn in: flattening only deleted them - an attachment's file with it, #27)
+        if (NOT_FLATTENED.has(t)) return false;
         if (!a.getObject().get('IRT').isNull()) return false; // replies have nothing to draw
         if (ids && !ids.has(a.getObject().asIndirect())) return false;
         if (opts.types && !opts.types.includes(a.getObject().get('GCCKind').isNull() ? t : a.getObject().get('GCCKind').asName()) && !opts.types.includes(t)) return false;
@@ -3843,11 +3925,12 @@ export function flatten(id: string, items: { page: number; id: number }[] | null
         if (++seen % 60 === 0) opMore(o);
         const aid = a.getObject().asIndirect();
         const widget = a.getType() === 'Widget';
-        if (!(a.getFlags() & HIDDEN)) {
-          if (bakeOne(o, p, a)) n++;
-          // a form field that can't be drawn stays a field (deleted, its value was lost)
-          else if (widget) continue;
-        }
+        // a hidden markup or field has nothing on show to burn in: kept as it is (it was deleted,
+        // its content lost - #26)
+        if (a.getFlags() & HIDDEN) continue;
+        if (bakeOne(o, p, a)) n++;
+        // a form field that can't be drawn stays a field (deleted, its value was lost)
+        else if (widget) continue;
         noteDropped(o, a);
         // replies to it go with it (the whole thread, from a list of its own - see threadOf)
         for (const r of threadOf(p, aid)) { noteDropped(o, r); forget(p, r); p.deleteAnnotation(r); }
@@ -4257,9 +4340,10 @@ export function arrangePages(id: string, order: number[], name = 'Rearrange page
   const o = O(id);
   if (!order.length) throw new Error('A PDF needs at least one page');
   const n = o.doc.countPages();
-  if (order.length < n || [...Array(n).keys()].some((i) => !order.includes(i))) o.removedContent = true;
+  const removes = order.length < n || [...Array(n).keys()].some((i) => !order.includes(i));
   const old = pageInfos(o);
-  return op(o, name, 'c', () => { keepLabels(o, (l) => order.map((i) => l[i] ?? null), () => {
+  // (set inside the operation: Undo / Redo and a failure put it back - #5)
+  return op(o, name, 'c', () => { if (removes) o.removedContent = true; keepLabels(o, (l) => order.map((i) => l[i] ?? null), () => {
     // MuPDF lists a repeated page twice in the page tree but it stays ONE page object: a
     // markup added to the copy would show on the original too (and rotating one would turn
     // both). So pages are rearranged without repeats, then each repeat is a real copy.
@@ -4504,8 +4588,9 @@ export function replacePages(id: string, targets: number[], from: { open?: strin
     const both = Math.min(targets.length, list.length);
     roomFor(src, list);
     const old = pageInfos(o);
-    o.removedContent = true;
     const r = op(o, targets.length === 1 && list.length === 1 ? 'Replace page' : 'Replace pages', 'c', () => {
+      // (set inside the operation: Undo / Redo and a failure put it back - #5)
+      o.removedContent = true;
       const lastT = targets[targets.length - 1];
       const dropOld = new Set(targets.slice(both));
       const order: number[] = [];
@@ -5243,7 +5328,7 @@ export function cropPages(id: string, pages: number[], rect: Rect): PageInfo[] {
       const ub = [m[0] * b[0] + m[2] * b[1] + m[4], m[1] * b[0] + m[3] * b[1] + m[5]];
       const C0 = p.getTransform() as unknown as number[];
       p.getObject().put('CropBox', [Math.min(ua[0], ub[0]), Math.min(ua[1], ub[1]), Math.max(ua[0], ub[0]), Math.max(ua[1], ub[1])]);
-      o.pages.delete(i);
+      dropPage(o, i);
       followPage(o, i, C0, 0);
     }
     resetPages(o);
@@ -5597,8 +5682,9 @@ function writeTextShaped(o: Open, p: mupdf.PDFPage, lines: string[], origin: Pt,
  */
 export function replaceText(id: string, page: number, area: Rect[], text: string, origin: Pt, style: TextStyle, dir: Pt = [1, 0], fontBytes?: Uint8Array): void {
   const o = O(id);
-  o.removedContent = true;
   op(o, 'Edit text', 'c', () => {
+    // (set inside the operation: Undo / Redo and a failure put it back - #5)
+    o.removedContent = true;
     const p = pg(o, page);
     const from = o.doc.countObjects();
     // MuPDF applies every redaction mark on the page: the person's own marks (not applied yet)
@@ -5662,8 +5748,9 @@ export function searchQuads(id: string, page: number, needle: string): Rect[] {
  */
 export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: boolean } = {}): number {
   const o = O(id);
-  o.removedContent = true;
   return op(o, 'Apply redactions', 'c', () => {
+    // (set inside the operation: Undo / Redo and a failure put it back - #5)
+    o.removedContent = true;
     let n = 0, withMarks = 0;
     // (each page counted as it is done: a page object is let go once 64 newer ones were read)
     const from = o.doc.countObjects();
@@ -6602,7 +6689,7 @@ export function picturesToPdf(files: { bytes: In; name: string }[], o: { size: '
   const est = files.reduce((n, f) => n + inSize(f.bytes) * (/\.(jpe?g|jfif)$/i.test(f.name) ? 1 : 1.5), 0);
   if (est > picturesMax) throw new Error(tooManyPictures(est));
   const buf = new mupdf.Buffer();
-  const w = new mupdf.DocumentWriter(buf, 'pdf', 'compress');
+  const w = guarded(() => new mupdf.DocumentWriter(buf, 'pdf', 'compress'));
   let pages = 0, written = 0;
   const skipped: string[] = [];
   /** pages written for a picture that then failed (half drawn): taken out at the end */
@@ -6617,7 +6704,7 @@ export function picturesToPdf(files: { bytes: In; name: string }[], o: { size: '
         // down - but a JPEG goes into the PDF as it is, never opened up: an A0 sheet scanned at
         // 600 dpi is ~560 million pixels and only a few MB)
         const jpeg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
-        if (!jpeg) try { const im = new mupdf.Image(data); const px = im.getWidth() * im.getHeight(); im.destroy?.(); if (px > 250e6) throw new Error(`too big (${Math.round(px / 1e6)} million pixels)`); } catch (e) { if (/too big/.test(String((e as Error)?.message))) throw e; }
+        if (!jpeg) try { const im = guarded(() => new mupdf.Image(data)); const px = im.getWidth() * im.getHeight(); im.destroy?.(); if (px > 250e6) throw new Error(`too big (${Math.round(px / 1e6)} million pixels)`); } catch (e) { if (/too big/.test(String((e as Error)?.message))) throw e; }
         d = mupdf.Document.openDocument(data, f.name);
         const n = d.countPages();
         if (!n) throw new Error('no pictures in it');
@@ -6692,7 +6779,8 @@ export function batchFlatten(bytes: In): Uint8Array {
     // (bake burnt them in as red outlines and dropped them - nothing under them was removed; Flatten
     // in the app keeps them too), put back after; and markups on a layer, burnt in on that layer
     // (bake ignores /OC: a markup on a layer turned off showed)
-    const held: { pi: number; refs: mupdf.PDFObject[] }[] = [];
+    /** irt: the object number a held reply answers - put back only if that one is put back too */
+    const held: { pi: number; refs: { ref: mupdf.PDFObject; irt?: number }[] }[] = [];
     const onLayer: { pi: number; d: mupdf.PDFObject }[] = [];
     const n = o.doc.countPages();
     for (let pi = 0; pi < n; pi++) {
@@ -6700,31 +6788,63 @@ export function batchFlatten(bytes: In): Uint8Array {
       const list = po.get('Annots');
       if (!list.isArray()) continue;
       const rest = o.doc.newArray();
-      const refs: mupdf.PDFObject[] = [];
+      const refs: { ref: mupdf.PDFObject; irt?: number }[] = [];
+      const hold = (ref: mupdf.PDFObject, a: mupdf.PDFObject) => {
+        const irt = a.isDictionary() ? a.get('IRT') : undefined;
+        refs.push(irt?.isIndirect() ? { ref, irt: irt.asIndirect() } : { ref });
+      };
       let moved = false;
+      /** layer markups baked by us: their appearance is made first, as bakeOne does (#31) */
+      const make = new Set<number>();
       for (let i = 0; i < list.length; i++) {
         const ref = list.get(i);
         const a = ref.resolve();
         const t = a.isDictionary() && a.get('Subtype').isName() ? a.get('Subtype').asName() : '';
-        if (t === 'Redact') { refs.push(ref); moved = true; continue; }
+        if (t === 'Redact') { hold(ref, a); moved = true; continue; }
+        const f = a.isDictionary() && a.get('F').isNumber() ? a.get('F').asNumber() : 0;
         if (t && t !== 'Widget' && t !== 'Link' && t !== 'Popup' && !a.get('OC').isNull()) {
           moved = true;
-          const f = a.get('F').isNumber() ? a.get('F').asNumber() : 0;
-          if (!(f & HIDDEN) && a.get('IRT').isNull()) onLayer.push({ pi, d: a });
+          if (!(f & HIDDEN) && a.get('IRT').isNull()) { onLayer.push({ pi, d: a }); if (ref.isIndirect()) make.add(ref.asIndirect()); }
+          // (not baked - hidden, a reply: put back after, as redactions are; they were deleted - #31)
+          else hold(ref, a);
           continue;
         }
+        // (MuPDF's bake deletes hidden markups and file attachments without drawing them: held back
+        // too - the app's Flatten keeps them, 0.14.2 fix)
+        if (t && t !== 'Widget' && t !== 'Link' && t !== 'Popup' && ((f & HIDDEN) || NOT_FLATTENED.has(t))) { hold(ref, a); moved = true; continue; }
         rest.push(ref);
+      }
+      if (make.size) {
+        const p = pg(o, pi);
+        // (update() alone makes no appearance for a markup that has none: setting its flags again
+        // asks for one)
+        for (const a of p.getAnnotations()) if (make.has(a.getObject().asIndirect())) { try { if (a.getObject().get('AP').isNull()) a.setFlags(a.getFlags()); updateQuiet(a); } catch { /* baked as it is */ } }
+        // (not kept across MuPDF's bake: loaded again for the bake below)
+        dropPage(o, pi);
       }
       if (moved) po.put('Annots', rest);
       if (refs.length) held.push({ pi, refs });
     }
     o.doc.bake(true, true);
     for (const { pi, d } of onLayer) bakeDict(o, pg(o, pi), d, opacityOf(d));
+    // (a held reply whose markup was baked - visible, so gone from the list - is left out, as before:
+    // put back, its /IRT named a markup no longer on the page. Replies to replies: until nothing moves)
+    const back = new Set<number>();
+    for (const { refs } of held) for (const r of refs) if (r.irt === undefined && r.ref.isIndirect()) back.add(r.ref.asIndirect());
+    for (let more = true; more;) {
+      more = false;
+      for (const { refs } of held) for (const r of refs) {
+        if (r.irt === undefined || !back.has(r.irt) || !r.ref.isIndirect() || back.has(r.ref.asIndirect())) continue;
+        back.add(r.ref.asIndirect()); more = true;
+      }
+    }
     for (const { pi, refs } of held) {
+      const keep = refs.filter((r) => r.irt === undefined || back.has(r.ref.isIndirect() ? r.ref.asIndirect() : r.irt));
+      if (!keep.length) continue;
       const po = o.doc.findPage(pi);
       let list = po.get('Annots');
       if (!list.isArray()) { list = o.doc.newArray(); po.put('Annots', list); }
-      for (const r of refs) list.push(r);
+      for (const r of keep) list.push(r.ref);
     }
     return writeOut(o.doc, 'garbage=compact,compress', inSize(bytes));
   } finally { close(id); }
@@ -6745,15 +6865,17 @@ export function pagePicture(bytes: In, page: number, dpi: number, maxSide: numbe
     if (d.needsPassword()) throw new Error('This PDF is protected with a password - open it in PDF Editor, then use "From a page".');
     const pages = d.countPages();
     const p = d.loadPage(page);
-    const b = p.getBounds();
-    const s = Math.min(dpi / 72, maxSide / Math.max(1, b[2] - b[0], b[3] - b[1]));
-    const pix = p.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false, true);
-    const w = pix.getWidth(), h = pix.getHeight(), n = pix.getNumberOfComponents(), src = pix.getPixels();
-    const px = new Uint8ClampedArray(w * h * 4);
-    for (let i = 0; i < w * h; i++) { px[i * 4] = src[i * n]; px[i * 4 + 1] = src[i * n + 1]; px[i * 4 + 2] = src[i * n + 2]; px[i * 4 + 3] = 255; }
-    pix.destroy?.();
-    p.destroy?.();
-    return { px, w, h, s, pages };
+    let pix: mupdf.Pixmap | undefined;
+    // (let go whatever the draw does - #33)
+    try {
+      const b = p.getBounds();
+      const s = Math.min(dpi / 72, maxSide / Math.max(1, b[2] - b[0], b[3] - b[1]));
+      pix = p.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false, true);
+      const w = pix.getWidth(), h = pix.getHeight(), n = pix.getNumberOfComponents(), src = pix.getPixels();
+      const px = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) { px[i * 4] = src[i * n]; px[i * 4 + 1] = src[i * n + 1]; px[i * 4 + 2] = src[i * n + 2]; px[i * 4 + 3] = 255; }
+      return { px, w, h, s, pages };
+    } finally { pix?.destroy?.(); p.destroy?.(); }
   } finally { d.destroy?.(); }
 }
 
@@ -6762,18 +6884,19 @@ export function thumbOf(bytes: In, page: number, width: number): { px: Uint8Clam
   const d = openIn(bytes);
   try {
     const p = d.loadPage(page);
-    const b = p.getBounds();
-    // (a sliver of a page - a strip far taller than wide - would make a picture of millions of pixels)
-    const s = Math.min(width / Math.max(1, b[2] - b[0]), (width * 4) / Math.max(1, b[3] - b[1]));
-    const pix = p.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, true, true);
-    const px = new Uint8ClampedArray(pix.getPixels());
-    // (MuPDF's pixels with alpha are premultiplied; the window reads them straight - edges came
-    // out dark)
-    for (let i = 0; i < px.length; i += 4) { const a = px[i + 3]; if (a && a < 255) { px[i] = (px[i] * 255) / a; px[i + 1] = (px[i + 1] * 255) / a; px[i + 2] = (px[i + 2] * 255) / a; } }
-    const r = { px, w: pix.getWidth(), h: pix.getHeight(), s };
-    pix.destroy?.();
-    p.destroy?.();
-    return r;
+    let pix: mupdf.Pixmap | undefined;
+    // (let go whatever the draw does - #33)
+    try {
+      const b = p.getBounds();
+      // (a sliver of a page - a strip far taller than wide - would make a picture of millions of pixels)
+      const s = Math.min(width / Math.max(1, b[2] - b[0]), (width * 4) / Math.max(1, b[3] - b[1]));
+      pix = p.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, true, true);
+      const px = new Uint8ClampedArray(pix.getPixels());
+      // (MuPDF's pixels with alpha are premultiplied; the window reads them straight - edges came
+      // out dark)
+      for (let i = 0; i < px.length; i += 4) { const a = px[i + 3]; if (a && a < 255) { px[i] = (px[i] * 255) / a; px[i + 1] = (px[i + 1] * 255) / a; px[i + 2] = (px[i + 2] * 255) / a; } }
+      return { px, w: pix.getWidth(), h: pix.getHeight(), s };
+    } finally { pix?.destroy?.(); p.destroy?.(); }
   } finally { d.destroy?.(); }
 }
 
@@ -7061,7 +7184,7 @@ export function printPreview(id: string, opts: PrintOpts, index: number, px: num
   const w = Math.max(1, Math.min(Math.round(L.W * s) - x0, Math.round((L.r[2] - L.r[0]) * kk)));
   const h = Math.max(1, Math.min(Math.round(L.H * s) - y0, Math.round((L.r[3] - L.r[1]) * kk)));
   const sx = L.ox < 0 ? -L.ox * s : 0, sy = L.oy < 0 ? -L.oy * s : 0;
-  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], true);
+  const pix = guarded(() => new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], true));
   pix.clear(255);
   const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix);
   const m = [kk, 0, 0, kk, -(L.r[0] - b[0]) * kk - sx, -(L.r[1] - b[1]) * kk - sy] as unknown as mupdf.Matrix;

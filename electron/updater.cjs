@@ -30,6 +30,13 @@ const EVERY = 4 * 3600 * 1000;
 const FIRST = Number(process.env.PDFED_UPDATE_FIRST) || 20000;
 const GO_BACK_MS = 30 * 86400000; // how long a moved copy may go back to the folder it came from (PLAN 11.1)
 
+/** the file's SHA-256 is `sha` (hex) - read in pieces: an AppImage or .deb is over 100 MB */
+function fileMatches(file, sha) {
+  const hh = require('crypto').createHash('sha256'), fd = fs.openSync(file, 'r'), buf = Buffer.alloc(1 << 20);
+  try { for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) hh.update(buf.subarray(0, n)); } finally { fs.closeSync(fd); }
+  return hh.digest('hex') === sha;
+}
+
 function create({ version, readSettings, writeSettings, log, send, appName, defaultSource = '', build = 'company', onMoved = () => {}, now = Date.now, writeFile = fs.writeFileSync }) {
   const installDir = () => process.env.PDFED_INSTALL_DIR || path.dirname(process.execPath);
   const workDir = () => path.join(process.env.LOCALAPPDATA || app.getPath('userData'), process.env.LOCALAPPDATA ? appName : '', 'updates');
@@ -514,6 +521,11 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
   function applyLinux(p) {
     try { writeSettings({ ...readSettings(), updateTry: { from: version, to: p.version, at: Date.now() } }); } catch (e) { log('update: ' + e); }
     if (p.kind === 'deb') {
+      // (checked again now, as the AppImage is: the package installer is never handed a file that
+      // changed since the download was checked)
+      try {
+        if (!fileMatches(p.file, p.sha)) { log('update: the downloaded package does not match its checksum - not opened'); return false; }
+      } catch (e) { log('update: the downloaded package could not be checked - not opened (' + ((e && e.code) || 'error') + ')'); return false; }
       log('update: opening the package installer for ' + p.file);
       const child = spawn('xdg-open', [p.file], { detached: true, stdio: 'ignore' });
       child.on('error', (e) => log('update: xdg-open: ' + e));
@@ -524,11 +536,7 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     const tmp = path.join(path.dirname(target), '.' + path.basename(target) + '.new');
     try {
       fs.copyFileSync(p.file, tmp);
-      // (read in pieces: the AppImage is over 100 MB)
-      const hh = require('crypto').createHash('sha256'), fd = fs.openSync(tmp, 'r'), buf = Buffer.alloc(1 << 20);
-      try { for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) hh.update(buf.subarray(0, n)); } finally { fs.closeSync(fd); }
-      const h = hh.digest('hex');
-      if (h !== p.sha) throw new Error('the copy next to the app does not match its checksum');
+      if (!fileMatches(tmp, p.sha)) throw new Error('the copy next to the app does not match its checksum');
       fs.chmodSync(tmp, 0o755);
       fs.renameSync(tmp, target);
       log('update: ' + target + ' is now ' + p.version);
@@ -696,4 +704,4 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
   return { snapshot, check, download, cancel, choose, chooseRollback, closeCancelled, later, applyAtQuit, afterStart, adopt, movedClaim, movedDone, start, stop, setSource, preflight, kind: () => (latest ? latest.kind : 'app'), hasPending: () => !!pending, pendingRelaunch: () => !!(pending && pending.relaunch) };
 }
 
-module.exports = { create };
+module.exports = { create, fileMatches };

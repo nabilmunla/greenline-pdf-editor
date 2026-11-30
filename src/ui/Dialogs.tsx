@@ -17,7 +17,7 @@ import { css, hex, fromHex, PALETTE, toolStyle } from './tools';
 import { writeXlsx } from './xlsxwrite';
 import { excelCell } from './table';
 import { ocrPages, ocrLangOf, type OcrLang } from './ocr';
-import { parseRanges, toRanges, planOutputs, uniqueNames, typedNumber, pdfDate, pickPages, type OutMode, type OutPlan, type PickWhich, type PickSubset } from './dlgutil';
+import { parseRanges, toRanges, planOutputs, uniqueNames, typedNumber, pdfDate, pickPages, copyTargetRefused, type OutMode, type OutPlan, type PickWhich, type PickSubset } from './dlgutil';
 import { PagePick } from './PagePick';
 import { fromFiles, fromGather, addFiles, addFolder, filePaths, hasFolders, sortTree, flatten, moveNode, removeNode, findNode, visibleRows, nameCompare, type MFolder, type MRow, type SortBy } from './mergetree';
 import { CountDlg, PrivacyRow } from './Count';
@@ -1716,6 +1716,9 @@ function ProtectDlg(p: Props) {
     if (notes) perm |= (1 << 5) | (1 << 8);
     const target = await gcc.saveDialog({ title: 'Save the protected copy', name: doc.name.replace(/\.pdf$/i, '') + ' (protected).pdf' });
     if (!target) return;
+    // (over the open PDF itself or another open tab: that tab would still hold the old one - #25)
+    const no = copyTargetRefused(target, doc.path, p.docs.map((x) => x.path).filter((x): x is string => !!x));
+    if (no) { p.toast(no, 'err'); return; }
     const b = await p.busy('Protecting…', () => doc.fileForSave({ password: { user, owner: owner || user, permissions: perm | 0 } }));
     if (!b) return;
     // (the target open in another program, or a read-only folder: said, and the temp copy goes)
