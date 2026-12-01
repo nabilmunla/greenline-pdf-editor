@@ -150,7 +150,13 @@ const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(
 
 function components(rs: Ruling[], tol: number): Ruling[][] {
   const parent = rs.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  // 0.14.3 fix: a loop, not recursion - a chain of thousands of lines exhausted the stack
+  const find = (i: number): number => {
+    let r = i;
+    while (parent[r] !== r) r = parent[r];
+    while (parent[i] !== r) { const n = parent[i]; parent[i] = r; i = n; }
+    return r;
+  };
   const hs: number[] = [], vs: number[] = [];
   rs.forEach((r, i) => (r.o === 'h' ? hs : vs).push(i));
   // (upright lines sorted by position: each line across only looks at those within its span)
@@ -361,6 +367,8 @@ function build(xs: number[], ys: number[], trows: TR[], hs: Ruling[], vs: Ruling
   if (!rowsOut.length) return null;
   // cells
   const nr = rowsOut.length;
+  // 0.14.3 fix: no cap - a ruled grid of 300 x 1,500 made 450,000 cells
+  if (nc > 200 || nr * nc > 200_000) return null;
   const grid: { words: Word[]; lines: Word[][] }[][] = rowsOut.map((r) => Array.from({ length: nc }, () => ({ words: [] as Word[], lines: [] as Word[][] })));
   /** the column each word went to */
   const placed = new Map<Word, number>();

@@ -59,12 +59,12 @@ export class ExportJob {
   picture(i: number) {
     const pm = this.pages[i];
     if (!pm || this.opts.format !== 'docx') return;
-    pm.snapshot = pagePng(this.doc, i, 150);
+    pm.snapshot = pagePng(this.doc, i, 150, pm.turned);
   }
   finish(): Uint8Array {
     const word = this.opts.format === 'docx';
     const done = this.pages.filter(Boolean);
-    for (const pm of done) if (pm.kind === 'drawing' && word && !pm.snapshot) pm.snapshot = pagePng(this.doc, pm.i, 150);
+    for (const pm of done) if (pm.kind === 'drawing' && word && !pm.snapshot) pm.snapshot = pagePng(this.doc, pm.i, 150, pm.turned);
     // Word's pages are 1 to 22 inches: bigger sheets (A1, A0) and tiny ones are scaled to fit, text and all
     if (word) for (const pm of done) {
       const big = Math.max(pm.w, pm.h), small = Math.min(pm.w, pm.h);
@@ -110,12 +110,16 @@ export function scalePage(pm: PageModel, k: number) {
   for (const l of pm.links) b(l.box);
 }
 
-export function pagePng(doc: mupdf.Document, i: number, dpi: number): Uint8Array {
+/** `turned`: the page was read a quarter turned (see readPage) - the picture is turned the same way,
+ *  as regionPicture does (drawn upright it was stretched into the turned page - 0.14.3 fix) */
+export function pagePng(doc: mupdf.Document, i: number, dpi: number, turned?: PageModel['turned']): Uint8Array {
   const p = doc.loadPage(i);
   try {
     const b = p.getBounds();
     const s = Math.min(dpi / 72, 3000 / Math.max(1, b[2] - b[0], b[3] - b[1]));
-    const pix = p.toPixmap(mupdf.Matrix.scale(s, s), mupdf.ColorSpace.DeviceRGB, false, true);
+    const t = turned?.turn;
+    const m: mupdf.Matrix = t === 1 ? [0, -1, 1, 0, 0, 0] : t === 3 ? [0, 1, -1, 0, 0, 0] : mupdf.Matrix.identity;
+    const pix = p.toPixmap(mupdf.Matrix.concat(m, mupdf.Matrix.scale(s, s)), mupdf.ColorSpace.DeviceRGB, false, true);
     const png = pix.asPNG().slice();
     pix.destroy?.();
     return png;

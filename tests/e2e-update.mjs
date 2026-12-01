@@ -327,6 +327,8 @@ t0 = Date.now();
 s = await waitState(win, ['unreachable', 'error'], 6000);
 ok(s.state === 'unreachable' && await win.locator('.upcard').count() === 0, `a missing server: quietly "not reachable" (${Date.now() - t0} ms)`);
 await win.locator('.tb-btn[title="Settings"]').click();
+// (the update part of Settings fills in a moment after the dialog opens: waited for, as at 82)
+await win.locator('.modal .up-status', { hasText: "can't be reached" }).waitFor({ timeout: 3000 }).catch(() => {});
 ok(await win.locator('.modal .up-status', { hasText: "can't be reached" }).count() === 1, 'Settings explains it');
 const empty = join(TMP, 'empty-share');
 mkdirSync(empty, { recursive: true });
@@ -377,6 +379,7 @@ await sleep(2500);
 s = await state(win);
 ok(s.state === 'portable' && !s.checked, 'a portable copy doesn\'t look for updates');
 await win.locator('.tb-btn[title="Settings"]').click();
+await win.locator('.modal', { hasText: "wasn't installed with PDF Editor Setup" }).waitFor({ timeout: 3000 }).catch(() => {});
 ok(await win.locator('.modal', { hasText: "wasn't installed with PDF Editor Setup" }).count() === 1, 'and Settings says why');
 await win.keyboard.press('Escape');
 await quit(app);

@@ -132,6 +132,8 @@ export function similar(a: string, b: string): number {
   for (const [k, v] of A) inter += Math.min(v, B.get(k) ?? 0);
   return (2 * inter) / (a.length - 1 + b.length - 1);
 }
+/** a word that is an amount: 1,234.00 / (12,500) / 340.50 */
+const AMOUNT = /^\(?\d{1,3}(,\d{3})+(\.\d+)?\)?$|^\d+\.\d{2}$/;
 export const rowText = (r: Row) => readingOrder(r).map((w) => w.text).join(' ');
 
 /** mark the rows that repeat near the top / bottom of the pages */
@@ -178,6 +180,9 @@ export function markRunning(pages: PageLayout[]) {
     if (g.length < 2) continue;
     // (in a long file a line on two pages only is running when they're neighbours: a two-page bill)
     if (n > 6 && g.length < 3 && !(g.length === 2 && Math.abs(g[0].p - g[1].p) === 1)) continue;
+    // (lines that differ in an amount are totals carried from page to page, not a running line - 0.14.3 fix)
+    const amounts = (r: Row) => rowText(r).split(/\s+/).filter((w) => AMOUNT.test(w)).join(' ');
+    if (g.some((x) => amounts(x.r) !== amounts(g[0].r))) continue;
     for (const c of g) {
       pages[c.p].running.set(c.r, c.zone);
       if (/\d/.test(rowText(c.r)) && /#/.test(c.key) && g.some((x) => keyOf(rowText(x.r)) !== c.key || rowText(x.r) !== rowText(c.r))) pages[c.p].pageNo.add(c.r);

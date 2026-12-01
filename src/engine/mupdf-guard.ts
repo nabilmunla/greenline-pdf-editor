@@ -12,6 +12,8 @@ import { fixMupdfRefs } from './mupdf-refs';
 
 let count = 0;
 let depth = 0;
+/** errors already counted (an error passes through every wrapper above where it was thrown) */
+const seen = new WeakSet<object>();
 let trace: ((method: string, e: unknown) => void) | null = null;
 /** tests: see which calls fail */
 export function traceMupdfErrors(f: ((method: string, e: unknown) => void) | null) { trace = f; }
@@ -40,12 +42,19 @@ function run<T>(key: string, f: () => T): T {
   depth++;
   // (the stack pointer as it was before the outermost call: put back after an error)
   const sp0 = depth === 1 && sp() ? (SP!.value as number) : -1;
-  // counted once, where it leaves MuPDF (not again by every wrapper it passes through)
+  // counted once, where it is first seen (not again by every wrapper it passes through)
+  // 0.14.3 fix: counted at any depth - one caught inside another MuPDF call (a device callback)
+  // never reached depth 1 and was not counted. (Its stack: the C frame that called back into JS
+  // puts the pointer back when it returns - measured in ds143-guard-nested.)
   try { return f(); } catch (e) {
-    if (depth === 1) {
+    const obj = typeof e === 'object' && e !== null;
+    if (obj ? !seen.has(e) : depth === 1) {
+      if (obj) seen.add(e);
       count++;
-      if (sp0 >= 0 && SP) { if (SP.value !== sp0) SP.value = sp0; } else leaks++;
       if (trace) trace(key, e);
+    }
+    if (depth === 1) {
+      if (sp0 >= 0 && SP) { if (SP.value !== sp0) SP.value = sp0; } else leaks++;
     }
     throw e;
   } finally {

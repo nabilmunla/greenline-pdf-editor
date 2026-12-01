@@ -251,7 +251,10 @@ function wordsRuns(ws: Word[], fonts: FontInfo[], lineSize: number, defFont: str
       const sp = prevSt ? { ...prevSt, va: undefined, u: prevSt.u && st0.u ? true : undefined } : st0;
       push(out, { text: ' ', st: sp, link: link && out[out.length - 1]?.link === link ? link : undefined });
     }
-    for (const g of w.g) push(out, { text: g.c, st: styleOfGlyph(g, fonts, lineSize, defFont), link });
+    // (a word whose text was rewritten - an OCR bullet, headings joined with their spaces - is
+    // written as its text, in its first letter's look - 0.14.3 fix)
+    if (w.g.length && w.text !== w.g.map((g) => g.c).join('')) push(out, { text: w.text, st: styleOfGlyph(w.g[0], fonts, lineSize, defFont), link });
+    else for (const g of w.g) push(out, { text: g.c, st: styleOfGlyph(g, fonts, lineSize, defFont), link });
   });
 }
 function push(out: RunPart[], p: RunPart) {
@@ -431,6 +434,9 @@ function hfXml(rows: Row[], pl: PageLayout, counter: number | undefined, total: 
     const parts: RunPart[] = [];
     const tabs: ParaProps['tabs'] = [];
     let jc: ParaProps['jc'] = 'left';
+    // (once for the whole line: the total can sit in another run, or another part of the line set
+    // apart by a gap, than the page number - 0.14.3 fix)
+    let used = false;
     segs.forEach((s, si) => {
       const x0 = s[0].x0, x1 = s[s.length - 1].x1;
       const kind = Math.abs((x0 + x1) / 2 - (L + R) / 2) < 12 ? 'center' : Math.abs(x1 - R) < 12 ? 'right' : 'left';
@@ -440,8 +446,6 @@ function hfXml(rows: Row[], pl: PageLayout, counter: number | undefined, total: 
       wordsRuns(s, fonts, r.size, defFont, null, parts);
       // the page number -> a field
       if (pl.pageNo.has(r)) {
-        // (once for the whole line: the total can sit in another run than the page number)
-        let used = false;
         for (let i = before; i < parts.length; i++) {
           const p = parts[i];
           const m = /\d+/g;

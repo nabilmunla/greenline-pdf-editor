@@ -34,13 +34,7 @@ window.addEventListener('message', (e: MessageEvent) => {
     // a drawing engine, with others still going: taken out of the list (every page, search and
     // open goes to the others - left in, it was picked first as "least busy" and its pages
     // stayed blank)
-    const k = renderers.indexOf(c);
-    if (k >= 0 && renderers.length > 1) {
-      renderers.splice(k, 1);
-      c.fail(c.name + ' was switched off');
-      window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: `One of the drawing engines kept stopping and was switched off – the others carry on (pages may draw a little slower). Closing ${APP_NAME} and opening it again brings it back.` }));
-      return;
-    }
+    if (switchOff(c)) return;
     // (the editing engine holds the open files: without it nothing can be saved - the recovery
     // copies written so far bring the changes back after a restart)
     const msg = `The ${c.name.toLowerCase()} keeps stopping (${e.data.code}), so it was not started again. ` + (c === editor
@@ -61,6 +55,15 @@ window.addEventListener('message', (e: MessageEvent) => {
     for (const h of hooks) void Promise.resolve(h(c, kind, code)).catch((err) => gcc.log('restart hook: ' + err));
   }
 });
+/** a drawing engine taken out of the list while others are left (false: it is the only one) */
+function switchOff(c: EngineClient) {
+  const k = renderers.indexOf(c);
+  if (k < 0 || renderers.length < 2) return false;
+  renderers.splice(k, 1);
+  c.fail(c.name + ' was switched off');
+  window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: `One of the drawing engines kept stopping and was switched off – the others carry on (pages may draw a little slower). Closing ${APP_NAME} and opening it again brings it back.` }));
+  return true;
+}
 
 /** an engine that has not loaded after this long is said so (antivirus checking the 100 MB
  *  engine files the first time can take a while; a normal start takes a second or two) */
@@ -172,10 +175,17 @@ export function checkStuck(now = performance.now()) {
     gcc.log(`${c.name}: ${s.method} has not answered for ${Math.round(s.ms / 1000)} s`);
     if (drawing) {
       // (no endless loop: a page that really takes this long would be asked for again after the
-      // restart and stop the new engine too - twice in ten minutes, and that engine is left alone)
+      // restart and stop the new engine too - a third time in ten minutes, and that engine is
+      // switched off when others are left)
+      // 0.14.3 fix: left alone, it stayed in the list with its call waiting for good - every open
+      // (sent to all drawing engines) and every page given to it hung. Now what waits on it fails;
+      // the only drawing engine is restarted again
       const t = (quietKills.get(c) ?? []).filter((at) => now - at < 600_000);
-      if (t.length >= 2) { gcc.log(`${c.name}: not restarted again (twice in ten minutes)`); continue; }
       quietKills.set(c, [...t, now]);
+      if (t.length >= 2) {
+        gcc.log(`${c.name}: stopped answering a third time in ten minutes`);
+        if (!switchOff(c)) c.fail(c.name + ' stopped answering');
+      }
       void killEngine(c);
       continue;
     }

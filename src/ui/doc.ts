@@ -249,34 +249,41 @@ export class PdfDoc {
     const user = await gcc.user(); // (the author's name, else the Windows user - not the whole settings file)
     const r = await mu<{ pages: PageInfo[]; needsPassword: boolean; repaired: boolean; lossy?: boolean; fixedTurn?: boolean; heavy?: number; look?: boolean; hasForms: boolean; size?: number; lockedBig?: LockedBig }>('open', this.id, toArg(src), password, user);
     if (r.needsPassword) return 'password';
-    if (temp && !(src instanceof Uint8Array)) for (const t of tempsOf(src)) this.temps.add(t);
-    this.src = src;
-    this.password = password;
-    this.pages = r.pages;
-    this.repaired = r.repaired;
-    this.lossy = !!r.lossy;
-    this.lockedBig = r.lockedBig ?? '';
-    this.heavy = r.heavy || 0;
-    this.hasForms = r.hasForms;
-    this.signed = !!(r as { signed?: boolean }).signed;
-    this.annRev = r.pages.map(() => 0);
-    // (3.2: heavy pages are looked at before the drawing engines read them)
-    this.look = false;
-    if (r.look) this.startLooking();
-    this.crev = r.pages.map((_, k) => -(k + 1));
-    this.size = src instanceof Uint8Array ? src.length : r.size ?? 0;
-    // a repaired file: give PDFium MuPDF's clean copy (PDFium may choke on the broken one)
-    // (also a file whose pages MuPDF had to straighten, and a protected one)
-    if (r.repaired || r.fixedTurn || password) await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, true));
-    // (heavy pages drawn from merged line work: the file as it is + that, on top)
-    else if (r.heavy) await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, false));
-    else await this.redraw(src);
-    this.data = await mu<DocData>('getData', this.id);
-    await this.refreshHistory();
-    openDocs.add(this);
-    // (in the log a problem report carries: which file was open when an engine went down)
-    gcc.log(`opened ${this.name}: ${r.pages.length} pages, ${Math.round(this.size / 1e5) / 10} MB${r.heavy ? `, ${r.heavy} heavy pages simplified` : ''}${r.repaired ? (r.lossy ? ', repaired (damaged)' : ', repaired (index only)') : ''}`);
-    return 'ok';
+    // 0.14.3 fix: a throw after the editing engine opened it (its data, its history, the drawing
+    // engines) left the file open in every engine - closed here (errors ignored), then rethrown
+    try {
+      if (temp && !(src instanceof Uint8Array)) for (const t of tempsOf(src)) this.temps.add(t);
+      this.src = src;
+      this.password = password;
+      this.pages = r.pages;
+      this.repaired = r.repaired;
+      this.lossy = !!r.lossy;
+      this.lockedBig = r.lockedBig ?? '';
+      this.heavy = r.heavy || 0;
+      this.hasForms = r.hasForms;
+      this.signed = !!(r as { signed?: boolean }).signed;
+      this.annRev = r.pages.map(() => 0);
+      // (3.2: heavy pages are looked at before the drawing engines read them)
+      this.look = false;
+      if (r.look) this.startLooking();
+      this.crev = r.pages.map((_, k) => -(k + 1));
+      this.size = src instanceof Uint8Array ? src.length : r.size ?? 0;
+      // a repaired file: give PDFium MuPDF's clean copy (PDFium may choke on the broken one)
+      // (also a file whose pages MuPDF had to straighten, and a protected one)
+      if (r.repaired || r.fixedTurn || password) await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, true));
+      // (heavy pages drawn from merged line work: the file as it is + that, on top)
+      else if (r.heavy) await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, false));
+      else await this.redraw(src);
+      this.data = await mu<DocData>('getData', this.id);
+      await this.refreshHistory();
+      openDocs.add(this);
+      // (in the log a problem report carries: which file was open when an engine went down)
+      gcc.log(`opened ${this.name}: ${r.pages.length} pages, ${Math.round(this.size / 1e5) / 10} MB${r.heavy ? `, ${r.heavy} heavy pages simplified` : ''}${r.repaired ? (r.lossy ? ', repaired (damaged)' : ', repaired (index only)') : ''}`);
+      return 'ok';
+    } catch (e) {
+      await Promise.all([...renderers.map((w) => w.call('close', [this.id]).catch(() => {})), mu('close', this.id).catch(() => {})]);
+      throw e;
+    }
   }
 
   /**
@@ -428,7 +435,8 @@ export class PdfDoc {
    */
   async reopenAfterCrash() {
     let rec = this.lastRecovery;
-    let from: FileSpec | Uint8Array | null = rec ? (rec.base ? { path: rec.base.path, size: rec.base.size, delta: rec.file } : { path: rec.file }) : this.src;
+    // (0.14.3 fix: with the base's time - a base saved over meanwhile is refused, not spliced onto)
+    let from: FileSpec | Uint8Array | null = rec ? (rec.base ? { path: rec.base.path, size: rec.base.size, mtime: rec.base.mtime, delta: rec.file } : { path: rec.file }) : this.src;
     if (!from) return;
     const user = await gcc.user(); // (the author's name, else the Windows user - not the whole settings file)
     let r: { pages: PageInfo[]; needsPassword: boolean };
@@ -586,9 +594,14 @@ export class PdfDoc {
   /** join: part of the step before (one Undo for both) */
   async update(items: { page: number; id: number; patch: Partial<AnnotSpec> }[], name?: string, data?: Partial<DocData>, join = false): Promise<AnnotData[]> {
     if (!items.length && !data) return [];
-    const all = data ? { ...this.data, ...data } : undefined;
-    const r = await mu<AnnotData[]>('updateAnnots', this.id, items, name, all, join);
-    if (all) { this.data = all; this.changed(); }
+    const run = async () => {
+      const all = data ? { ...this.data, ...data } : undefined;
+      const r = await mu<AnnotData[]>('updateAnnots', this.id, items, name, all, join);
+      if (all) { this.data = all; this.changed(); }
+      return r;
+    };
+    // (with the file's settings: in their turn - 0.14.3 fix)
+    const r = data ? await this.inDataTurn(run) : await run();
     this.touched(new Set(items.map((i) => i.page)));
     return r;
   }
@@ -663,7 +676,12 @@ export class PdfDoc {
     this.cancelRedrawSoon();
     await this.drawJob;
     let failed: unknown = null;
-    try { await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, false)); } catch (e) { failed = e; }
+    // (this redraw is the draw job: links, text... asked for meanwhile wait for the new copy - 0.14.3 fix)
+    const draw = (async () => { await this.redraw(await mu<FileSpec>('drawSnapshot', this.id, false)); })();
+    const job = draw.catch(() => {});
+    this.drawJob = job;
+    try { await draw; } catch (e) { failed = e; }
+    if (this.drawJob === job) this.drawJob = null;
     // which pages keep their pictures
     const old = this.crev.slice();
     const n = this.pages.length;
@@ -1031,7 +1049,8 @@ export class PdfDoc {
   flatten(items: { page: number; id: number }[] | null, opts: { widgets?: boolean; types?: string[] } = {}) {
     return this.content<number>('flatten', items ? { pages: [...new Set(items.map((i) => i.page))] } : { all: true }, items, opts);
   }
-  async applyRedactions(opts: { black?: boolean; lineArt?: boolean } = {}) {
+  /** markups: stamps, signatures and form fields under the marks go too (the setting, 0.14.3 F1) */
+  async applyRedactions(opts: { black?: boolean; lineArt?: boolean; markups?: boolean } = {}) {
     const pages = [...new Set((await this.allAnnots()).filter((a) => a.type === 'Redact').map((a) => a.page))];
     return this.content<number>('applyRedactions', { pages }, opts);
   }
@@ -1135,13 +1154,24 @@ export class PdfDoc {
 
   // -------------------------------------------------------------- data kept in the PDF
 
-  async setData(patch: Partial<DocData>, name?: string) {
-    // (taken in once the editing engine has it, as update() does: a refused call left a scale the
-    // file does not have - 0.14.2 fix)
-    const data = { ...this.data, ...patch };
-    await mu('setData', this.id, data, name);
-    this.data = data;
-    this.changed();
+  /** changes to the file's own settings, one after another (setData and update with data): each
+   *  builds on the one before - two at once each sent the data without the other's change (0.14.3 fix) */
+  private dataJob: Promise<unknown> = Promise.resolve();
+  /** run `job` after the settings changes before it; a refused one does not stop the ones after */
+  private inDataTurn<T>(job: () => Promise<T>): Promise<T> {
+    const r = this.dataJob.then(job);
+    this.dataJob = r.catch(() => {});
+    return r;
+  }
+  setData(patch: Partial<DocData>, name?: string): Promise<void> {
+    return this.inDataTurn(async () => {
+      // (taken in once the editing engine has it, as update() does: a refused call left a scale the
+      // file does not have - 0.14.2 fix)
+      const data = { ...this.data, ...patch };
+      await mu('setData', this.id, data, name);
+      this.data = data;
+      this.changed();
+    });
   }
   /** document properties (title, author...): a change like any other - unsaved, in the
    *  recovery copy, seen by a save already running (Document properties set `dirty` by hand) */
@@ -1185,20 +1215,22 @@ export class PdfDoc {
   }
   /** the save of this tab that is running: a second save (Ctrl+S on a big file, then "Save" in the
    *  close question) waits for it instead of being skipped with no word (F26) */
-  private saving: Promise<boolean> | null = null;
+  private saving: Promise<boolean | null> | null = null;
   get saveRunning() { return this.saving; }
-  save(to?: string, o: SaveOpts = {}): Promise<boolean> {
-    const p: Promise<boolean> = this.saveNow(to, o).finally(() => { if (this.saving === p) this.saving = null; });
+  /** null: the person said Cancel when asked (nothing written, the tab stays unsaved) */
+  save(to?: string, o: SaveOpts = {}): Promise<boolean | null> {
+    const p: Promise<boolean | null> = this.saveNow(to, o).finally(() => { if (this.saving === p) this.saving = null; });
     this.saving = p;
     return p;
   }
-  private async saveNow(to?: string, o: SaveOpts = {}): Promise<boolean> {
+  private async saveNow(to?: string, o: SaveOpts = {}): Promise<boolean | null> {
     await this.finishEditing?.().catch(() => {});
     const target = to || this.path;
     if (!target) return false;
     const gen = this.changes;
+    let st: Awaited<ReturnType<typeof gcc.stat>> | undefined;
     if (!to) {
-      const st = await gcc.stat(target);
+      st = await gcc.stat(target);
       // gone (renamed or moved in Explorer, its folder too, deleted): a place is picked - saving
       // made a new copy at the old name (even the old folder again) and said "Saved", while the
       // file the person has now kept its old content
@@ -1206,6 +1238,8 @@ export class PdfDoc {
     }
     // (the same file under another spelling - case, / or \, "." steps - is the same file: #9)
     const sameFile = !to || (!!this.path && samePath(to, this.path));
+    // 0.14.3 F4: saved by someone else after this tab opened it (or last saved it) - asked first
+    if (sameFile && !(await this.okToSaveOver(target, st))) return null;
     const opts ={ incremental: sameFile && !o.password && !o.decrypt, ...o };
     // written straight into the target's folder (hidden name), then swapped in: a 300 MB file
     // is not written to the temp folder first and copied across drives afterwards
@@ -1221,6 +1255,8 @@ export class PdfDoc {
       if (/could not be opened again/.test(String(e))) throw e;
       // (PLAN 10.7b: a big protected or signed file ran out of memory - the temp folder would only do it again)
       if (/too big to save here/.test(String(e))) throw e;
+      // (0.14.3 fix: the file was rewritten under the open tab - the temp folder would read the same stale bytes)
+      if (/changed by another program while it was open here/.test(String(e))) throw e;
       // the editing engine went down while saving: trying again at once reached the new engine
       // before it had the file open again ("Document is not open" was all the person saw)
       if (isEngineDown(e)) throw engineDown(new Error('Saving was cut short: the editing engine had to start again. Nothing was written - save again in a moment.'));
@@ -1276,6 +1312,21 @@ export class PdfDoc {
     }
     this.emit();
     return true;
+  }
+
+  /**
+   * The file on disk is not the one this tab opened or last saved - its size or time differ: saved
+   * by someone else (a colleague, a sync tool) - so saving would throw their version away. Asked
+   * first; false = Cancel. Not asked when nothing is known of it (a tab put back after a crash) or
+   * when it is the file the editing engine reads, rewritten in place: that save is refused (E1).
+   */
+  private async okToSaveOver(target: string, st?: Awaited<ReturnType<typeof gcc.stat>>): Promise<boolean> {
+    if (!this.mtime) return true;
+    if (st === undefined) st = await gcc.stat(target).catch(() => null);
+    if (!st || (st.size === this.size && Math.abs(st.mtime - this.mtime) <= 1)) return true;
+    if (await mu<boolean>('changedUnder', this.id).catch(() => false)) return true;
+    const r = await gcc.confirm({ message: 'This file was changed by someone else after you opened it. Save over their version?', buttons: ['Save over it', 'Cancel'], type: 'warning' });
+    return r === 0;
   }
 
   /** open again from a file (after it was overwritten in place) */

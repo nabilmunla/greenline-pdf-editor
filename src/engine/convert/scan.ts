@@ -168,7 +168,9 @@ export function ocrPage(doc: mupdf.Document, pm: PageModel, o: OcrIn, fonts: Fon
     }
     // short words of a stamp go with it
     for (const w of colourOf.keys()) if (!drop.has(w) && [...drop].some((d) => Math.abs(d.base - w.base) < d.size * 1.5 && Math.min(Math.abs(d.x0 - w.x1), Math.abs(w.x0 - d.x1)) < d.size * 2 && w.x1 - w.x0 < w.size * 2.5)) drop.add(w);
-    if (drop.size) for (let k = words.length - 1; k >= 0; k--) if (drop.has(words[k])) { words.splice(k, 1); }
+    // (no black text to find a margin from, or most of the page: a page printed in coloured ink,
+    // not a stamp - every word kept, 0.14.3 fix)
+    if (drop.size && margins.length && drop.size <= words.length / 2) for (let k = words.length - 1; k >= 0; k--) if (drop.has(words[k])) { words.splice(k, 1); }
   }
   // bold: clearly thicker strokes than most words
   const ref = median(words.filter((w) => w.text.length >= 3 && ((w as Word & { dens?: number }).dens ?? 0) > 0).map((w) => (w as Word & { dens?: number }).dens ?? 0));

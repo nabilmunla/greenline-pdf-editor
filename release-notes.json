@@ -1,4 +1,26 @@
 {
+  "0.14.3": {
+    "New features": [
+      "Settings › Redaction has a new switch: \"Also remove stamps, signatures and form fields under the black-out box\". It is off at first, so Apply keeps them as before. Turned on, Apply also removes the comments, stamps, signatures and form fields that overlap a black-out box.",
+      "Italic text in a font that has no italic version on the PC (such as Tahoma or the Arabic fonts) is now drawn slanted instead of upright. The slant is saved in the PDF itself, and the text stays slanted when you edit it later.",
+      "Flatten files now gives the same result as Flatten on an open file: hidden form fields are kept too, and a form field on a layer is burnt in on that layer.",
+      "If someone else (a colleague, or a sync tool) saved the file after you opened it, Save now asks \"This file was changed by someone else after you opened it. Save over their version?\" before writing over their copy."
+    ],
+    "Fixes": [
+      "If another program rewrote the file in place while it was open here, saving from that tab is now refused with a message, because the result would be a damaged file. Close the tab and open the file again.",
+      "Comments that some other programs store in an unusual way are now shown as locked, instead of looking editable. Flatten still burns them in.",
+      "A network folder that was briefly out of reach could make the app restart its editing engine. It now just reports the file error.",
+      "Flatten no longer deletes comments that another program saved with no drawn appearance: they are burnt in, and anything that can't be burnt in is kept.",
+      "Editing a line of text no longer deletes the text boxes and links that lie over it.",
+      "Forms: deleting the last part of a form field (for example both buttons of an option group) now takes the field off the form too; and in a file that lists the same page twice, deleting one copy no longer removes the other's form fields, link targets or accessibility tags.",
+      "If an operation on many items failed part way, Undo and Redo could take the wrong step afterwards. They now stay in step.",
+      "After the editing engine restarted, the automatic recovery copy could fail to be written (Windows). It is now written.",
+      "Export to Word and Excel: white lettering on a coloured page is now kept, and in Excel totals lines such as \"Carried forward\" at the same place on every page are no longer dropped as page footers.",
+      "Export to Word: a sideways page that goes in as a picture is no longer stretched, and a footer such as \"Page 2 … of 3\" keeps its page total.",
+      "Reading text from a scan printed all in one coloured ink (for example blue) no longer comes back empty.",
+      "Comments with no date no longer show a 1970 date; some file names with a $ sign now print correctly in headers, footers and Bates numbers; a \"<\" typed in a comment is kept; a picture that can't be read to its end is skipped instead of being added damaged; Stop now works when it is pressed just as a merge starts."
+    ]
+  },
   "0.14.2": {
     "Fixes": [
       "Protect with a password, Remove hidden information and Print › Save as PDF no longer write over the PDF open in this tab or in another tab. They say so: choose another name.",

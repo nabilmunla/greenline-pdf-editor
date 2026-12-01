@@ -27,3 +27,23 @@ test('a shipped file holding the build machine\'s home path fails the publish; c
     assert.notEqual(run(broken).status, 0, 'a zip that can\'t be read whole fails too');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('a zip is also searched as a file: entry names, the zip comment and a stub before the archive', () => {
+  const d = mkdtempSync(join(tmpdir(), 'bp-'));
+  try {
+    const needle = '/home/builder/zz-invented';
+    const base = (name: string) => Buffer.from(zipSync({ [name]: strToU8('ok') }));
+    const inName = join(d, 'name.zip'), inComment = join(d, 'comment.zip'), inStub = join(d, 'stub.zip'), clean = join(d, 'clean.zip');
+    writeFileSync(inName, base(`src${needle}/a.js`));
+    const withComment = base('a.js');                     // (the end record is the last 22 bytes; its last 2 are the comment length)
+    const comment = Buffer.from('built at ' + needle);
+    withComment.writeUInt16LE(comment.length, withComment.length - 2);
+    writeFileSync(inComment, Buffer.concat([withComment, comment]));
+    writeFileSync(inStub, Buffer.concat([Buffer.from('#!/bin/sh\n# ' + needle + '\n'), base('a.js')]));
+    writeFileSync(clean, base('a.js'));
+    const out = (f: string) => { const r = run(f); return { status: r.status, text: r.stdout + r.stderr }; };
+    const missed = [inName, inComment, inStub].filter(f => { const r = out(f); return r.status === 0 || !/build path in/.test(r.text); });
+    assert.deepEqual(missed.map(f => f.split(/[\\/]/).pop()), [], 'these zips held the needle but passed');
+    assert.equal(out(clean).status, 0, out(clean).text);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});

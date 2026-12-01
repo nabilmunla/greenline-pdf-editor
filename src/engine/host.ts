@@ -103,9 +103,39 @@ export async function renderRecycle(): Promise<boolean> {
 /** where each open document reads from, and how that file looked when opened */
 /** copied: the base is our own copy in the temp folder (the file was saved over); kept: that copy
  *  copied once more next to the recovery files (the temp folder is emptied at every start) */
-interface Source { src: FileSrc; stat: { size: number; mtime: number } | null; copied?: boolean; kept?: { path: string; size: number; mtime: number } }
+interface Source { src: FileSrc; stat: { size: number; mtime: number } | null; copied?: boolean; kept?: { path: string; size: number; mtime: number }; aside?: string[] }
 type Based = Source & { stat: { size: number; mtime: number } };
 const sources = new Map<string, Source>();
+
+/** one file however it is written (case only on Windows) */
+const sameFile = (a: string, b: string) => {
+  const x = path.resolve(a), y = path.resolve(b);
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+
+/**
+ * tmp renamed to file (0.14.3 fix): on Windows a rename over a file this engine holds open is
+ * refused - the open file is moved aside (its handle keeps reading it), the new one takes the name
+ * and the old one is deleted (when it can't be: remembered on the source, deleted at close). If the
+ * new one can't take the name, the old one goes back.
+ */
+function putInPlace(tmp: string, file: string, s: Source | undefined) {
+  try { fs.renameSync(tmp, file); return; } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') throw e;
+    // (only a file is moved aside: a folder at that name - Windows says EPERM there too - is refused)
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw e;
+    let n = 0;
+    while (fs.existsSync(file + '.old-' + n)) n++;
+    const old = file + '.old-' + n;
+    try { fs.renameSync(file, old); } catch { throw e; }
+    try { fs.renameSync(tmp, file); } catch (e2) {
+      try { fs.renameSync(old, file); } catch { /* the old one stays as old */ }
+      throw e2;
+    }
+    try { fs.rmSync(old, { force: true }); } catch { if (s) (s.aside ??= []).push(old); }
+  }
+}
 
 /** a file written in pieces (a big one: never whole in memory) */
 function writePieces(target: string, fill: (put: (b: string | Uint8Array) => void) => void) {
@@ -218,6 +248,8 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
       const s = sources.get(id);
       sources.delete(id);
       if (s?.copied) removeTemp([s.src.path]);
+      // (0.14.3 fix: a recovery copy's old version moved aside that could not be deleted while open)
+      for (const f of s?.aside ?? []) try { fs.rmSync(f, { force: true }); } catch { /* still held */ }
       return true;
     },
     /**
@@ -265,7 +297,9 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
       let base = canDelta ? { path: s!.src.path, mtime: s!.stat!.mtime } : null;
       // (a merged file or a new tab reads from a file in the temp folder too: same)
       const inTemp = path.resolve(s?.src.path || '').toLowerCase().startsWith((path.resolve(workDir()) + path.sep).toLowerCase());
-      if (base && (s!.copied || inTemp)) {
+      // (0.14.3 fix: and when the document reads from the recovery file itself - after an engine
+      // restart - the copy written to that path would be its own base)
+      if (base && (s!.copied || inTemp || sameFile(s!.src.path, file))) {
         try {
           const keep = file.replace(/\.pdf$/i, '') + '.base.pdf';
           const k = s!.kept;
@@ -282,7 +316,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
       let r: { base: number };
       try {
         r = mu.snapshotTo(id, (v, from) => writeView(tmp, v, base ? from : 0), !base, (fill) => writePieces(tmp, fill));
-        fs.renameSync(tmp, file);
+        putInPlace(tmp, file, sources.get(id));
       } catch (e) {
         // (a half-written copy is not left next to the file)
         try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ }
@@ -307,7 +341,8 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     // ---- merge a big set a file at a time, straight to disk (see mu.mergeStart)
     mergeBegin(job: string) {
       dropMerge(job);
-      cancelled.delete(job);
+      // (a Stop that came before the merge began: it was wiped here and the merge ran - 0.14.3 fix)
+      if (isCancelled(job)) { cancelled.delete(job); throw new Error('The merge was stopped.'); }
       const spill = tempPath('merge-streams.bin');
       merges.set(job, { st: mu.mergeStart(), spill, fd: fs.openSync(spill, 'w'), size: 0, pages: 0 });
       return true;
@@ -538,6 +573,20 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     else sources.delete(id);
     return r;
   };
+  // (0.14.3 fix: the file rewritten in place by another program while open - every kind of save
+  // reads the old offsets through the handle and would write a damaged file: refused)
+  const save = h.save;
+  h.save = (id: string, ...rest: unknown[]) => {
+    const r = mu.readerOf(id);
+    if (r instanceof VFile && r.changedUnder()) {
+      const p = (r as VFile & { $src?: FileSrc }).$src?.path;
+      throw new Error(`${p ? path.basename(p) : 'The file'} was changed by another program while it was open here, so it can't be saved from this tab (the result would be a damaged file). Close the tab and open the file again.`);
+    }
+    return save(id, ...rest);
+  };
+  // (0.14.3 F4: the window asks before saving over someone else's save - not when it is this case,
+  // which the save refuses)
+  h.changedUnder = (id: string) => { const r = mu.readerOf(id); return r instanceof VFile && r.changedUnder(); };
   return h;
 }
 
@@ -581,10 +630,13 @@ function inArgs(v: unknown, files: VFile[], depth = 0): unknown {
   return o;
 }
 
-function isFatal(e: unknown): boolean {
+export function isFatal(e: unknown): boolean {
+  // (0.14.3 fix: Node's system errors - a network drive gone, "unreachable notes.pdf" - are the file
+  // system's, never a dead engine)
+  if (e && typeof (e as { code?: unknown }).code === 'string' && typeof (e as { syscall?: unknown }).syscall === 'string') return false;
   if (e instanceof WebAssembly.RuntimeError) return true;
   const m = e instanceof Error ? e.message : String(e);
-  return /^Aborted|memory access out of bounds|unreachable/i.test(m);
+  return /^Aborted|memory access out of bounds|^unreachable|RuntimeError: unreachable/i.test(m);
 }
 
 /**

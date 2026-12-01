@@ -9,7 +9,7 @@ import * as mupdf from 'mupdf';
 import zlib from 'node:zlib';
 import { sheetLayout, heavyForPrinter, AUTO_PICTURE_MAX_AREA, PICTURE_DPI, type PrintOpts } from './printlayout';
 import { wrapText, TEXT_PAD, TYPE_PAD, AUTO_MIN } from './textwrap';
-import { fontStack, availableFamilies, fontFromBytes, fontBytes, type FontRef } from './fonts';
+import { fontStack, availableFamilies, fontFromBytes, fontBytes, slanted, type FontRef } from './fonts';
 import { layoutText, lineOps, measureLine, toUnicodeCMap, visualOrder, paraLevels, shapePiece, RTL_RE, type Line, type Glyph } from './shape';
 import { runsText, reflowRuns, settle, dropKey, fullStyle, toRC, toDS, fromRC, cleanRuns, type TextRun, type BaseStyle, type FullStyle } from './richtext';
 import type { Reader, ExtraPart } from './files';
@@ -321,9 +321,12 @@ function isSigned(doc: mupdf.PDFDocument): boolean {
     if (!form.isDictionary()) return false;
     const sf = form.get('SigFlags');
     if (sf.isNumber() && (sf.asNumber() & 1)) return true;
+    // (0.14.3 fix: 100,000 entries, and stopping there counts as signed - after 5,000 it said "not
+    // signed", and a signature further on was broken by a full save)
     let seen = 0;
     const walk = (list: mupdf.PDFObject, depth: number): boolean => {
-      for (let i = 0; i < list.length && seen < 5000; i++, seen++) {
+      for (let i = 0; i < list.length; i++, seen++) {
+        if (seen >= 100000) return true;
         const f = list.get(i);
         if (!f.isDictionary()) continue;
         const ft = f.getInheritable('FT');
@@ -1554,11 +1557,22 @@ function op<T>(o: Open, name: string, kind: 'a' | 'c' | 'm', fn: () => T, join =
     // (the parts opMore already closed: taken back too, the file as it was)
     try { for (let n = 0; n < 100000 && j0.position >= 0 && journalAt(o).position > j0.position && o.doc.canUndo(); n++) o.doc.undo(); } catch { /* as far as it goes */ }
     // (MuPDF dropped the steps that could be redone when the operation began - and now holds the
-    // parts just taken back there: Redo must not redo those, nor be offered)
-    if (journalAt(o).length !== j0.length) o.redo = [];
+    // parts just taken back there: Redo must not redo those, nor be offered. 0.14.3 fix: whenever
+    // the journal was open - equal lengths hid it)
+    if (j0.position >= 0 || journalAt(o).length !== j0.length) o.redo = [];
     resetPages(o);
     o.fonts.clear();
-    o.infos = before;
+    const jn = journalAt(o);
+    if (j0.position >= 0 && jn.position > j0.position) {
+      // (0.14.3 fix: taking back threw part way - the parts left in the file are a step of their
+      // own, so Undo stays in step with the journal; the page list is read from the file)
+      o.infos = computeInfos(o);
+      const left = jn.position - j0.position;
+      const entry: Entry = { name, kind, before, after: kind === 'c' ? pageInfos(o) : undefined, rcBefore: rc0, rcAfter: !!o.removedContent };
+      if (left > 1) entry.parts = left;
+      o.undo.push(entry);
+      if (kind === 'c') o.changedContent = true;
+    } else o.infos = before;
     // (the operation was taken back all the way: nothing it would have removed is gone - in doubt
     // the flag stays as the operation left it)
     if (j0.position >= 0 && journalAt(o).position === j0.position) o.removedContent = rc0;
@@ -1708,7 +1722,8 @@ function readAnnot(a: mupdf.PDFAnnotation, page: number, o: Open): AnnotData {
     subject: '',
     modified: null,
     created: null,
-    locked: (flags & LOCKED) !== 0,
+    // (0.14.3 fix: stored straight in /Annots - no object number, every such markup is id 0: locked)
+    locked: (flags & LOCKED) !== 0 || obj.asIndirect() === 0,
     hidden: (flags & HIDDEN) !== 0,
   };
   try { d.color = color(a.getColor()); } catch { /* none */ }
@@ -1719,8 +1734,9 @@ function readAnnot(a: mupdf.PDFAnnotation, page: number, o: Open): AnnotData {
   try { d.contents = a.getContents() || ''; } catch { /* none */ }
   try { if (a.hasAuthor()) d.author = a.getAuthor() || ''; } catch { /* none */ }
   try { if (a.hasSubject()) d.subject = a.getSubject() || ''; } catch { /* none */ }
-  try { const m = a.getModificationDate(); d.modified = m ? m.getTime() : null; } catch { /* none */ }
-  try { const m = a.getCreationDate(); d.created = m ? m.getTime() : null; } catch { /* none */ }
+  // (only a date the markup has: with none MuPDF answers 1970 - 0.14.3 fix)
+  try { const m = a.getObject().get('M').isString() ? a.getModificationDate() : null; d.modified = m ? m.getTime() : null; } catch { /* none */ }
+  try { const m = a.getObject().get('CreationDate').isString() ? a.getCreationDate() : null; d.created = m ? m.getTime() : null; } catch { /* none */ }
   try { if (a.hasIcon()) d.icon = a.getIcon(); } catch { /* none */ }
   try { if (a.hasQuadPoints()) d.quads = a.getQuadPoints().map((q) => Array.from(q)); } catch { /* none */ }
   try { if (a.hasVertices()) d.vertices = a.getVertices().map((p) => [p[0], p[1]] as Pt); } catch { /* none */ }
@@ -1842,9 +1858,15 @@ function redactFillOf(a: mupdf.PDFAnnotation): number[] | 'auto' | 'none' {
  * small around it, and the commonest colour of the ring just outside it.
  */
 function colourAround(p: mupdf.PDFPage, r: Rect): number[] {
-  const pad = 4, s = 2;
-  const x0 = Math.floor((r[0] - pad) * s), y0 = Math.floor((r[1] - pad) * s), x1 = Math.ceil((r[2] + pad) * s), y1 = Math.ceil((r[3] + pad) * s);
-  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [x0, y0, x1, y1], false);
+  const pad = 4;
+  // 0.14.3 fix: the area drawn is cut to the page, and drawn small enough for at most 16 million
+  // pixels - a box over a 14,400 pt page asked for 830 million and the redaction failed. (A box
+  // over the whole page: the ring sampled is its own edge, the page under it.)
+  const b = p.getBounds();
+  const a = [Math.max(b[0], r[0] - pad), Math.max(b[1], r[1] - pad), Math.min(b[2], r[2] + pad), Math.min(b[3], r[3] + pad)];
+  const s = Math.min(2, Math.sqrt(16e6 / Math.max(1, (a[2] - a[0]) * (a[3] - a[1]))));
+  const x0 = Math.floor(a[0] * s), y0 = Math.floor(a[1] * s), x1 = Math.max(x0 + 1, Math.ceil(a[2] * s)), y1 = Math.max(y0 + 1, Math.ceil(a[3] * s));
+  const pix = guarded(() => new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [x0, y0, x1, y1], false));
   let dev: mupdf.DrawDevice | undefined;
   const count = new Map<number, number[]>();
   // (let go whatever the draw does: MuPDF memory is not seen by JavaScript's garbage collector - #28)
@@ -1955,6 +1977,8 @@ function findToChange(o: Open, page: number, aid: number): mupdf.PDFAnnotation {
   return a;
 }
 function find(o: Open, page: number, aid: number): mupdf.PDFAnnotation {
+  // (0.14.3 fix: id 0 is every markup stored straight in /Annots - which one is meant can't be told)
+  if (aid === 0) throw new Error("This markup can't be changed here (the file stores it in an unusual way)");
   const p = pg(o, page);
   const a = indexOf(p).byId.get(aid);
   if (a) return a;
@@ -2943,7 +2967,7 @@ function layoutFreeText(o: Open, a: mupdf.PDFAnnotation, text: string, pc: boole
       const al = l.rtl && q === 0 ? 2 : q;
       const x = x0 + px + (al === 1 ? (avail - l.w) / 2 : al === 2 ? avail - l.w : 0);
       const y = y1 - pt - size * asc - i * lh;
-      if (l.line) ops.push(...lineOps(l.line, x, y, size, (f) => resName(f.key, () => embedFont(o, f))));
+      if (l.line) ops.push(...lineOps(l.line, x, y, size, (f) => resName(f.key, () => embedFont(o, f)), (f) => slanted(f, st.italic)));
       else if (l.s) ops.push(`1 0 0 1 ${+x.toFixed(3)} ${+y.toFixed(3)} Tm ${pdfString(l.s)} Tj`);
     });
     ops.push('ET', 'Q');
@@ -3184,7 +3208,7 @@ function layoutRich(o: Open, a: mupdf.PDFAnnotation, text0: string, runs0: TextR
         const xi = x + it.x;
         if (it.glyphs) {
           const line: Line = { glyphs: it.glyphs, width: it.w / size, text: '', rtl: it.lv % 2 === 1 };
-          ops.push(...lineOps(line, xi, y, size, (f) => resName(f.key, () => embedFont(o, f))));
+          ops.push(...lineOps(line, xi, y, size, (f) => resName(f.key, () => embedFont(o, f)), (f) => slanted(f, R.st.italic)));
           shaped.push(line);
         } else ops.push(`/${resName(R.variant, () => stdFont(o, R.variant))} ${+size.toFixed(3)} Tf`, `1 0 0 1 ${+xi.toFixed(3)} ${+y.toFixed(3)} Tm ${pdfString(text.slice(it.s, it.e))} Tj`);
         if (R.st.underline && it.w > 0) under.push(`${c} ${+xi.toFixed(3)} ${+(y - 0.125 * size).toFixed(3)} ${+it.w.toFixed(3)} ${+Math.max(0.4, 0.05 * size).toFixed(3)} re f`);
@@ -3620,6 +3644,8 @@ export function deleteAnnots(id: string, items: { page: number; id: number }[]):
   const o = O(id);
   return op(o, items.length > 1 ? 'Delete ' + items.length + ' markups' : 'Delete markup', 'a', () => {
     let n = 0;
+    /** deleted widgets: a field left with none leaves the form's lists (0.14.3 fix) */
+    const gone = new Set<number>();
     for (let k = 0; k < items.length; k++) {
       // (every 60 markups a journal step is closed - see opMore)
       if (k && k % 60 === 0) opMore(o);
@@ -3636,6 +3662,7 @@ export function deleteAnnots(id: string, items: { page: number; id: number }[]):
       for (const r of replies) { noteDropped(o, r); forget(p, r); p.deleteAnnotation(r); }
       noteDropped(o, a);
       const field = isWidget(a);
+      if (field) gone.add(a.getObject().asIndirect());
       forget(p, a);
       p.deleteAnnotation(a);
       // (MuPDF's page keeps its own list of fields, which deleting does not touch: the dead field
@@ -3644,6 +3671,7 @@ export function deleteAnnots(id: string, items: { page: number; id: number }[]):
       if (field) dropPage(o, page);
       n++;
     }
+    pruneFields(o, gone);
     return n;
   });
 }
@@ -3898,53 +3926,56 @@ const NOT_FLATTENED = new Set(['FileAttachment', 'Sound', 'Movie', 'Screen', '3D
  */
 export function flatten(id: string, items: { page: number; id: number }[] | null, opts: { widgets?: boolean; types?: string[] } = {}): number {
   const o = O(id);
-  return op(o, items ? 'Flatten ' + items.length : 'Flatten all', 'c', () => {
-    let n = 0;
-    const byPage = new Map<number, Set<number> | null>();
-    if (items) for (const it of items) { if (!byPage.has(it.page)) byPage.set(it.page, new Set()); byPage.get(it.page)!.add(it.id); }
-    else for (let i = 0; i < o.doc.countPages(); i++) byPage.set(i, null);
-    /** form fields flattened (taken off the form's list afterwards) */
-    const gone = new Set<number>();
-    let seen = 0;
-    for (const [page, ids] of byPage) {
-      const p = pg(o, page);
-      const list = p.getAnnotations().filter((a) => {
-        const t = a.getType();
-        if (t === 'Popup' || t === 'Link' || t === 'Redact') return false;
-        // (nothing to burn in: flattening only deleted them - an attachment's file with it, #27)
-        if (NOT_FLATTENED.has(t)) return false;
-        if (!a.getObject().get('IRT').isNull()) return false; // replies have nothing to draw
-        if (ids && !ids.has(a.getObject().asIndirect())) return false;
-        if (opts.types && !opts.types.includes(a.getObject().get('GCCKind').isNull() ? t : a.getObject().get('GCCKind').asName()) && !opts.types.includes(t)) return false;
-        return true;
-      });
-      const all: mupdf.PDFAnnotation[] = [...list];
-      if (opts.widgets && !ids) all.push(...(p.getWidgets() as unknown as mupdf.PDFAnnotation[]));
-      for (const a of all) {
-        // (every 60 markups a journal step is closed - see opMore)
-        if (++seen % 60 === 0) opMore(o);
-        const aid = a.getObject().asIndirect();
-        const widget = a.getType() === 'Widget';
-        // a hidden markup or field has nothing on show to burn in: kept as it is (it was deleted,
-        // its content lost - #26)
-        if (a.getFlags() & HIDDEN) continue;
-        if (bakeOne(o, p, a)) n++;
-        // a form field that can't be drawn stays a field (deleted, its value was lost)
-        else if (widget) continue;
-        noteDropped(o, a);
-        // replies to it go with it (the whole thread, from a list of its own - see threadOf)
-        for (const r of threadOf(p, aid)) { noteDropped(o, r); forget(p, r); p.deleteAnnotation(r); }
-        forget(p, a);
-        p.deleteAnnotation(a);
-        if (widget) gone.add(aid);
-      }
-      p.update();
+  return op(o, items ? 'Flatten ' + items.length : 'Flatten all', 'c', () => flattenIn(o, items, opts));
+}
+/** Flatten's work (also Flatten files - the batch job, 0.14.3 F3) */
+function flattenIn(o: Open, items: { page: number; id: number }[] | null, opts: { widgets?: boolean; types?: string[] }): number {
+  let n = 0;
+  const byPage = new Map<number, Set<number> | null>();
+  if (items) for (const it of items) { if (!byPage.has(it.page)) byPage.set(it.page, new Set()); byPage.get(it.page)!.add(it.id); }
+  else for (let i = 0; i < o.doc.countPages(); i++) byPage.set(i, null);
+  /** form fields flattened (taken off the form's list afterwards) */
+  const gone = new Set<number>();
+  let seen = 0;
+  for (const [page, ids] of byPage) {
+    const p = pg(o, page);
+    const list = p.getAnnotations().filter((a) => {
+      const t = a.getType();
+      if (t === 'Popup' || t === 'Link' || t === 'Redact') return false;
+      // (nothing to burn in: flattening only deleted them - an attachment's file with it, #27)
+      if (NOT_FLATTENED.has(t)) return false;
+      if (!a.getObject().get('IRT').isNull()) return false; // replies have nothing to draw
+      if (ids && !ids.has(a.getObject().asIndirect())) return false;
+      if (opts.types && !opts.types.includes(a.getObject().get('GCCKind').isNull() ? t : a.getObject().get('GCCKind').asName()) && !opts.types.includes(t)) return false;
+      return true;
+    });
+    const all: mupdf.PDFAnnotation[] = [...list];
+    if (opts.widgets && !ids) all.push(...(p.getWidgets() as unknown as mupdf.PDFAnnotation[]));
+    for (const a of all) {
+      // (every 60 markups a journal step is closed - see opMore)
+      if (++seen % 60 === 0) opMore(o);
+      const aid = a.getObject().asIndirect();
+      const widget = a.getType() === 'Widget';
+      // a hidden markup or field has nothing on show to burn in: kept as it is (it was deleted,
+      // its content lost - #26)
+      if (a.getFlags() & HIDDEN) continue;
+      if (bakeOne(o, p, a)) n++;
+      // a form field that can't be drawn stays a field (deleted, its value was lost) - and so does
+      // any markup that was not burnt in (0.14.3 fix: deleted, it and its comment were lost)
+      else continue;
+      noteDropped(o, a);
+      // replies to it go with it (the whole thread, from a list of its own - see threadOf)
+      for (const r of threadOf(p, aid)) { noteDropped(o, r); forget(p, r); p.deleteAnnotation(r); }
+      forget(p, a);
+      p.deleteAnnotation(a);
+      if (widget) gone.add(aid);
     }
-    // flattened fields leave the form's list too (other programs listed them, with no page)
-    pruneFields(o, gone);
-    resetPages(o);
-    return n;
-  });
+    p.update();
+  }
+  // flattened fields leave the form's list too (other programs listed them, with no page)
+  pruneFields(o, gone);
+  resetPages(o);
+  return n;
 }
 
 /** form fields whose widgets are all gone (object numbers in `gone`) taken off the form's list */
@@ -4003,6 +4034,10 @@ function drawField(o: Open, w: mupdf.PDFWidget) {
 /** append a markup's appearance to the page content (PDF spec 12.5.5 placement) */
 function bakeOne(o: Open, p: mupdf.PDFPage, a: mupdf.PDFAnnotation): boolean {
   if (a.getType() === 'Widget') drawField(o, a as unknown as mupdf.PDFWidget);
+  // (0.14.3 fix: update() alone makes no appearance for a markup that has none - setting its
+  // flags again asks for one, as the batch flatten does. Not for a form field: drawField drew what
+  // can be drawn - a list with several choices, left with none, stays a field)
+  else if (a.getObject().get('AP').isNull()) a.setFlags(a.getFlags());
   updateQuiet(a);
   return bakeDict(o, p, a.getObject(), a.getOpacity());
 }
@@ -4064,6 +4099,8 @@ function resources(o: Open, p: mupdf.PDFPage): mupdf.PDFObject {
     r = inh.isNull() ? o.doc.addObject({}) : o.doc.addObject(inh.resolve());
     po.put('Resources', r);
   }
+  // 0.14.3 fix: /Resources that is not a dictionary (a reference to a missing object): a new one
+  if (!r.resolve().isDictionary()) { r = o.doc.addObject({}); po.put('Resources', r); }
   return r.resolve();
 }
 
@@ -4227,11 +4264,21 @@ function rearrange(o: Open, keep: number[], own = Infinity) {
   /** a page of the file itself goes (not only Replace's stand-ins, pages from `own` on) */
   let ownGone = false;
   const widgets = new Set<number>();
+  const slots: mupdf.PDFObject[] = [];
+  const ownSlots: mupdf.PDFObject[] = [];
   for (let i = 0; i < n; i++) {
     if (kept.has(i)) continue;
-    if (i < own) ownGone = true;
     const pr = doc.findPage(i);
+    if (i < own) ownSlots.push(pr);
     if (pr.isIndirect()) gone.add(pr.asIndirect());
+    slots.push(pr);
+  }
+  // (0.14.3 fix: one page object in two slots, one of them kept - the page stays, and so do its
+  // fields, the named places to it and the file's tags)
+  for (const i of kept) { if (i < 0 || i >= n) continue; const pr = doc.findPage(i); if (pr.isIndirect()) gone.delete(pr.asIndirect()); }
+  ownGone = ownSlots.some((pr) => !pr.isIndirect() || gone.has(pr.asIndirect()));
+  for (const pr of slots) {
+    if (pr.isIndirect() && !gone.has(pr.asIndirect())) continue;
     const an = pr.get('Annots');
     if (an.isArray()) for (let j = 0; j < an.length; j++) { const a = an.get(j); if (a.isIndirect() && a.resolve().get('Subtype').isName() && a.resolve().get('Subtype').asName() === 'Widget') widgets.add(a.asIndirect()); }
   }
@@ -4747,6 +4794,8 @@ function openOther(bytes: In, password?: string): mupdf.PDFDocument {
  *  labels of those pages, and the file's title / author... included) */
 export function extract(id: string, pages: number[]): Uint8Array {
   const o = O(id);
+  // (a PDF with no pages is no file - 0.14.3 fix)
+  if (!pages.length) throw new Error('No pages to extract.');
   const out = new mupdf.PDFDocument();
   // (the graft map is let go however this ends: a copy that throws keeps no map alive)
   let gm: mupdf.PDFGraftMap | null = null;
@@ -5543,9 +5592,10 @@ export function textBlocks(id: string, page: number): TBlock[] {
   const blocks: TBlock[] = [];
   let cur: TBlock | null = null;
   let line: TLine | null = null;
+  let leanSeen = false;
   st.walk({
     beginTextBlock(b) { cur = { bbox: b as Rect, lines: [] }; },
-    beginLine(b, _w, dir) { line = { bbox: b as Rect, text: '', font: '', size: 0, color: [0, 0, 0], origin: [0, 0], dir: [dir[0], dir[1]], bold: false, italic: false, serif: false, mono: false, chars: [] }; },
+    beginLine(b, _w, dir) { leanSeen = false; line = { bbox: b as Rect, text: '', font: '', size: 0, color: [0, 0, 0], origin: [0, 0], dir: [dir[0], dir[1]], bold: false, italic: false, serif: false, mono: false, chars: [] }; },
     onChar(c, origin, font, size, quad, col) {
       if (!line) return;
       if (!line.text) {
@@ -5560,6 +5610,17 @@ export function textBlocks(id: string, page: number): TBlock[] {
       }
       line.text += c;
       const q = quad as unknown as number[];
+      // (also italic when the letters lean - an upright font under a skewed text matrix, as this app
+      // writes italic for a font with no italic face: from the first character whose quad has height,
+      // lean = (up . dir) / |up x dir|, up = upper-left minus lower-left corner)
+      if (!leanSeen) {
+        const ux = q[0] - q[4], uy = q[1] - q[5];
+        const cross = Math.abs(ux * line.dir[1] - uy * line.dir[0]);
+        if (cross > 0) {
+          leanSeen = true;
+          if ((ux * line.dir[0] + uy * line.dir[1]) / cross > 0.1) line.italic = true;
+        }
+      }
       // (all four corners: on turned / upside-down text the "upper left" corner is not upper left)
       line.chars.push([Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7])]);
     },
@@ -5671,7 +5732,7 @@ function writeTextShaped(o: Open, p: mupdf.PDFPage, lines: string[], origin: Pt,
     if (l.rtl && right !== undefined && dir[0] === 1 && dir[1] === 0) ox = right - l.width * s.size;
     // the line's own frame: page space, upright text, unit size (the font size goes in Tf)
     const L = mul([dir[0], dir[1], dir[1], -dir[0], ox, oy], u);
-    parts.push(`q ${fmt(L)} cm BT ${s.color.map((v) => +v.toFixed(3)).join(' ')} rg ${lineOps(l, 0, 0, s.size, nameOf).join(' ')} ET Q`);
+    parts.push(`q ${fmt(L)} cm BT ${s.color.map((v) => +v.toFixed(3)).join(' ')} rg ${lineOps(l, 0, 0, s.size, nameOf, (f) => slanted(f, !!s.italic)).join(' ')} ET Q`);
   });
   if (parts.length) { appendContent(o, p, `q ${TEXT_STATE}\n${parts.join('\n')}\nQ`); noteGlyphs(o, done); }
 }
@@ -5691,6 +5752,15 @@ export function replaceText(id: string, page: number, area: Rect[], text: string
     // are set aside for the moment - only the text being replaced goes
     const held: mupdf.PDFObject[] = [];
     for (const a of p.getAnnotations()) if (a.getType() === 'Redact') { const ob = a.getObject(); held.push(ob); ob.put('Subtype', o.doc.newName('GCCRedactHeld')); }
+    // (0.14.3 fix: MuPDF's redaction also deletes the text boxes and links it touches - held back
+    // the same way, from the page's own list: links are not among getAnnotations)
+    const heldToo: [mupdf.PDFObject, string][] = [];
+    const raw = p.getObject().get('Annots');
+    if (raw.isArray()) for (let i = 0; i < raw.length; i++) {
+      const ob = raw.get(i).resolve();
+      const st = ob.isDictionary() ? ob.get('Subtype') : null;
+      if (st && st.isName() && (st.asName() === 'FreeText' || st.asName() === 'Link')) { heldToo.push([ob, st.asName()]); ob.put('Subtype', o.doc.newName('GCC' + st.asName() + 'Held')); }
+    }
     for (const r of area) {
       const a = p.createAnnotation('Redact');
       dropIndex(p);
@@ -5699,7 +5769,10 @@ export function replaceText(id: string, page: number, area: Rect[], text: string
     }
     // black boxes off, images untouched (0 = none), line art untouched (0), text removed (0)
     try { p.applyRedactions(false, 0, 0, 0); }
-    finally { for (const ob of held) ob.put('Subtype', o.doc.newName('Redact')); }
+    finally {
+      for (const ob of held) ob.put('Subtype', o.doc.newName('Redact'));
+      for (const [ob, t] of heldToo) ob.put('Subtype', o.doc.newName(t));
+    }
     if (text.trim()) writeText(o, p, text.split('\n'), origin, style, dir, fontBytes, Math.max(...area.map((r) => Math.max(r[0], r[2]))));
     p.update();
     noteRewrote(o, p, from);
@@ -5746,7 +5819,7 @@ export function searchQuads(id: string, page: number, needle: string): Rect[] {
  * Apply every redaction mark (Redact markups) in the file: what is under them is
  * really removed - text, the covered part of pictures, and covered line work.
  */
-export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: boolean } = {}): number {
+export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: boolean; markups?: boolean } = {}): number {
   const o = O(id);
   return op(o, 'Apply redactions', 'c', () => {
     // (set inside the operation: Undo / Redo and a failure put it back - #5)
@@ -5754,8 +5827,10 @@ export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: b
     let n = 0, withMarks = 0;
     // (each page counted as it is done: a page object is let go once 64 newer ones were read)
     const from = o.doc.countObjects();
+    /** form fields removed with `markups` (taken off the form's lists afterwards) */
+    const gone = new Set<number>();
     for (let i = 0; i < o.doc.countPages(); i++) {
-      const p = pg(o, i);
+      let p = pg(o, i);
       const marks = p.getAnnotations().filter((a) => a.getType() === 'Redact');
       if (!marks.length) continue;
       if (++withMarks % 100 === 0) opMore(o);
@@ -5768,6 +5843,9 @@ export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: b
         const r = a.getRect() as Rect;
         boxes.push({ r, c: f === 'auto' ? colourAround(p, r) : f });
       }
+      // (0.14.3 F1, the setting "Also remove stamps, signatures and form fields under the black-out
+      // box": every markup and form field sharing any area with a mark goes - locked or hidden too)
+      if (opts.markups && removeUnder(o, p, marks, gone)) { dropPage(o, i); p = pg(o, i); }
       // image: 2 = blank out covered pixels; line art: 1 = remove if fully covered; text: 0 = remove
       p.applyRedactions(false, 2, opts.lineArt === false ? 0 : 1, 0);
       if (boxes.length) {
@@ -5782,9 +5860,38 @@ export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: b
       noteRewrote(o, p, from);
       n += marks.length;
     }
+    pruneFields(o, gone);
     resetPages(o);
     return n;
   });
+}
+
+/** the markups and widgets on `p` under the marks deleted (replies with them), the widgets' object
+ *  numbers added to `gone`; true: a widget went */
+function removeUnder(o: Open, p: mupdf.PDFPage, marks: mupdf.PDFAnnotation[], gone: Set<number>): boolean {
+  // a mark made from text covers its quads, one made by dragging its rectangle
+  const areas: Rect[] = [];
+  for (const m of marks) {
+    if (m.hasQuadPoints() && m.getQuadPoints().length) for (const q of m.getQuadPoints()) { const v = q as unknown as number[]; const xs = [v[0], v[2], v[4], v[6]], ys = [v[1], v[3], v[5], v[7]]; areas.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]); }
+    else areas.push(ordered(m.getRect() as Rect));
+  }
+  // overlap = any shared area, however small (only touching at an edge is not)
+  const under = (a: mupdf.PDFAnnotation) => { const r = ordered(a.getRect() as Rect); return areas.some((b) => r[0] < b[2] && b[0] < r[2] && r[1] < b[3] && b[1] < r[3]); };
+  const hit = [...p.getAnnotations(), ...(p.getWidgets() as unknown as mupdf.PDFAnnotation[])].filter((a) => {
+    const t = a.getType();
+    // (a pop-up goes with the markup it belongs to; a reply with the one it answers)
+    return t !== 'Redact' && t !== 'Popup' && a.getObject().get('IRT').isNull() && under(a);
+  });
+  let widget = false;
+  for (const a of hit) {
+    const aid = a.getObject().asIndirect();
+    for (const r of threadOf(p, aid)) { noteDropped(o, r); forget(p, r); p.deleteAnnotation(r); }
+    noteDropped(o, a);
+    if (isWidget(a)) { gone.add(aid); widget = true; }
+    forget(p, a);
+    p.deleteAnnotation(a);
+  }
+  return widget;
 }
 
 // ---------------------------------------------------------------- forms
@@ -5990,10 +6097,11 @@ function markDoc(o: Open, marks: PageMark[], ctx: MarkContext): number {
     const W = b[2] - b[0], H = b[3] - b[1];
     const u = toUser(p);
     for (const m of marks) {
+      // (functions: a "$&" or "$1" in a file name is not a replacement pattern - 0.14.3 fix)
       const fill = (s: string) => s
-        .replace(/\{page\}/g, String(i + 1)).replace(/\{pages\}/g, String(n))
-        .replace(/\{date\}/g, ctx.date).replace(/\{file\}/g, ctx.file)
-        .replace(/\{bates\}/g, (ctx.batesPrefix || '') + String((ctx.batesStart ?? 1) + k).padStart(ctx.batesDigits ?? 6, '0'));
+        .replace(/\{page\}/g, () => String(i + 1)).replace(/\{pages\}/g, () => String(n))
+        .replace(/\{date\}/g, () => ctx.date).replace(/\{file\}/g, () => ctx.file)
+        .replace(/\{bates\}/g, () => (ctx.batesPrefix || '') + String((ctx.batesStart ?? 1) + k).padStart(ctx.batesDigits ?? 6, '0'));
       let w = 0, h = 0;
       let draw = '';
       const gsName = m.opacity != null && m.opacity < 1 ? addResource(o, p, 'ExtGState', 'GCCo', o.doc.addObject({ Type: 'ExtGState', ca: m.opacity, CA: m.opacity })) : '';
@@ -6665,7 +6773,10 @@ function bytesOf(b: In): Uint8Array {
   if (b instanceof Uint8Array) return b;
   if (b.size > 1.5e9) throw new Error('That picture is too big (over 1.5 GB).');
   const outB = new Uint8Array(b.size);
-  for (let at = 0; at < b.size;) { const n = b.read(outB, at, b.size - at, at); if (n <= 0) break; at += n; }
+  let at = 0;
+  while (at < b.size) { const n = b.read(outB, at, b.size - at, at); if (n <= 0) break; at += n; }
+  // (read short: its tail would be zeros - 0.14.3 fix)
+  if (at !== b.size) throw new Error('The picture could not be read to its end.');
   return outB;
 }
 
@@ -6775,77 +6886,11 @@ export function batchFlatten(bytes: In): Uint8Array {
   const id = batchOpen(bytes);
   try {
     const o = O(id);
-    // Before MuPDF's bake, two kinds are taken off the pages' lists: redaction marks still to apply
-    // (bake burnt them in as red outlines and dropped them - nothing under them was removed; Flatten
-    // in the app keeps them too), put back after; and markups on a layer, burnt in on that layer
-    // (bake ignores /OC: a markup on a layer turned off showed)
-    /** irt: the object number a held reply answers - put back only if that one is put back too */
-    const held: { pi: number; refs: { ref: mupdf.PDFObject; irt?: number }[] }[] = [];
-    const onLayer: { pi: number; d: mupdf.PDFObject }[] = [];
-    const n = o.doc.countPages();
-    for (let pi = 0; pi < n; pi++) {
-      const po = o.doc.findPage(pi);
-      const list = po.get('Annots');
-      if (!list.isArray()) continue;
-      const rest = o.doc.newArray();
-      const refs: { ref: mupdf.PDFObject; irt?: number }[] = [];
-      const hold = (ref: mupdf.PDFObject, a: mupdf.PDFObject) => {
-        const irt = a.isDictionary() ? a.get('IRT') : undefined;
-        refs.push(irt?.isIndirect() ? { ref, irt: irt.asIndirect() } : { ref });
-      };
-      let moved = false;
-      /** layer markups baked by us: their appearance is made first, as bakeOne does (#31) */
-      const make = new Set<number>();
-      for (let i = 0; i < list.length; i++) {
-        const ref = list.get(i);
-        const a = ref.resolve();
-        const t = a.isDictionary() && a.get('Subtype').isName() ? a.get('Subtype').asName() : '';
-        if (t === 'Redact') { hold(ref, a); moved = true; continue; }
-        const f = a.isDictionary() && a.get('F').isNumber() ? a.get('F').asNumber() : 0;
-        if (t && t !== 'Widget' && t !== 'Link' && t !== 'Popup' && !a.get('OC').isNull()) {
-          moved = true;
-          if (!(f & HIDDEN) && a.get('IRT').isNull()) { onLayer.push({ pi, d: a }); if (ref.isIndirect()) make.add(ref.asIndirect()); }
-          // (not baked - hidden, a reply: put back after, as redactions are; they were deleted - #31)
-          else hold(ref, a);
-          continue;
-        }
-        // (MuPDF's bake deletes hidden markups and file attachments without drawing them: held back
-        // too - the app's Flatten keeps them, 0.14.2 fix)
-        if (t && t !== 'Widget' && t !== 'Link' && t !== 'Popup' && ((f & HIDDEN) || NOT_FLATTENED.has(t))) { hold(ref, a); moved = true; continue; }
-        rest.push(ref);
-      }
-      if (make.size) {
-        const p = pg(o, pi);
-        // (update() alone makes no appearance for a markup that has none: setting its flags again
-        // asks for one)
-        for (const a of p.getAnnotations()) if (make.has(a.getObject().asIndirect())) { try { if (a.getObject().get('AP').isNull()) a.setFlags(a.getFlags()); updateQuiet(a); } catch { /* baked as it is */ } }
-        // (not kept across MuPDF's bake: loaded again for the bake below)
-        dropPage(o, pi);
-      }
-      if (moved) po.put('Annots', rest);
-      if (refs.length) held.push({ pi, refs });
-    }
-    o.doc.bake(true, true);
-    for (const { pi, d } of onLayer) bakeDict(o, pg(o, pi), d, opacityOf(d));
-    // (a held reply whose markup was baked - visible, so gone from the list - is left out, as before:
-    // put back, its /IRT named a markup no longer on the page. Replies to replies: until nothing moves)
-    const back = new Set<number>();
-    for (const { refs } of held) for (const r of refs) if (r.irt === undefined && r.ref.isIndirect()) back.add(r.ref.asIndirect());
-    for (let more = true; more;) {
-      more = false;
-      for (const { refs } of held) for (const r of refs) {
-        if (r.irt === undefined || !back.has(r.irt) || !r.ref.isIndirect() || back.has(r.ref.asIndirect())) continue;
-        back.add(r.ref.asIndirect()); more = true;
-      }
-    }
-    for (const { pi, refs } of held) {
-      const keep = refs.filter((r) => r.irt === undefined || back.has(r.ref.isIndirect() ? r.ref.asIndirect() : r.irt));
-      if (!keep.length) continue;
-      const po = o.doc.findPage(pi);
-      let list = po.get('Annots');
-      if (!list.isArray()) { list = o.doc.newArray(); po.put('Annots', list); }
-      for (const r of keep) list.push(r.ref);
-    }
+    // (0.14.3 F3: the same work as Flatten in the app, markups and form fields - hidden ones, redaction
+    // marks still to apply and file attachments kept, one on a layer burnt in on that layer. MuPDF's
+    // bake, used before, took the whole form with it - hidden fields and their values too - and burnt
+    // fields in without their layer)
+    flattenIn(o, null, { widgets: true });
     return writeOut(o.doc, 'garbage=compact,compress', inSize(bytes));
   } finally { close(id); }
 }

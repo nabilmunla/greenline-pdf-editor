@@ -79,6 +79,12 @@ export function refsNote(): string { return state?.note ?? 'not looked at yet'; 
 export function fixMupdfRefs(mupdf: typeof M): { fixed: boolean; note: string } {
   if (state) return state;
   lib = mupdf;
+  // 0.14.3 fix: PDFObject.Null has no document, so .get() / .resolve() / .getInheritable() on it
+  // threw a TypeError - a null entry or a reference to a missing object (in /AS, /Annots, as
+  // /Resources) failed the whole operation. A stand-in document: reading from nothing gives
+  // nothing, as MuPDF's C calls do; put / push / delete on it still throw (no _toPDFObject).
+  const Nul = (mupdf as unknown as { PDFObject?: { Null?: { _doc?: unknown } } }).PDFObject?.Null;
+  if (Nul && !Nul._doc) Nul._doc = { _fromPDFObjectKeep: () => Nul, _fromPDFObjectNew: () => Nul };
   // (support: PDFED_OFF=mupdfrefs leaves MuPDF.js as it came, as mupdfpatch does its .wasm)
   if (typeof process !== 'undefined' && String(process.env?.PDFED_OFF || '').split(',').includes('mupdfrefs')) return (state = { fixed: false, note: 'switched off (PDFED_OFF=mupdfrefs): left as they are' });
   const P = (mupdf as unknown as { PDFObject?: ObjClass }).PDFObject;

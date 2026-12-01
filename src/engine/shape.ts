@@ -3,7 +3,7 @@
 // Positions are in em (font size 1); the caller scales.
 import * as hb from 'harfbuzzjs';
 import bidiFactory from 'bidi-js';
-import type { FontRef } from './fonts';
+import { SLANT, type FontRef } from './fonts';
 
 const bidi = bidiFactory();
 // One HarfBuzz buffer for every run: harfbuzzjs (1.6.4) has no destroy() and frees a buffer only
@@ -195,9 +195,10 @@ const f3 = (v: number) => +v.toFixed(3);
 /**
  * Content-stream operators that draw one line: glyph runs per font, positioned exactly as shaped.
  * `name(f)` gives the resource name of a font; (x, y) is the left end of the baseline; the text
- * space is upright (y up).
+ * space is upright (y up). `slant(f)`: that font's letters lean right (italic with no italic face -
+ * a skewed text matrix, 0.14.3 F2).
  */
-export function lineOps(line: Line, x: number, y: number, size: number, name: (f: FontRef) => string): string[] {
+export function lineOps(line: Line, x: number, y: number, size: number, name: (f: FontRef) => string, slant?: (f: FontRef) => boolean): string[] {
   if (!line.glyphs.length) return [];
   const ops: string[] = [];
   let cur: FontRef | null = null;
@@ -223,7 +224,7 @@ export function lineOps(line: Line, x: number, y: number, size: number, name: (f
     });
     // right to left: drawn left to right, marked as reversed - text extraction and search then
     // read the words the right way round (as PDF programs expect it, PDF 1.4 "ReversedChars")
-    const show = `1 0 0 1 ${f3(at(run[0]))} ${f3(y + run[0].dy * size)} Tm [${parts.join('')}] TJ`;
+    const show = `1 0 ${slant?.(cur) ? SLANT : 0} 1 ${f3(at(run[0]))} ${f3(y + run[0].dy * size)} Tm [${parts.join('')}] TJ`;
     ops.push(run[0].rtl ? `/ReversedChars BMC ${show} EMC` : show);
     i = j;
   }

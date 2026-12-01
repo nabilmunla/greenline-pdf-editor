@@ -85,9 +85,14 @@ test('10.1: Cancel posted during a mergeAdd stops it between steps and lets ever
   assert.equal(replies.length - before, 1, 'one answer for the whole add (none for the cancel)');
   assert.equal(isCancelled('j1'), true, 'the flag stays until the job begins again');
 
-  // the same job id again: a new begin clears the flag, and an add works
-  assert.equal((await call('mergeBegin', 'j1')).ok, true);
+  // the same job id again: the Stop still standing refuses one begin and is cleared (0.14.3: a Stop
+  // that comes before a merge begins is kept - E29; the window gives every merge a new id), then a
+  // new begin works and an add works
+  const again = await call('mergeBegin', 'j1');
+  assert.equal(again.ok, false);
+  assert.match(again.error, /stopped/);
   assert.equal(isCancelled('j1'), false);
+  assert.equal((await call('mergeBegin', 'j1')).ok, true);
   const r2 = await call('mergeAdd', 'j1', 'small.pdf', { $file: { path: small } });
   assert.equal(r2.ok, true, r2.error);
   assert.deepEqual(r2.value, { pages: 3, total: 3 });

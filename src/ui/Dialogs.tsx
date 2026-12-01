@@ -2048,19 +2048,23 @@ function WhatsNewDlg(p: Props & { back: boolean }) {
 /** Settings changed but not saved yet, kept while Licences or What's new is open (they take the
  *  dialog's place and come back to it - the typed name used to be lost); Save keeps them,
  *  Cancel drops them */
-let settingsDraft: { author: string; wheelZoom: boolean } | null = null;
+let settingsDraft: { author: string; wheelZoom: boolean; redactMarkups: boolean } | null = null;
 
 function SettingsDlg(p: Props) {
   const [draft] = useState(() => { const d = settingsDraft; settingsDraft = null; return d; });
   const [author, setAuthor] = useState(draft?.author ?? (p.settings.author || p.info?.user || ''));
   // (the wheel too waits for Save: Cancel used to keep it)
   const [wheelZoom, setWheelZoom] = useState(draft?.wheelZoom ?? !!p.settings.wheelZoom);
-  const away = (d: Dialog) => { settingsDraft = { author, wheelZoom }; p.setDialog(d); };
+  const [redactMarkups, setRedactMarkups] = useState(draft?.redactMarkups ?? !!p.settings.redactMarkups);
+  const away = (d: Dialog) => { settingsDraft = { author, wheelZoom, redactMarkups }; p.setDialog(d); };
   return (
-    <Modal title="Settings" onClose={() => p.setDialog(null)} actions={<><button className="btn" onClick={() => p.setDialog(null)}>Cancel</button><button className="btn primary" onClick={() => { p.saveSettings({ author, wheelZoom }); p.setDialog(null); }}>Save</button></>}>
+    <Modal title="Settings" onClose={() => p.setDialog(null)} actions={<><button className="btn" onClick={() => p.setDialog(null)}>Cancel</button><button className="btn primary" onClick={() => { p.saveSettings({ author, wheelZoom, redactMarkups }); p.setDialog(null); }}>Save</button></>}>
       <div className="row"><label>Your name (on comments and stamps)</label><input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} /></div>
       <div className="row"><label>Mouse wheel</label>
         <div className="seg"><button className={!wheelZoom ? 'on' : ''} onClick={() => setWheelZoom(false)}>Scrolls (Ctrl+wheel zooms)</button><button className={wheelZoom ? 'on' : ''} onClick={() => setWheelZoom(true)}>Zooms (Alt+wheel scrolls)</button></div>
+      </div>
+      <div className="row"><label>Redaction</label>
+        <label className="check"><input type="checkbox" checked={redactMarkups} onChange={(e) => setRedactMarkups(e.target.checked)} /> Also remove stamps, signatures and form fields under the black-out box</label>
       </div>
       <div className="row"><label>Open PDFs with {APP_NAME}</label>
         {p.info?.platform === 'linux' ? <>

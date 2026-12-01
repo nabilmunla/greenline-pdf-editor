@@ -59,19 +59,10 @@ const isWhite = (c: number) => ((c >> 16) & 255) > 242 && ((c >> 8) & 255) > 242
 /** limits: a drawing sheet has hundreds of thousands of strokes - after this many we stop looking */
 const MAX_SEGS = 60_000;
 
-/**
- * mupdf.js hands a device its pictures without taking a reference (unlike paths, text and colour
- * spaces), yet the wrapper drops one when it is garbage-collected: MuPDF's memory then gets freed
- * twice and the engine dies later at a random moment ("memory access out of bounds"). The
- * wrapper is told to leave the picture alone - MuPDF still owns it.
- */
 /** wrappers MuPDF lent a device are let go at once: a path inside a display list lives in the list's
  *  own memory, and a wrapper collected after the list is gone would write into freed memory */
 function done(...xs: ({ destroy?: () => void } | null | undefined)[]) {
   for (const x of xs) try { x?.destroy?.(); } catch { /* already gone */ }
-}
-function borrowed(image: mupdf.Image) {
-  try { (mupdf.Image as unknown as { _finalizer?: FinalizationRegistry<number> })._finalizer?.unregister(image); } catch { /* older / newer mupdf.js */ }
 }
 
 export interface ReadOpts { pictures: boolean; dpi: number; /** only this box of the page matters (Table area to Excel): line work outside it is not read - nor counted towards MAX_SEGS (a table on a busy drawing lost its ruled lines to the drawing's strokes) */ region?: Box }
@@ -87,6 +78,8 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
   try {
     // ---------------------------------------------------------------- vectors, pictures, text modes
     const hidden: Box[] = [], filled: Box[] = [], stroked: Box[] = [];
+    /** coloured boxes covering the page (a dark cover): not a fill of the page model, but under its text */
+    const pageFill: Box[] = [];
     let segs = 0;
     const base: M = [1, 0, 0, 1, -ox, -oy];
     const addRuling = (r: Ruling) => { if (r.b - r.a > 1.5 && r.c > -2 && r.c < (r.o === 'h' ? H : W) + 2) pm.rulings.push(r); };
@@ -97,11 +90,14 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
       const m = mul(ctm as M, base);
       const out: { pts: [number, number][]; curve: boolean; closed: boolean }[] = [];
       let cur: { pts: [number, number][]; curve: boolean; closed: boolean } | null = null;
+      // 0.14.3 fix: MAX_SEGS checked inside one path too - one path of 100,000 boxes gave 100,000
+      // fills; past it no more points are taken (what is there is returned)
+      const full = () => segs > MAX_SEGS;
       path.walk({
-        moveTo(x: number, y: number) { const q = tx(m, x, y); cur = { pts: [q], curve: false, closed: false }; out.push(cur); count(q); },
-        lineTo(x: number, y: number) { if (!cur) { cur = { pts: [], curve: false, closed: false }; out.push(cur); } const q = tx(m, x, y); cur.pts.push(q); count(q); },
-        curveTo(_x1: number, _y1: number, _x2: number, _y2: number, x3: number, y3: number) { if (!cur) { cur = { pts: [], curve: false, closed: false }; out.push(cur); } cur.curve = true; const q = tx(m, x3, y3); cur.pts.push(q); count(q); },
-        closePath() { if (cur) { cur.closed = true; if (cur.pts.length) cur.pts.push(cur.pts[0]); } },
+        moveTo(x: number, y: number) { if (full()) return; const q = tx(m, x, y); cur = { pts: [q], curve: false, closed: false }; out.push(cur); count(q); },
+        lineTo(x: number, y: number) { if (full()) return; if (!cur) { cur = { pts: [], curve: false, closed: false }; out.push(cur); } const q = tx(m, x, y); cur.pts.push(q); count(q); },
+        curveTo(_x1: number, _y1: number, _x2: number, _y2: number, x3: number, y3: number) { if (full()) return; if (!cur) { cur = { pts: [], curve: false, closed: false }; out.push(cur); } cur.curve = true; const q = tx(m, x3, y3); cur.pts.push(q); count(q); },
+        closePath() { if (full()) return; if (cur) { cur.closed = true; if (cur.pts.length) cur.pts.push(cur.pts[0]); } },
       });
       return out;
     };
@@ -171,21 +167,23 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
       strokePath(path: mupdf.Path, stroke: mupdf.StrokeState, ctm: number[], cs: mupdf.ColorSpace, color: number[], alpha: number) {
         try { strokePath(path, stroke, ctm, cs, color, alpha); } finally { done(path, stroke, cs); }
       },
+      // 0.14.3 fix: the picture's wrapper took its own reference (mupdf.js `new Image(ptr)` keeps
+      // it) - let go here, as paths are; switching off its finalizer kept every picture for good
       fillImage(image: mupdf.Image, ctm: number[], alpha: number) {
-        borrowed(image);
-        if (alpha < 0.15) return;
-        const m = mul(ctm as M, base);
-        const box = bboxOf([tx(m, 0, 0), tx(m, 1, 0), tx(m, 0, 1), tx(m, 1, 1)]);
-        picFrom(box, (d, pm2) => d.fillImage(image, mul(ctm as M, mul(base, pm2)), 1));
+        try {
+          if (alpha < 0.15) return;
+          const m = mul(ctm as M, base);
+          const box = bboxOf([tx(m, 0, 0), tx(m, 1, 0), tx(m, 0, 1), tx(m, 1, 1)]);
+          picFrom(box, (d, pm2) => d.fillImage(image, mul(ctm as M, mul(base, pm2)), 1));
+        } finally { done(image); }
       },
       fillImageMask(image: mupdf.Image, ctm: number[], cs: mupdf.ColorSpace, color: number[], alpha: number) {
-        borrowed(image);
         try {
           if (alpha < 0.15) return;
           const m = mul(ctm as M, base);
           const box = bboxOf([tx(m, 0, 0), tx(m, 1, 0), tx(m, 0, 1), tx(m, 1, 1)]);
           picFrom(box, (d, pm2) => d.fillImageMask(image, mul(ctm as M, mul(base, pm2)), cs, color as never, 1));
-        } finally { done(cs); }
+        } finally { done(image, cs); }
       },
       fillText(t: mupdf.Text, ctm: number[], cs: mupdf.ColorSpace) { try { const b = tbounds(t, ctm as M); if (b) filled.push(b); } finally { done(t, cs); } },
       strokeText(t: mupdf.Text, s: mupdf.StrokeState, ctm: number[], cs: mupdf.ColorSpace) { try { const b = tbounds(t, ctm as M); if (b) stroked.push(b); } finally { done(t, s, cs); } },
@@ -204,6 +202,7 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
             if (bh <= 2.6 && bw > bh * 3) { addRuling({ o: 'h', c: (bb[1] + bb[3]) / 2, a: bb[0], b: bb[2], w: Math.max(0.1, bh), color: col }); continue; }
             if (bw <= 2.6 && bh > bw * 3) { addRuling({ o: 'v', c: (bb[0] + bb[2]) / 2, a: bb[1], b: bb[3], w: Math.max(0.1, bw), color: col }); continue; }
             if (bw * bh < W * H * 0.9) pm.fills.push({ box: bb, color: col });
+            else pageFill.push(bb); // (white letters on it are seen - 0.14.3 fix)
             continue;
           }
           if (r) continue; // white boxes: page backgrounds and masks
@@ -332,7 +331,7 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
         });
       }
       // white letters with nothing coloured under them (hidden notes, white-on-white keywords)
-      const under = [...pm.fills.map((f) => f.box), ...pm.pics.map((p) => p.box), ...pm.shapes];
+      const under = [...pm.fills.map((f) => f.box), ...pm.pics.map((p) => p.box), ...pm.shapes, ...pageFill];
       for (const l of lines) {
         if (l.hidden) continue;
         l.g = l.g.filter((g) => {

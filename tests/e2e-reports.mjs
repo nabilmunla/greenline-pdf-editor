@@ -79,6 +79,8 @@ await win.evaluate(() => window.gcc.reportCapture());
 const st = await win.evaluate(() => window.gcc.reportProblem('Offline problem report', true, {}));
 ok(st.state === 'failed' && st.waiting === 1, 'server away: the report waits on the PC (' + st.state + ', ' + st.waiting + ' waiting)');
 await win.locator('.tb-btn[title="Settings"]').click();
+// (the Help part of Settings fills in a moment after the dialog opens: waited for, as in e2e-update)
+await win.locator('.modal .row', { hasText: 'Help' }).locator('.up-status', { hasText: '1 report waiting' }).waitFor({ timeout: 3000 }).catch(() => {});
 ok(await win.locator('.modal .row', { hasText: 'Help' }).locator('.up-status', { hasText: '1 report waiting' }).count() === 1, 'Settings › Help says one report is waiting');
 await win.keyboard.press('Escape');
 await app.close().catch(() => {});

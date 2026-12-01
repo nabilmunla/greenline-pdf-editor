@@ -253,7 +253,8 @@ export function fromRC(rc: string, base: BaseStyle): TextRun[] | null {
   const paras: { t: string; st: Css }[][] = [];
   let cur: { t: string; st: Css }[] | null = null;
   const endPara = () => { if (cur) { while (cur.length && cur[cur.length - 1].t.endsWith('\n')) { const l = cur[cur.length - 1]; l.t = l.t.slice(0, -1); if (!l.t) cur.pop(); else break; } paras.push(cur); cur = null; } };
-  const re = /<(\/?)([a-z][\w:]*)([^>]*?)(\/?)>|([^<]+)/gi;
+  // (a "<" that starts no tag is text - "clearance < 5 m" lost it: 0.14.3 fix)
+  const re = /<(\/?)([a-z][\w:]*)([^>]*?)(\/?)>|([^<]+|<)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(body))) {
     if (m[5] !== undefined) {

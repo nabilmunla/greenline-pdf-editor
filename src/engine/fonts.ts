@@ -131,6 +131,15 @@ export function loadFont(family: string, bold = false, italic = false): FontRef 
 }
 export function fontBytes(f: FontRef): Uint8Array { return (f as FontRef & { bytes: Uint8Array }).bytes; }
 
+/** how far slanted letters lean: tan 12 degrees, the usual synthetic oblique (0.14.3 F2) */
+export const SLANT = 0.2126;
+/** italic asked for and this font has no italic face of its own (Tahoma, the Arabic fonts): its
+ *  upright letters are drawn slanted - a skewed text matrix, plain PDF, the same font embedded */
+export function slanted(f: FontRef, italic: boolean): boolean {
+  if (!italic) return false;
+  try { return !f.mu.isItalic(); } catch { return false; }
+}
+
 /** the chosen font first, then the ones that cover Arabic and other scripts */
 export function fontStack(family: string, bold: boolean, italic: boolean): FontRef[] {
   const out: FontRef[] = [];

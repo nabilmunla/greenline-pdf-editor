@@ -28,6 +28,9 @@ def scan(path, pats, bad):
     if path.lower().endswith('.zip') and not zipfile.is_zipfile(path):
         raise ValueError('not a readable zip')
     if zipfile.is_zipfile(path):
+        # the file's own bytes too: entry names, the zip comment, a stub in front of the archive
+        with open(path, 'rb') as f:
+            if hits(f.read(), pats): bad.append(path)
         with zipfile.ZipFile(path) as z:
             for info in z.infolist():
                 if info.is_dir(): continue

@@ -58,6 +58,8 @@ export interface Settings {
   loupe?: boolean;
   loupeZoom?: number;
   wheelZoom?: boolean;
+  /** Apply redaction also removes stamps, signatures and form fields under the boxes - default off (0.14.3 F1) */
+  redactMarkups?: boolean;
   keepTool?: boolean;
   /** links shown with a faint blue mark (on screen only, never printed or saved) - default on, 14.5 */
   linkMarks?: boolean;
@@ -775,7 +777,8 @@ export function App() {
         }
         const ok = await busy('Saving ' + d.name + '…', () => d.save(), 'save:' + d.id);
         if (ok) { toast('Saved ' + d.name, 'ok', undefined, 2000); return true; }
-        if (ok === undefined) return false;
+        // (failed, or Cancel when asked whether to save over someone else's version: nothing written)
+        if (ok === undefined || ok === null) return false;
         // (its file is not there any more or can't be written: said, or Ctrl+S just opened Save as)
         toast(`${d.name} can't be saved where it was (renamed, moved or deleted, its drive not connected, or read-only) – choose where to keep it.`, 'info', undefined, 8000);
       }
@@ -1075,10 +1078,11 @@ export function App() {
       if (!doc) return;
       const n = (await doc.allAnnots()).filter((a) => a.type === 'Redact').length;
       if (!n) { toast('Nothing is marked for redaction. Use Redact area or Redact text first.', 'info'); return; }
-      const r = await gcc.confirm({ message: `Apply ${n} redaction${n > 1 ? 's' : ''}?`, detail: 'Everything under the marks is removed from the file for good: text, pictures and line work. A black box stays in its place. (Ctrl+Z works until you close the file.)', buttons: ['Apply', 'Cancel'], type: 'warning' });
+      const markups = !!settings.redactMarkups;
+      const r = await gcc.confirm({ message: `Apply ${n} redaction${n > 1 ? 's' : ''}?`, detail: `Everything under the marks is removed from the file for good: text, pictures and line work${markups ? ', and stamps, signatures and form fields' : ''}. A black box stays in its place. (Ctrl+Z works until you close the file.)`, buttons: ['Apply', 'Cancel'], type: 'warning' });
       if (r !== 0) return;
       // (only when it worked: after a failure "applied" sent people off to save a file that still had the text)
-      const done = await busy('Redacting…', () => doc.applyRedactions({ black: true }));
+      const done = await busy('Redacting…', () => doc.applyRedactions({ black: true, markups }));
       if (done === undefined) return;
       toast('Redactions applied. Save to make them permanent in the file.', 'ok');
     },

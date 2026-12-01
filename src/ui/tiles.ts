@@ -387,6 +387,9 @@ class TileStore {
 export const pageOf = (key: string) => { const i = key.indexOf('|'); const j = key.indexOf('|', i + 1); return j < 0 ? key : key.slice(0, j); };
 
 export const tiles = new TileStore();
+// 0.14.3 fix: a drawing engine switched off (or given up on): the tiles that failed on it are asked
+// for again - the others draw them
+window.addEventListener('gcc-engine-gaveup', () => tiles.retry());
 
 async function toWebp(bmp: ImageBitmap): Promise<Uint8Array | null> {
   try {

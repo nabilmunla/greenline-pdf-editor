@@ -811,7 +811,9 @@ export function links(id: string, pg: number): LinkInfo[] {
         }
       }
       if (dest) {
-        info.page = q.FPDFDest_GetDestPageIndex(d.doc, dest);
+        // 0.14.3 fix: a destination that names no page (-1) is not a link to page -1
+        const pi = q.FPDFDest_GetDestPageIndex(d.doc, dest);
+        if (pi >= 0) info.page = pi;
         const view = destView(q, dest);
         if (view) info.view = view;
       }
@@ -1081,7 +1083,8 @@ export function pageText(id: string, pg: number): string {
     if (p.chars) return p.chars.text;
     const q = Q();
     const tp = textPage(p);
-    const n = tp ? q.FPDFText_CountChars(tp) : 0;
+    // 0.14.3 fix: the first CHARS_MAX characters, as chars() (uncapped before)
+    const n = Math.min(CHARS_MAX, tp ? q.FPDFText_CountChars(tp) : 0);
     if (n <= 0) return '';
     const tb = malloc((n + 1) * 2);
     // (what GetText wrote - it says how many units, closing NUL included: reading n units sent a NUL

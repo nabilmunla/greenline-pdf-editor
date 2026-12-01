@@ -34,6 +34,8 @@ export class VFile implements Reader {
    *  handle itself, so it describes exactly the bytes read (a stat by name taken later could
    *  describe a file another program had saved meanwhile) */
   readonly opened: { size: number; mtime: number };
+  /** the last bytes of that file as read when opened (changedUnder - 0.14.3 fix) */
+  private tail: Uint8Array = new Uint8Array(0);
   private closed = false;
   constructor(src: FileSrc) {
     const fds: number[] = [];
@@ -43,6 +45,7 @@ export class VFile implements Reader {
       const st = fs.fstatSync(a);
       const full = st.size;
       this.opened = { size: st.size, mtime: st.mtimeMs };
+      this.tail = tailAt(a, st.size);
       if (src.delta && src.mtime != null && Math.abs(st.mtimeMs - src.mtime) > 1) throw new Error('The file was changed meanwhile');
       // (a base shorter than the changes were written against: something else was saved there -
       // the changes would be spliced in at the wrong place)
@@ -72,6 +75,21 @@ export class VFile implements Reader {
     }
     this.size = this.parts.reduce((s, p) => s + p.len, 0);
   }
+  /**
+   * The file was rewritten in place by another program while open here (0.14.3 fix): the handle
+   * now reads the new bytes at the old offsets - anything made from it is a damaged file. A file
+   * saved over the usual way (a new file put at its name) is not seen here: the handle still reads
+   * the old one. Only touched (same bytes, new time): not changed.
+   */
+  changedUnder(): boolean {
+    if (this.closed) return false;
+    const fd = this.parts[0].fd;
+    const st = fs.fstatSync(fd);
+    if (st.size !== this.opened.size) return true;
+    if (Math.abs(st.mtimeMs - this.opened.mtime) <= 1) return false;
+    const now = tailAt(fd, st.size);
+    return now.length !== this.tail.length || now.some((b, i) => b !== this.tail[i]);
+  }
   /** read len bytes at pos into buf[off..]; returns bytes read (short only at the end) */
   read(buf: Uint8Array, off: number, len: number, pos: number): number {
     if (this.closed) return 0;
@@ -98,6 +116,15 @@ export class VFile implements Reader {
     this.closed = true;
     for (const p of this.parts) if (p.fd >= 0) try { fs.closeSync(p.fd); } catch { /* already closed */ }
   }
+}
+
+/** the last 4096 bytes of an open file of `size` bytes */
+function tailAt(fd: number, size: number): Uint8Array {
+  const n = Math.min(4096, size);
+  const b = new Uint8Array(n);
+  let got = 0;
+  while (got < n) { const r = fs.readSync(fd, b, got, n - got, size - n + got); if (r <= 0) break; got += r; }
+  return b.subarray(0, got);
 }
 
 export const workDir = () => path.join(os.tmpdir(), 'PDF Editor', 'work');

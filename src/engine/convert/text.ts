@@ -113,14 +113,16 @@ export function usesDecimalComma(texts: string[]): boolean {
   return comma >= 8 && dot <= comma * 0.05 && either <= comma * 0.5;
 }
 
-/** OCR misreads in a number column: O -> 0, l/I -> 1, S -> 5 (only when that makes a number) */
-export function fixOcrNumber(s: string, dec2 = false): string {
+/** OCR misreads in a number column: O -> 0, l/I -> 1, S -> 5 (only when that makes a number).
+ *  `comma`: the file writes decimals with a comma - the mark put back is a comma (0.14.3 fix) */
+export function fixOcrNumber(s: string, dec2 = false, comma = false): string {
   if (!/\d/.test(s) || /[a-z]{3,}/i.test(s)) return s;
   let t = s.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/S(?=\d)|(?<=\d)S/g, '5').replace(/\s+(?=[\d,.]*$)/g, '');
   // the decimal point is the smallest mark on the page and OCR loses it: in a column printed with
-  // two decimals, "2,13400" and "44100" are 2,134.00 and 441.00
-  if (dec2 && !t.includes('.')) {
-    if (/^\d{1,3}(,\d{3})*,\d{5}$/.test(t) || /^\d{3,}$/.test(t)) t = t.slice(0, -2) + '.' + t.slice(-2);
+  // two decimals, "2,13400" and "44100" are 2,134.00 and 441.00 (2.134,00 and 441,00 with commas)
+  const mark = comma ? ',' : '.';
+  if (dec2 && !t.includes(mark)) {
+    if ((comma ? /^\d{1,3}(\.\d{3})*\.\d{5}$/ : /^\d{1,3}(,\d{3})*,\d{5}$/).test(t) || /^\d{3,}$/.test(t)) t = t.slice(0, -2) + mark + t.slice(-2);
   }
-  return parseNumber(t) ? t : s;
+  return parseNumber(t, comma) ? t : s;
 }

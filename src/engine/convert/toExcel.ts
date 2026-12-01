@@ -233,7 +233,7 @@ function writeTable(sh: SheetState, t: Table, pl: PageLayout, fonts: FontInfo[],
       let text = linesText(c.lines, head ? '\n' : ' ');
       let v: string | number = text;
       if (!head && !isKey && !isDesc && !refCol[c.c] && text) {
-        if (pl.pm.ocr && numericCol[c.c]) text = fixOcrNumber(text, dec2[c.c]);
+        if (pl.pm.ocr && numericCol[c.c]) text = fixOcrNumber(text, dec2[c.c], decimalComma);
         const n = parseNumber(text, decimalComma);
         if (n) { v = n.v; st.fmt = n.fmt; }
       }
@@ -313,6 +313,14 @@ function vAlignIn(c: Cell, t: Table): 'top' | 'center' | 'bottom' {
   return 'top';
 }
 
+/** white letters (on a coloured page in the PDF) are written in the default colour: the sheet is
+ *  white - 0.14.3 fix */
+function noWhite(st: XStyle): XStyle {
+  const c = st.font?.color;
+  if (c !== undefined && ((c >> 16) & 255) > 242 && ((c >> 8) & 255) > 242 && (c & 255) > 242) st.font!.color = undefined;
+  return st;
+}
+
 function writeText(sh: XSheet, r: Row, main: Table | undefined, fonts: FontInfo[], def: { name: string; size: number }, ocr: boolean) {
   const ws = readingOrder(r);
   const cells: (XCell | null)[] = [];
@@ -332,7 +340,7 @@ function writeText(sh: XSheet, r: Row, main: Table | undefined, fonts: FontInfo[
       while (cells.length <= c) cells.push(null);
       const prev = cells[c];
       const text = p.map(plainWord).join(' ');
-      const st = styleOf(p, fonts, def);
+      const st = noWhite(styleOf(p, fonts, def));
       const n = ocr ? null : parseNumber(text, decimalComma);
       // (an amount written as a number is joined too, as the table path does - it was replaced: #18)
       if (prev) prev.v = String(prev.v) + ' ' + text;
@@ -340,7 +348,7 @@ function writeText(sh: XSheet, r: Row, main: Table | undefined, fonts: FontInfo[
     }
   } else {
     const text = ws.map(plainWord).join(' ');
-    const st = styleOf(ws, fonts, def);
+    const st = noWhite(styleOf(ws, fonts, def));
     if (r.rtl) st.h = 'right';
     cells.push({ v: text, st });
   }

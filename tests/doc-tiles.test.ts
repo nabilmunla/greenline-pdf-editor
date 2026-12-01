@@ -21,7 +21,9 @@ g.gcc = {
   user: async () => 'tester',
   dropTemp: async (p: string[]) => { dropped.push(...p); return true; },
   stat: async () => stat,
-  commit: async () => ({ size: 120, mtime: 2, inPlace: commitInPlace }),
+  // (the file on disk is then the one written: a later save does not find it changed by someone
+  // else - 0.14.3 F4)
+  commit: async () => { if (stat) stat = { ...stat, size: 120, mtime: 2 }; return { size: 120, mtime: 2, inPlace: commitInPlace }; },
   recoveryClear: async () => {},
   recoveryPath: async () => '/rec/x.pdf',
   recoveryMeta: async () => {},
