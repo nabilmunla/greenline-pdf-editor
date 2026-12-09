@@ -179,7 +179,7 @@ export function toWord(pages: PageLayout[], fonts: FontInfo[], o: ExportOpts, re
 /** rows of b (its repeated header left out) added under a */
 export function joinTables(a: Table, b: Table): Table {
   const txt = (t: Table, r: number) => t.cells.filter((c) => c.r === r).map((c) => c.words.map((w) => w.text).join(' ')).join('|');
-  const letters = (s: string) => s.toLowerCase().replace(/[^a-z\u0600-\u06ff]+/g, '');
+  const letters = (s: string) => s.toLowerCase().replace(/[^a-z\u0400-\u04ff\u0600-\u06ff]+/g, '');
   // (a scan's OCR reads the repeated heading a little differently each time: like the Excel join, a
   // heading row that looks enough like the first page's counts, and so does a "(CONT'D)" line)
   let skip = 0, h = 0;
@@ -270,7 +270,7 @@ function paraRuns(p: Para, fonts: FontInfo[], defFont: string, pl: PageLayout | 
     if (li > 0) {
       const prevText = out.map((x) => x.text).join('');
       const nextText = l.words[0]?.text ?? '';
-      if (!(/[A-Za-z]-$/.test(prevText) && /^[a-z]/.test(nextText))) push(out, { text: ' ', st: out[out.length - 1]?.st ?? { font: defFont, size } });
+      if (!(/[A-Za-zЀ-ӿ]-$/.test(prevText) && /^[a-zа-џ]/.test(nextText))) push(out, { text: ' ', st: out[out.length - 1]?.st ?? { font: defFont, size } });
     }
     if (li === 0 && l.marker && !p.rtl) {
       const geo = l.words.slice().sort((a, b) => a.x0 - b.x0);

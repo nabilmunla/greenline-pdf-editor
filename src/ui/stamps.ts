@@ -1,5 +1,6 @@
 // Built-in stamps (vector, house colours) + the user's own. {name} {date} {time} fill in when placed.
 import type { StampDesign, RGB } from '../engine/mu';
+import { nt, td, lang, fmtDate, fmtTime } from '../i18n';
 
 /** real: w / h are its real size (from a scan) - placed at that size on any sheet */
 export interface StampDef { id: string; name: string; design?: StampDesign; image?: string /* PNG data URL */; w?: number; h?: number; builtin?: boolean; real?: boolean }
@@ -10,34 +11,40 @@ const TEAL: RGB = [0.035, 0.19, 0.184];
 const GOLD: RGB = [0.57, 0.29, 0.13];
 const BLUE: RGB = [0.1, 0.3, 0.7];
 
-const s = (id: string, title: string, color: RGB, sub = '{name} – {date}', border: StampDesign['border'] = 'double'): StampDef => ({
-  id, name: title, builtin: true,
-  design: { lines: [{ text: title, size: 18, bold: true }, ...(sub ? [{ text: sub, size: 8 }] : [])], color, border, fill: color, fillOpacity: 0.06 },
+/** what the ready-made stamps draw into the PDF: English, or the interface language (0.15 B14) */
+export type StampWords = 'en' | 'ui';
+/** the choice kept in the settings; not made yet: the interface language */
+export const stampWords = (kept?: StampWords): StampWords => (lang() === 'en' ? 'en' : kept ?? 'ui');
+
+const s = (id: string, title: string, color: RGB, sub = '{name} – {date}', border: StampDesign['border'] = 'double') => (words: StampWords): StampDef => ({
+  id, name: td(title), builtin: true, // (the name is shown in pickers: always in the interface language)
+  design: { lines: [{ text: words === 'ui' ? td(title) : title, size: 18, bold: true }, ...(sub ? [{ text: sub, size: 8 }] : [])], color, border, fill: color, fillOpacity: 0.06 },
 });
 
-export const BUILTIN_STAMPS: StampDef[] = [
-  s('approved', 'APPROVED', GREEN),
-  s('approved-noted', 'APPROVED AS NOTED', GREEN),
-  s('reviewed', 'REVIEWED', TEAL),
-  s('revise', 'REVISE & RESUBMIT', GOLD),
-  s('rejected', 'REJECTED', RED),
-  s('received', 'RECEIVED', TEAL, '{date} {time} – {name}'),
-  s('for-tender', 'FOR TENDER', BLUE, '{date}'),
-  s('for-info', 'FOR INFORMATION', BLUE),
-  s('for-construction', 'FOR CONSTRUCTION', GREEN),
-  s('not-for-construction', 'NOT FOR CONSTRUCTION', RED, ''),
-  s('preliminary', 'PRELIMINARY', GOLD, ''),
-  s('draft', 'DRAFT', GOLD, '', 'rounded'),
-  s('confidential', 'CONFIDENTIAL', RED, '', 'rounded'),
-  s('void', 'VOID', RED, '', 'box'),
-  s('completed', 'COMPLETED', GREEN, '{date}'),
-  s('superseded', 'SUPERSEDED', RED, '{date}'),
+const READY = [
+  s('approved', nt('APPROVED'), GREEN),
+  s('approved-noted', nt('APPROVED AS NOTED'), GREEN),
+  s('reviewed', nt('REVIEWED'), TEAL),
+  s('revise', nt('REVISE & RESUBMIT'), GOLD),
+  s('rejected', nt('REJECTED'), RED),
+  s('received', nt('RECEIVED'), TEAL, '{date} {time} – {name}'),
+  s('for-tender', nt('FOR TENDER'), BLUE, '{date}'),
+  s('for-info', nt('FOR INFORMATION'), BLUE),
+  s('for-construction', nt('FOR CONSTRUCTION'), GREEN),
+  s('not-for-construction', nt('NOT FOR CONSTRUCTION'), RED, ''),
+  s('preliminary', nt('PRELIMINARY'), GOLD, ''),
+  s('draft', nt('DRAFT'), GOLD, '', 'rounded'),
+  s('confidential', nt('CONFIDENTIAL'), RED, '', 'rounded'),
+  s('void', nt('VOID'), RED, '', 'box'),
+  s('completed', nt('COMPLETED'), GREEN, '{date}'),
+  s('superseded', nt('SUPERSEDED'), RED, '{date}'),
 ];
+export const builtinStamps = (words: StampWords): StampDef[] => READY.map((f) => f(words));
 
 export function fillFields(d: StampDesign, name: string): StampDesign {
   const now = new Date();
-  const date = now.toLocaleDateString('en-GB');
-  const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const date = fmtDate(now, undefined, 'file');
+  const time = fmtTime(now, { hour: '2-digit', minute: '2-digit' }, 'file');
   return { ...d, lines: d.lines.map((l) => ({ ...l, text: l.text.replace(/\{name\}/g, name).replace(/\{date\}/g, date).replace(/\{time\}/g, time) })) };
 }
 
@@ -60,11 +67,20 @@ const HELV_B = widths(
   '278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556',
   '556,1000,278,278,500,500,350,556,1000');
 
+/** the fonts the engine sets other letters in (Arial of this PC, then the app's own), for the window */
+export const STAMP_FONT = 'Arial, Helvetica, "Noto Sans Arabic UI", "Noto Sans Malayalam UI", sans-serif';
+let pen: CanvasRenderingContext2D | null = null;
+
 /** width of a line of a stamp in points */
 export function lineWidth(text: string, size: number, bold?: boolean): number {
   const t = bold ? HELV_B : HELV;
+  // (a line with letters the built-in fonts lack is shaped, in fonts of this PC: measured as drawn)
+  if (typeof document !== 'undefined' && [...text].some((ch) => !t.has(ch.codePointAt(0)!))) {
+    pen ??= document.createElement('canvas').getContext('2d');
+    if (pen) { pen.font = `${bold ? 700 : 400} 100px ${STAMP_FONT}`; return (pen.measureText(text).width / 100) * size; }
+  }
   let w = 0;
-  // (other letters - Latin with accents beyond Western European, Greek, Cyrillic: a typical width)
+  // (no window to measure in: a typical width for other letters)
   for (const ch of text) w += t.get(ch.codePointAt(0)!) ?? (bold ? 611 : 556);
   return (w / 1000) * size;
 }

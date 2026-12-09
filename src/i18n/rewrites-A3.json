@@ -1,0 +1,29 @@
+{
+  "removed": [
+    "Nothing called that. Try another word – e.g.",
+    ". Enter takes you to the tool.",
+    "Type what you want to do – e.g.",
+    "page numbers",
+    "measure area",
+    "instead of",
+    "(not on this PC)",
+    "Selected –",
+    "Style –",
+    "– not available now",
+    "– open a file first"
+  ],
+  "added": [
+    "Nothing called that. Try another word – e.g. <1>size</1> instead of <2>compress</2>.",
+    "Type what you want to do – e.g. <1>page numbers</1>, <2>compress</2>, <3>measure area</3>, <4>password</4>, <5>redact</5>. Enter takes you to the tool.",
+    "Selected – {name}",
+    "Style – {name}",
+    "{name} (not on this PC)",
+    "{name} (off)",
+    "{name} (on)",
+    "{name} ({key}) – {hint}",
+    "{name} ({shortcut})",
+    "{n} markup",
+    "{where} – not available now",
+    "{where} – open a file first"
+  ]
+}

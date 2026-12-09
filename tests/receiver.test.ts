@@ -74,3 +74,13 @@ test('0.12.1 to 0.13.1 post reports to the bare address: still stored; the list 
   const list = await (await call('/', { headers: auth })).text();
   assert.ok(list.includes('sent to the bare address') && !list.includes('no header'));
 });
+
+test('Language requests (PLAN-I18N 2.6): listed by their first line, and a filter shows only them', async () => {
+  await call('/report', { method: 'POST', body: JSON.stringify({ kind: 'problem', version: '0.15.0', text: 'Language request: Urdu\nFor the site team.\n(interface: en)' }) });
+  await call('/report', { method: 'POST', body: JSON.stringify({ kind: 'problem', version: '0.15.0', text: 'The ruler is upside down again' }) });
+  const all = await (await call('/', { headers: auth })).text();
+  assert.ok(all.includes('>Language request: Urdu<') && all.includes('upside down again'), 'both in the list, the request by its first line');
+  assert.ok(all.includes('href="/?lang=1"'), 'a "Language requests" filter link');
+  const only = await (await call('/?lang=1', { headers: auth })).text();
+  assert.ok(only.includes('Language request: Urdu') && !only.includes('upside down again'), 'the filter shows only the requests');
+});

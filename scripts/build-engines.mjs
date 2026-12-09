@@ -47,6 +47,19 @@ await build({
   }],
   logLevel: 'warning',
 });
+// the interface languages' code for the main process (electron/i18n.cjs): the same module the
+// window and the engines use, as CommonJS
+await build({
+  entryPoints: { i18n: 'src/i18n/index.ts' },
+  outdir: outDir,
+  outExtension: { '.js': '.cjs' },
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'node22',
+  legalComments: 'none',
+  logLevel: 'warning',
+});
 // offline translator: its engine script + Mozilla's loader for the Bergamot runtime
 mkdirSync(join(outDir, 'bergamot'), { recursive: true });
 copyFileSync('src/engine/mt-host.mjs', join(outDir, 'translate.mjs'));

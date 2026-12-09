@@ -21,6 +21,7 @@ const (
 var testRoot = os.Getenv("PDFED_SETUP_TEST_ROOT")
 
 func messageBox(text string, flags uint32) int { logf("messagebox: %s", text); return idYes }
+func windowsLang() string                      { return os.Getenv("PDFED_SETUP_TEST_WINLANG") } // (tests: Windows' display language)
 func isElevated() bool                         { return false }
 func otherAdmin() bool                         { return false }
 func exeLocked(string) bool                    { return false }

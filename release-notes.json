@@ -1,4 +1,46 @@
 {
+  "0.15.0": {
+    "New features": [
+      "The app speaks Arabic, Malayalam and Russian as well as English, all three as beta. It asks once after this update; change it any time in Settings › Language. Open files come back after the restart.",
+      "In Arabic the whole window runs from right to left. The PDF page is never mirrored. Numbers are written 0-9 in every language.",
+      "Need another language? Ask for it with the line next to the language buttons, or in Settings › Language.",
+      "Malayalam can be typed into a PDF on any PC: text boxes, comments, headers and footers, form fields and Edit text. The letters used go into the file, so others see the same.",
+      "Noto Sans Arabic and Noto Sans Malayalam now come with the app. While you type in Arabic, Malayalam or Russian, the font list starts with the fonts that have those letters.",
+      "Malayalam, and Arabic with vowel marks, put on the page with Add text, Edit text or headers and footers can now be searched and copied just as it was typed.",
+      "Find understands the three languages: capitals don't matter in Russian, nor vowel marks and stretched letters in Arabic. ё and е, ى and ي, ١٢٣ and 123 match unless Match case is on.",
+      "Scans can be read in Malayalam and Russian too: tick only the languages on the page, fewer are faster. The language files add about 5 MB; reading a scan still needs no internet.",
+      "The ready-made stamps (Approved and so on) can say their words in Arabic, Malayalam or Russian: in the app's language from the start, with a switch to English in the Stamps window.",
+      "The setup window and the right-click entries in Windows Explorer follow the language as well."
+    ],
+    "General polishing": [
+      "Keyboard shortcuts work while the keyboard is set to Arabic, Russian or Malayalam. \"Find a tool\" can be searched in the app's language.",
+      "Export to Word and Excel: an Arabic line with numbers and English in it keeps its order, numbers in an Arabic table stay numbers, and a sheet that is mostly Arabic opens from right to left.",
+      "Long Arabic, Malayalam and Russian file names are shortened between letters in the tabs, never in the middle of one.",
+      "On Windows the app no longer downloads a spelling dictionary by itself. It uses only the spelling checker Windows has.",
+      "Home › Rotate… now opens the Rotate pages window, as on the Organize tab: choose the pages and the way. Enter turns the selected pages, or this page, 90° right, as the button did.",
+      "A typed page list now names what it could not use (\"Not understood: x5\", \"Not in this file: 50\") and the button waits until it is put right. \"8-\" still means to the end."
+    ],
+    "Fixes": [
+      "Edit text on one Arabic line could spoil the other Arabic lines: they looked right but could not be found or copied. Fixed. A file spoiled earlier keeps it until those lines are typed again.",
+      "Edit text: an Arabic line with a number or English words in it is now one line, not several pieces.",
+      "Form fields filled in Arabic or Malayalam were blank on the page. They now show the text, keep the field's colour and border, and shrink a long text to fit where the form allows it.",
+      "A password field now shows dots, on the page and while you type. A password typed with an earlier version can still be read on the page until that field is filled again.",
+      "Zooming in the same moment a file opens no longer jumps to the left edge of the page.",
+      "The right-click menu on a page or a markup no longer runs off the bottom of the window."
+    ],
+    "Good to know": [
+      "Arabic, Malayalam and Russian are beta: no native speaker has read all the texts yet. If a word is wrong, please tell us with Report a problem.",
+      "Edit text can turn round an Arabic line that starts with a number, and can damage Arabic words in PDFs made by Word or a browser. Look at the line after a change; Ctrl+Z puts it back.",
+      "A text box with Arabic in it sits on the right or in the centre; the Left button does not move it yet.",
+      "Find looks at the page itself. Words in text boxes and comments are found with Filter in the Comments panel; words in form fields once the form is flattened.",
+      "In an Arabic line, text in brackets is not found or copied right yet.",
+      "Spelling is checked as before. With the app in Russian it also checks Russian, where Windows itself has Russian. Arabic and Malayalam words are not spell-checked.",
+      "Reading scans: on our own clean test pages nearly every Russian word and about nine Malayalam words in ten came out right. Poor copies will have more mistakes, so check numbers and names.",
+      "Export to Word and Excel finds a table's heading row by its English words, lines and bold type. In an Arabic, Malayalam or Russian table without lines or bold it may be read as an ordinary row.",
+      "Edit text can take two cells of an Arabic or Malayalam table as one line when they sit very close together. If that happens, undo, and the cells are as before.",
+      "Windows' own windows (Open, Save, Print) follow the language of Windows. The notes of earlier versions and the licence texts stay in English."
+    ]
+  },
   "0.14.3": {
     "New features": [
       "Settings › Redaction has a new switch: \"Also remove stamps, signatures and form fields under the black-out box\". It is off at first, so Apply keeps them as before. Turned on, Apply also removes the comments, stamps, signatures and form fields that overlap a black-out box.",

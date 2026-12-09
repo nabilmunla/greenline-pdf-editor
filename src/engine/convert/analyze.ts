@@ -42,8 +42,8 @@ export function analyzePage(pm: PageModel, word: boolean): PageLayout {
 export function dropStampText(pms: PageModel[]) {
   const scans = pms.filter((p) => p.ocr && p.words.length);
   if (scans.length < 3) return;
-  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u0621-\u064a]+/g, '');
-  const letters = (k: string) => k.replace(/[^a-z\u0621-\u064a]/g, '').length;
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u0400-\u04ff\u0621-\u064a]+/g, '');
+  const letters = (k: string) => k.replace(/[^a-z\u0400-\u04ff\u0621-\u064a]/g, '').length;
   const NOT_STAMP = /total|carried|brought|collection|contd|continued|ditto|provisional|sum|page|bill|item|description|qty|unit|rate|amount/;
   type Tok = { w: Word; k: string };
   type Seg = { p: PageModel; ws: Word[]; toks: Tok[]; y: number; x: number; free?: boolean };
@@ -118,7 +118,7 @@ export function dropStampText(pms: PageModel[]) {
 }
 
 const PAGE_NO = /^(?:-\s*)?(?:page|p\.?|pg\.?|صفحة)?\s*\.?\s*\d{1,4}\s*(?:(?:of|\/|من)\s*\d{1,4})?(?:\s*-)?$/i;
-const keyOf = (s: string) => s.toLowerCase().replace(/\d+/g, '#').replace(/[^a-z#؀-ۿ]+/g, '');
+const keyOf = (s: string) => s.toLowerCase().replace(/\d+/g, '#').replace(/[^a-z#Ѐ-ӿ؀-ۿ]+/g, '');
 function bigrams(s: string): Map<string, number> {
   const m = new Map<string, number>();
   for (let i = 0; i + 1 < s.length; i++) { const b = s.slice(i, i + 2); m.set(b, (m.get(b) ?? 0) + 1); }

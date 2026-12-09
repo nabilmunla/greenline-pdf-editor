@@ -3,9 +3,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { mu } from './engines';
+import { t } from '../i18n';
 
 export const BUILTIN: [string, string][] = [['Helv', 'Helvetica'], ['TiRo', 'Times'], ['Cour', 'Courier']];
 let pc: string[] = [];
+/** which fonts have the letters of Arabic, Malayalam and Cyrillic (asked the first time they are typed) */
+let scripts: Record<string, string[]> | null = null;
+const SCRIPT: [string, RegExp][] = [['ar', /\p{Script=Arabic}/u], ['ml', /\p{Script=Malayalam}/u], ['ru', /\p{Script=Cyrillic}/u]];
+let asked = false;
+async function loadScripts(): Promise<void> {
+  if (asked) return;
+  asked = true;
+  try { scripts = await mu<Record<string, string[]>>('fontScripts'); } catch { asked = false; return; }
+  subs.forEach((f) => f());
+}
 const subs = new Set<() => void>();
 
 /** asked once the editing engine runs */
@@ -26,12 +37,14 @@ export function useFonts(): string[] {
 
 export const fontLabel = (f?: string) => BUILTIN.find((b) => b[0] === f)?.[1] || f || 'Helvetica';
 
+// (letters a font lacks: the app's own fonts, as in the file)
+const OWN = '"Noto Sans Arabic UI", "Noto Sans Malayalam UI", sans-serif';
 /** CSS for the typing box (Windows has the same fonts by name) */
 export function famCss(f?: string): string {
-  if (!f || f === 'Helv') return 'Helvetica, Arial, sans-serif';
-  if (f === 'TiRo') return '"Times New Roman", Times, serif';
-  if (f === 'Cour') return '"Courier New", Courier, monospace';
-  return `"${f.replace(/"/g, '')}", Arial, sans-serif`;
+  if (!f || f === 'Helv') return 'Helvetica, Arial, ' + OWN;
+  if (f === 'TiRo') return '"Times New Roman", Times, ' + OWN;
+  if (f === 'Cour') return '"Courier New", Courier, ' + OWN;
+  return `"${f.replace(/"/g, '')}", Arial, ${OWN}`;
 }
 
 export function FontSelect({ value, onChange, className, title }: { value?: string; onChange(f: string): void; className?: string; title?: string }) {
@@ -39,13 +52,13 @@ export function FontSelect({ value, onChange, className, title }: { value?: stri
   const v = value || 'Helv';
   const known = BUILTIN.some((b) => b[0] === v) || fonts.includes(v);
   return (
-    <select className={className} value={v} title={title || 'Font'} onChange={(e) => onChange(e.target.value)}>
-      <optgroup label="In every PDF program">
+    <select className={className} value={v} title={title || t('Font')} onChange={(e) => onChange(e.target.value)}>
+      <optgroup label={t('In every PDF program')}>
         {BUILTIN.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
       </optgroup>
       {(fonts.length > 0 || !known) && (
-        <optgroup label="From this PC (included in the file)">
-          {!known && <option value={v}>{v} (not on this PC)</option>}
+        <optgroup label={t('From this PC (included in the file)')}>
+          {!known && <option value={v}>{t('{name} (not on this PC)', { name: v })}</option>}
           {fonts.map((f) => <option key={f} value={f} style={{ fontFamily: famCss(f) }}>{f}</option>)}
         </optgroup>
       )}
@@ -57,9 +70,9 @@ export function FontSelect({ value, onChange, className, title }: { value?: stri
 export function BoldItalic({ bold, italic, underline, onChange, className }: { bold?: boolean; italic?: boolean; underline?: boolean; onChange(p: { bold?: boolean; italic?: boolean; underline?: boolean }): void; className?: string }) {
   return (
     <span className={'bi ' + (className || '')}>
-      <button type="button" className={'bi-b' + (bold ? ' on' : '')} title="Bold (Ctrl+B)" aria-pressed={!!bold} onClick={() => onChange({ bold: !bold })}>B</button>
-      <button type="button" className={'bi-i' + (italic ? ' on' : '')} title="Italic (Ctrl+I)" aria-pressed={!!italic} onClick={() => onChange({ italic: !italic })}>I</button>
-      {underline !== undefined && <button type="button" className={'bi-u' + (underline ? ' on' : '')} title="Underline (Ctrl+U)" aria-pressed={!!underline} onClick={() => onChange({ underline: !underline })}>U</button>}
+      <button type="button" className={'bi-b' + (bold ? ' on' : '')} title={t('Bold (Ctrl+B)')} aria-pressed={!!bold} onClick={() => onChange({ bold: !bold })}>B</button>
+      <button type="button" className={'bi-i' + (italic ? ' on' : '')} title={t('Italic (Ctrl+I)')} aria-pressed={!!italic} onClick={() => onChange({ italic: !italic })}>I</button>
+      {underline !== undefined && <button type="button" className={'bi-u' + (underline ? ' on' : '')} title={t('Underline (Ctrl+U)')} aria-pressed={!!underline} onClick={() => onChange({ underline: !underline })}>U</button>}
     </span>
   );
 }
@@ -133,20 +146,25 @@ export function BarPick<T extends string | number>({ value, label, title, groups
   );
 }
 
-/** the font, for the typing bar (same lists as FontSelect); mixed: the selected text has several */
-export function FontPick({ value, onChange, mixed }: { value?: string; onChange(f: string): void; mixed?: boolean }) {
+/** the font, for the typing bar (same lists as FontSelect, the fonts that have the letters of `text`
+ *  first when it is in Arabic, Malayalam or Russian); mixed: the selected text has several */
+export function FontPick({ value, onChange, mixed, text = '' }: { value?: string; onChange(f: string): void; mixed?: boolean; text?: string }) {
   const fonts = useFonts();
+  const need = SCRIPT.filter(([, re]) => re.test(text)).map(([k]) => k);
+  useEffect(() => { if (need.length) void loadScripts(); }, [need.length]);
+  const fit = need.length && scripts ? fonts.filter((f) => need.every((k) => scripts![f]?.includes(k))) : [];
   const v = value || 'Helv';
   const known = BUILTIN.some((b) => b[0] === v) || fonts.includes(v);
-  const groups: { name?: string; items: { v: string; label: string }[] }[] = [{ name: 'In every PDF program', items: BUILTIN.map(([k, n]) => ({ v: k, label: n })) }];
-  if (fonts.length || !known) groups.push({ name: 'From this PC (included in the file)', items: [...(!known ? [{ v, label: v + ' (not on this PC)' }] : []), ...fonts.map((f) => ({ v: f, label: f }))] });
+  const groups: { name?: string; items: { v: string; label: string }[] }[] = [{ name: t('In every PDF program'), items: BUILTIN.map(([k, n]) => ({ v: k, label: n })) }];
+  if (fit.length) groups.unshift({ name: t('With the letters typed'), items: fit.map((f) => ({ v: f, label: f })) });
+  if (fonts.length || !known) groups.push({ name: t('From this PC (included in the file)'), items: [...(!known ? [{ v, label: t('{name} (not on this PC)', { name: v }) }] : []), ...fonts.filter((f) => !fit.includes(f)).map((f) => ({ v: f, label: f }))] });
   // (mixed: none shown as picked - any pick, the one the box has too, goes to all of the selection)
-  return <BarPick value={mixed ? '\u0000' : v} label={mixed ? '—' : fontLabel(v)} title="Font" width={150} groups={groups} onPick={onChange} itemStyle={(f) => ({ fontFamily: famCss(f) })} />;
+  return <BarPick value={mixed ? '\u0000' : v} label={mixed ? '—' : fontLabel(v)} title={t('Font')} width={150} groups={groups} onPick={onChange} itemStyle={(f) => ({ fontFamily: famCss(f) })} />;
 }
 
 export const BAR_SIZES = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 60, 72];
 /** the text size, for the typing bar (a size set elsewhere - 13.5 pt - is listed too) */
 export function SizePick({ value, onChange, mixed }: { value: number; onChange(n: number): void; mixed?: boolean }) {
   const list = mixed || BAR_SIZES.includes(value) ? BAR_SIZES : [...BAR_SIZES, value].sort((a, b) => a - b);
-  return <BarPick value={mixed ? NaN : value} label={mixed ? '—' : `${+value.toFixed(1)} pt`} title="Size" width={70} groups={[{ items: list.map((n) => ({ v: n, label: `${+n.toFixed(1)} pt` })) }]} onPick={onChange} />;
+  return <BarPick value={mixed ? NaN : value} label={mixed ? '—' : `${+value.toFixed(1)} pt`} title={t('Size')} width={70} groups={[{ items: list.map((n) => ({ v: n, label: `${+n.toFixed(1)} pt` })) }]} onPick={onChange} />;
 }

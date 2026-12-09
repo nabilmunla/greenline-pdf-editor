@@ -12,9 +12,21 @@ function plainError(e) {
   throw new Error(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 }
 
+// the interface language (PLAN-I18N 2.1): known at once, before the window draws anything
+const LANG = (process.argv.find((a) => a.startsWith('--gcc-lang=')) || '--gcc-lang=en').slice(11);
+let LANG_CATALOG = null;
+// (read once per window; its time is kept for the tests - PLAN-I18N A26)
+const i18nT0 = performance.now();
+if (!['en', 'xx', 'xr', 'xe'].includes(LANG)) { try { LANG_CATALOG = ipcRenderer.sendSync('i18n:catalog'); } catch (_) { /* English */ } }
+const I18N_MS = Math.round(performance.now() - i18nT0);
+
 contextBridge.exposeInMainWorld('gcc', {
   /** drawing engines asked for on the command line (tests), 0 = by the PC */
   renderers: Number((process.argv.find((a) => a.startsWith('--gcc-renderers=')) || '').split('=')[1]) || 0,
+  /** the interface language of this run, and its catalog (null: English or a pseudo-language) */
+  lang: LANG,
+  i18n: LANG_CATALOG,
+  i18nMs: I18N_MS,
   info: () => ipcRenderer.invoke('app:info'),
   user: () => ipcRenderer.invoke('app:user'),
   freemem: () => ipcRenderer.invoke('app:freemem'),
@@ -92,6 +104,8 @@ contextBridge.exposeInMainWorld('gcc', {
   updateLater: () => ipcRenderer.invoke('update:later'),
   updateSource: (v) => ipcRenderer.invoke('update:source', v),
   updateRestart: (now) => ipcRenderer.invoke('update:restart', now),
+  /** the interface language chosen applies after a restart (save questions, files come back) */
+  restartForLanguage: () => ipcRenderer.invoke('app:restartForLanguage'),
   updateRollback: () => ipcRenderer.invoke('update:rollback'),
   updateAfterStart: () => ipcRenderer.invoke('update:afterStart'),
   updateMovedClaim: () => ipcRenderer.invoke('update:movedClaim'),

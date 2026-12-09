@@ -1,8 +1,13 @@
+// (first: the interface language is set before any module makes its texts)
+import '../i18n/boot';
+// (window.__i18nAudit: the layout check of tests/e2e-i18n-layout.mjs - reads the screen, changes nothing)
+import '../i18n/audit';
 import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { App } from './App';
 import { fileReadNotice } from '../engine/rpc';
+import { t } from '../i18n';
 
 // errors are logged, and reported (once per kind a day) to the reports folder for fixing
 window.addEventListener('error', (e) => {
@@ -47,10 +52,10 @@ class Guard extends Component<{ children: ReactNode }, { err: Error | null }> {
     if (!err) return this.props.children;
     return (
       <div style={{ padding: 32, maxWidth: 640, margin: '10vh auto', font: '14px/1.5 system-ui, sans-serif' }}>
-        <h2 style={{ margin: '0 0 8px' }}>Something went wrong in this window</h2>
-        <p>The error was logged and reported. Reload the window to carry on – files with unsaved changes are offered back from their recovery copies.</p>
+        <h2 style={{ margin: '0 0 8px' }}>{t('Something went wrong in this window')}</h2>
+        <p>{t('The error was logged and reported. Reload the window to carry on – files with unsaved changes are offered back from their recovery copies.')}</p>
         <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, opacity: 0.7, maxHeight: 160, overflow: 'auto' }}>{String(err.message || err)}</pre>
-        <button style={{ padding: '6px 16px', fontSize: 14 }} onClick={() => location.reload()}>Reload the window</button>
+        <button style={{ padding: '6px 16px', fontSize: 14 }} onClick={() => location.reload()}>{t('Reload the window')}</button>
       </div>
     );
   }

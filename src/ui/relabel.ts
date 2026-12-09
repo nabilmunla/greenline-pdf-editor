@@ -6,6 +6,7 @@
 import type { PdfDoc, AnnotData, Scale } from './doc';
 import { measureValue, splitMeasure, LEGACY_FMT, PERIM_SEP } from './geom';
 import { countNumbers } from './tagcount';
+import { nt } from '../i18n';
 
 export const ptsOf = (a: AnnotData) => (a.vertices || a.line || []) as [number, number][];
 /** a measurement whose number comes from its shape (not a count mark) */
@@ -65,11 +66,11 @@ export async function relabel(doc: PdfDoc, list: AnnotData[], wasAuto?: boolean[
       if (a.kind !== 'measure-count' || a.locked) continue;
       const m = /^(.*#\s*)(\d+)\s*$/.exec(a.contents || '');
       if (!m) continue;
-      const g = a.group || 'Count';
+      const g = a.group || nt('Count');
       const n = (hi.get(g) || 0) + 1;
       hi.set(g, n);
       if (Number(m[2]) !== n) items.push({ page: a.page, id: a.id, patch: { contents: m[1] + n } });
     }
   }
-  if (items.length) await doc.update(items, 'Measurements', undefined, true);
+  if (items.length) await doc.update(items, nt('Measurements'), undefined, true);
 }

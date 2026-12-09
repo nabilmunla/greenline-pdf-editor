@@ -10,6 +10,7 @@ import { fileArg } from '../engine/rpc';
 import { dpiOf, type Box, type CleanOpts, type RGB3 } from './stampclean';
 import type { StampDef } from './stamps';
 import { css } from './tools';
+import { t } from '../i18n';
 
 /** a picture to make a stamp from; ptPerPx: its real size when known (a scan, a page); note: a
  *  line about where it came from (a PDF's first page of several) */
@@ -25,8 +26,8 @@ export async function loadScan(path: string): Promise<ScanSource> {
   if (/\.pdf$/i.test(path)) {
     // the first page at about 300 dpi (an A4 sheet 2,480 px across)
     // (the first page on white, at 300 dpi - as sharp as the limit allows for a big drawing)
-    const t = await muBatch<{ bmp: ImageBitmap; w: number; h: number; s: number; pages: number }>('pagePicture', fileArg(path), 0, 300, MAX_SRC);
-    return { bmp: t.bmp, name, ptPerPx: t.s > 0 ? 1 / t.s : null, note: t.pages > 1 ? `Page 1 of ${t.pages}. For another page: open the PDF, then Stamp > From a page.` : undefined };
+    const pg = await muBatch<{ bmp: ImageBitmap; w: number; h: number; s: number; pages: number }>('pagePicture', fileArg(path), 0, 300, MAX_SRC);
+    return { bmp: pg.bmp, name, ptPerPx: pg.s > 0 ? 1 / pg.s : null, note: pg.pages > 1 ? t('Page 1 of {n}. For another page: open the PDF, then Stamp > From a page.', { n: pg.pages }) : undefined };
   }
   const bytes = await gcc.read(path);
   const bmp = await createImageBitmap(new Blob([bytes as unknown as BlobPart]));
@@ -38,7 +39,7 @@ export async function loadScan(path: string): Promise<ScanSource> {
 export async function pasteScan(): Promise<ScanSource | null> {
   const png = await gcc.pasteImage();
   if (!png) return null;
-  return { bmp: await createImageBitmap(new Blob([png as unknown as BlobPart])), name: 'Stamp', ptPerPx: null };
+  return { bmp: await createImageBitmap(new Blob([png as unknown as BlobPart])), name: t('Stamp'), ptPerPx: null };
 }
 
 /** the picture's pixels (at most MAX_SRC on its long side; k = its pixels per picture pixel) */
@@ -65,7 +66,7 @@ class Cleaner {
   constructor() {
     this.w.onmessage = (e) => { const p = this.wait.get(e.data.id); if (!p) return; this.wait.delete(e.data.id); if (e.data.error) p.no(new Error(e.data.error)); else p.ok(e.data); };
     this.w.onerror = (e) => {
-      this.dead = new Error(e.message || 'The picture could not be read.');
+      this.dead = new Error(e.message || t('The picture could not be read.'));
       this.w.terminate();
       for (const p of this.wait.values()) p.no(this.dead);
       this.wait.clear();
@@ -108,11 +109,11 @@ function toUrl(r: { w: number; h: number; data: Uint8ClampedArray }): string {
 }
 
 const PRESETS: { name: string; c: RGB3 }[] = [
-  { name: 'Blue', c: [0.1, 0.25, 0.72] },
-  { name: 'Red', c: [0.78, 0.1, 0.12] },
-  { name: 'Green', c: [0.05, 0.48, 0.22] },
-  { name: 'Purple', c: [0.42, 0.18, 0.62] },
-  { name: 'Black', c: [0.1, 0.1, 0.12] },
+  { name: t('Blue'), c: [0.1, 0.25, 0.72] },
+  { name: t('Red'), c: [0.78, 0.1, 0.12] },
+  { name: t('Green'), c: [0.05, 0.48, 0.22] },
+  { name: t('Purple'), c: [0.42, 0.18, 0.62] },
+  { name: t('Black'), c: [0.1, 0.1, 0.12] },
 ];
 const MM = 25.4 / 72;
 
@@ -126,7 +127,7 @@ export function StampScanDlg({ src, onBack, onSave, toast }: { src: ScanSource; 
   const [removeOther, setRemoveOther] = useState(true);
   const [straighten, setStraighten] = useState(true);
   const [turn, setTurn] = useState(0);
-  const [name, setName] = useState(src.name || 'Stamp');
+  const [name, setName] = useState(src.name || t('Stamp'));
   const [widthMm, setWidthMm] = useState<number | null>(null);
   const [widthTxt, setWidthTxt] = useState<string | null>(null); // (as typed - checked on Enter / leaving)
   const [res, setRes] = useState<Result | null>(null);
@@ -196,11 +197,11 @@ export function StampScanDlg({ src, onBack, onSave, toast }: { src: ScanSource; 
     try {
       // (the stamp as the settings are now - the preview may be a moment behind)
       const r = await cl.current.clean(opts(1100));
-      if (!inkIn(r)) { toast('Nothing left to make a stamp of - widen the crop or lower the clean-up.', 'info'); return; }
+      if (!inkIn(r)) { toast(t('Nothing left to make a stamp of - widen the crop or lower the clean-up.'), 'info'); return; }
       const wPt = (widthMm ?? autoOf(r)) / MM, hPt = (wPt * r.h) / r.w;
       // (a width typed in mm is that size on any sheet, like the real size - not scaled up with
       // the sheet as a stamp of no known size is)
-      onSave({ id: 'u' + Date.now(), name: name.trim() || 'Stamp', image: toUrl(r), w: Math.round(wPt * 10) / 10, h: Math.round(hPt * 10) / 10, real: widthMm !== null || !!realOf(r) }, place);
+      onSave({ id: 'u' + Date.now(), name: name.trim() || t('Stamp'), image: toUrl(r), w: Math.round(wPt * 10) / 10, h: Math.round(hPt * 10) / 10, real: widthMm !== null || !!realOf(r) }, place);
     } catch (e) { toast(String((e as Error).message || e), 'err'); } finally { setSaving(false); }
   };
   /** the picture as it is (a logo that is already clean) - the crop and the size still count */
@@ -216,7 +217,7 @@ export function StampScanDlg({ src, onBack, onSave, toast }: { src: ScanSource; 
     cv.getContext('2d')!.drawImage(src.bmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     const real = src.ptPerPx ? sw * src.ptPerPx * MM : null;
     const wPt = (widthMm ?? real ?? 40) / MM;
-    onSave({ id: 'u' + Date.now(), name: name.trim() || 'Stamp', image: cv.toDataURL('image/png'), w: wPt, h: (wPt * cv.height) / cv.width, real: widthMm !== null || !!real }, false);
+    onSave({ id: 'u' + Date.now(), name: name.trim() || t('Stamp'), image: cv.toDataURL('image/png'), w: wPt, h: (wPt * cv.height) / cv.width, real: widthMm !== null || !!real }, false);
   };
 
   // (a short window - 1280 x 720 at 100 %: smaller pictures, so Save is in view without scrolling)
@@ -227,61 +228,61 @@ export function StampScanDlg({ src, onBack, onSave, toast }: { src: ScanSource; 
   // (not shown before the picture was looked at: it then vanished for black ink)
   const coloured = ink ? Math.max(...ink) - Math.min(...ink) > 0.12 : !!info && info.inkHue !== null;
   return (
-    <Modal title="Stamp from a scan" wide="xl" onClose={onBack}
-      sub="The paper is taken away, the stamp cropped and straightened. Drag on the picture to choose what to keep."
+    <Modal title={t('Stamp from a scan')} wide="xl" onClose={onBack}
+      sub={t('The paper is taken away, the stamp cropped and straightened. Drag on the picture to choose what to keep.')}
       actions={<>
         {/* (after the picture was looked at - its crop is shown then; clicked before, it took the
             whole photo, a second later the crop. If looking at it failed: the whole picture.) */}
-        <button className="btn ghost" style={{ marginRight: 'auto' }} disabled={saving || (!info && !err)} onClick={asIs} title="Keep the picture exactly as it is (a logo that is already clean)">Use the picture as it is</button>
-        <button className="btn" onClick={onBack}>Back</button>
-        <button className="btn" disabled={!res || empty || saving} onClick={() => void save(false)}>Save stamp</button>
-        <button className="btn primary" disabled={!res || empty || saving} onClick={() => void save(true)}>Save &amp; place</button>
+        <button className="btn ghost" style={{ marginInlineEnd: 'auto' }} disabled={saving || (!info && !err)} onClick={asIs} title={t('Keep the picture exactly as it is (a logo that is already clean)')}>{t('Use the picture as it is')}</button>
+        <button className="btn" onClick={onBack}>{t('Back')}</button>
+        <button className="btn" disabled={!res || empty || saving} onClick={() => void save(false)}>{t('Save stamp')}</button>
+        <button className="btn primary" disabled={!res || empty || saving} onClick={() => void save(true)}>{t('Save & place')}</button>
       </>}>
       {err ? <p className="hint err">{err}</p> : null}
       {src.note ? <p className="hint">{src.note}</p> : null}
       <div className="sscan">
         <div className="sscan-col">
-          <div className="plab">Picture{picking ? ' – click the stamp’s ink' : ''}</div>
+          <div className="plab">{picking ? t('Picture – click the stamp’s ink') : t('Picture')}</div>
           <SourceView src={src} info={info} crop={crop} setCrop={setCrop} picking={picking} boxH={boxH}
             onPick={(x, y) => { setPicking(false); void cl.current?.pick(x, y).then((c) => { setInk(c); setColour('ink'); }).catch((e) => setErr(String((e as Error).message || e))); }} />
           {info && <div className="hrow">
-            <button className="btn sm" onClick={() => setCrop(info.crop)} title="The stamp as found">Crop: found</button>
-            <button className="btn sm" onClick={() => setCrop([0, 0, info.W, info.H])}>Whole picture</button>
-            <button className={'btn sm' + (picking ? ' on' : '')} onClick={() => setPicking(!picking)} title="Click the stamp's ink in the picture (when another colour was taken for it)"><Ico n="select" size={14} /> Pick the ink</button>
+            <button className="btn sm" onClick={() => setCrop(info.crop)} title={t('The stamp as found')}>{t('Crop: found')}</button>
+            <button className="btn sm" onClick={() => setCrop([0, 0, info.W, info.H])}>{t('Whole picture')}</button>
+            <button className={'btn sm' + (picking ? ' on' : '')} onClick={() => setPicking(!picking)} title={t("Click the stamp's ink in the picture (when another colour was taken for it)")}><Ico n="select" size={14} /> {t('Pick the ink')}</button>
           </div>}
         </div>
         <div className="sscan-col">
-          <div className="plab">Stamp</div>
+          <div className="plab">{t('Stamp')}</div>
           <div className="sscan-out" style={{ height: boxH }}>
-            {res && !empty ? <ResultView r={res} H={boxH - 20} /> : <span className="faint">{empty ? 'Nothing left in the crop - widen it, or move the clean-up towards "keep faint marks".' : info ? 'Cleaning…' : 'Looking at the picture…'}</span>}
+            {res && !empty ? <ResultView r={res} H={boxH - 20} /> : <span className="faint">{empty ? t('Nothing left in the crop - widen it, or move the clean-up towards "keep faint marks".') : info ? t('Cleaning…') : t('Looking at the picture…')}</span>}
           </div>
-          {res && !empty && vh >= 820 && <div className="sscan-paper" title="On a page"><ResultView r={res} small /><div className="sscan-lines" /></div>}
+          {res && !empty && vh >= 820 && <div className="sscan-paper" title={t('On a page')}><ResultView r={res} small /><div className="sscan-lines" /></div>}
         </div>
       </div>
       <div className="sscan-ctl">
-        <div className="hrow"><span className="plab">Colour</span>
+        <div className="hrow"><span className="plab">{t('Colour')}</span>
           <div className="seg">
-            <button className={colour === 'ink' ? 'on' : ''} onClick={() => setColour('ink')} title="One even colour: the stamp's own ink">{inkNow && <i className="sw-mini" style={{ background: css(inkNow) }} />} Its ink</button>
-            <button className={colour === 'scan' ? 'on' : ''} onClick={() => setColour('scan')} title="The colours as scanned (shading and wear kept)">As scanned</button>
+            <button className={colour === 'ink' ? 'on' : ''} onClick={() => setColour('ink')} title={t("One even colour: the stamp's own ink")}>{inkNow && <i className="sw-mini" style={{ background: css(inkNow) }} />} {t('Its ink')}</button>
+            <button className={colour === 'scan' ? 'on' : ''} onClick={() => setColour('scan')} title={t('The colours as scanned (shading and wear kept)')}>{t('As scanned')}</button>
             {PRESETS.map((p, i) => <button key={p.name} className={colour === i ? 'on' : ''} onClick={() => setColour(i)} title={p.name}><i className="sw-mini" style={{ background: css(p.c) }} /> {p.name}</button>)}
           </div>
         </div>
-        <div className="hrow"><span className="plab">Clean-up</span>
-          <span className="faint">keep faint marks</span>
+        <div className="hrow"><span className="plab">{t('Clean-up')}</span>
+          <span className="faint">{t('keep faint marks')}</span>
           <input type="range" min={0} max={100} value={Math.round(strength * 100)} onChange={(e) => setStrength(Number(e.target.value) / 100)} />
-          <span className="faint">clean more</span>
-          {coloured && <label className="check sm"><input type="checkbox" checked={removeOther} onChange={(e) => setRemoveOther(e.target.checked)} /> Leave out black text, lines and other colours</label>}
+          <span className="faint">{t('clean more')}</span>
+          {coloured && <label className="check sm"><input type="checkbox" checked={removeOther} onChange={(e) => setRemoveOther(e.target.checked)} /> {t('Leave out black text, lines and other colours')}</label>}
         </div>
-        <div className="hrow"><span className="plab">Turn</span>
-          <button className="btn sm icon" title="Turn 90° left" onClick={() => setTurn((t) => t - 90)}><Ico n="rotl" size={14} /></button>
-          <button className="btn sm icon" title="Turn 90° right" onClick={() => setTurn((t) => t + 90)}><Ico n="rotr" size={14} /></button>
-          <input type="range" min={-15} max={15} step={0.5} value={((turn % 90) + 90 + 45) % 90 - 45} onChange={(e) => setTurn(Math.round(turn / 90) * 90 + Number(e.target.value))} title="Fine turn" />
-          {info && info.angle !== 0 && <label className="check sm"><input type="checkbox" checked={straighten} onChange={(e) => setStraighten(e.target.checked)} /> Straightened by {Math.abs(info.angle)}°</label>}
+        <div className="hrow"><span className="plab">{t('Turn')}</span>
+          <button className="btn sm icon" title={t('Turn 90° left')} onClick={() => setTurn((a) => a - 90)}><Ico n="rotl" size={14} /></button>
+          <button className="btn sm icon" title={t('Turn 90° right')} onClick={() => setTurn((a) => a + 90)}><Ico n="rotr" size={14} /></button>
+          <input type="range" min={-15} max={15} step={0.5} value={((turn % 90) + 90 + 45) % 90 - 45} onChange={(e) => setTurn(Math.round(turn / 90) * 90 + Number(e.target.value))} title={t('Fine turn')} />
+          {info && info.angle !== 0 && <label className="check sm"><input type="checkbox" checked={straighten} onChange={(e) => setStraighten(e.target.checked)} /> {t('Straightened by {deg}°', { deg: Math.abs(info.angle) })}</label>}
         </div>
-        <div className="hrow"><span className="plab">Size</span>
-          <input className="input sm" inputMode="decimal" style={{ width: 84, flex: 'none' }} value={widthTxt ?? String(wMm)} onChange={(e) => setWidthTxt(e.target.value)} onBlur={takeWidth} onKeyDown={(e) => { if (e.key === 'Enter') takeWidth(); }} /> mm wide{res ? ` × ${hMm} mm` : ''}
-          <span className="faint">{realMm ? '(its real size' + (widthMm !== null ? ' was ' + Math.round(realMm) + ' mm' : '') + ')' : '(you can resize it on the page)'}</span>
-          <span className="plab" style={{ marginLeft: 16 }}>Name</span><input className="input sm" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 220, flex: 'none' }} />
+        <div className="hrow"><span className="plab">{t('Size')}</span>
+          <input className="input sm" inputMode="decimal" style={{ width: 84, flex: 'none' }} value={widthTxt ?? String(wMm)} onChange={(e) => setWidthTxt(e.target.value)} onBlur={takeWidth} onKeyDown={(e) => { if (e.key === 'Enter') takeWidth(); }} /> {res ? t('mm wide × {h} mm', { h: hMm }) : t('mm wide')}
+          <span className="faint">{realMm ? (widthMm !== null ? t('(its real size was {mm} mm)', { mm: Math.round(realMm) }) : t('(its real size)')) : t('(you can resize it on the page)')}</span>
+          <span className="plab" style={{ marginInlineStart: 16 }}>{t('Name')}</span><input className="input sm" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 220, flex: 'none' }} />
         </div>
       </div>
     </Modal>

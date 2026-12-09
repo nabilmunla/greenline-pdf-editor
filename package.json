@@ -1,14 +1,14 @@
 {
   "name": "pdf-editor",
   "productName": "PDF Editor",
-  "version": "0.14.3",
+  "version": "0.15.0",
   "description": "Greenline PDF Editor - opens huge construction PDFs without freezing; markups, scale and measuring.",
   "main": "electron/main.cjs",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "vite build && node scripts/build-engines.mjs",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test --test-concurrency=8 tests/*.test.ts",
     "lint:promises": "eslint src/ui",
     "bench:synthetic": "bash tests/bench/make-synthetic.sh",
     "bench:engine": "tsx tests/bench/bench-engine.ts"
@@ -50,6 +50,5 @@
   "homepage": "https://github.com/nabilmunla/greenline-pdf-editor",
   "updateFeed": "https://github.com/nabilmunla/greenline-pdf-editor",
   "displayName": "Greenline PDF Editor",
-  "brand": "greenline",
-  "reportEndpoint": "https://greenline-reports.n-munla.workers.dev"
+  "brand": "greenline"
 }

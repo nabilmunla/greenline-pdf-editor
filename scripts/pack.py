@@ -5,7 +5,7 @@ pkg = json.load(open('package.json'))
 ver = pkg['version']
 # what the app can't work without and the build doesn't make by itself (copy-assets.mjs, the engine
 # bundles): missing -> no package at all, rather than an app that can't draw or OCR
-need = ['dist/index.html', 'dist/pdfium.wasm', 'dist/glyphless.ttf', 'dist/ocr/worker.min.js', 'dist/ocr/lang/eng.traineddata.gz', 'dist/ocr/lang/ara.traineddata.gz', 'electron/engines/edit.mjs', 'electron/engines/render.mjs']
+need = ['dist/index.html', 'dist/pdfium.wasm', 'dist/glyphless.ttf', 'dist/ocr/worker.min.js', 'dist/ocr/lang/eng.traineddata.gz', 'dist/ocr/lang/ara.traineddata.gz', 'dist/ocr/lang/mal.traineddata.gz', 'dist/ocr/lang/rus.traineddata.gz', 'electron/engines/edit.mjs', 'electron/engines/render.mjs', 'electron/engines/i18n.cjs', 'dist/i18n/ar.json', 'dist/i18n/ml.json', 'dist/i18n/ru.json']
 missing = [f for f in need if not os.path.isfile(f)] + ([] if os.path.isdir('dist/ocr/core') and any(f.endswith('.wasm.js') for f in os.listdir('dist/ocr/core')) else ['dist/ocr/core/*.wasm.js'])
 if missing:
     sys.exit('pack.py: missing ' + ', '.join(missing) + ' - run node scripts/copy-assets.mjs, then npm run build')

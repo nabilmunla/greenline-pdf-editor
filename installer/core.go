@@ -9,8 +9,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -99,14 +97,14 @@ func openPayload(self string) (*Payload, error) {
 	pl := int64(binary.LittleEndian.Uint64(tail[8:16]))
 	metaOff := end - 24 - ml
 	if ml <= 0 || pl <= 0 || metaOff-pl < 0 {
-		return nil, errors.New("the setup file is damaged (bad trailer)")
+		return nil, newT("the setup file is damaged (bad trailer)")
 	}
 	mb := make([]byte, ml)
 	if _, err := f.ReadAt(mb, metaOff); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(mb, &p.Meta); err != nil {
-		return nil, fmt.Errorf("the setup file is damaged (meta): %w", err)
+		return nil, errT("the setup file is damaged (meta): {err}", err)
 	}
 	p.Off = metaOff - pl
 	p.Len = pl
@@ -200,7 +198,7 @@ func untar(r io.Reader, dst string, total int64, prog func(done, total int64)) e
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("the setup file is damaged: %w", err)
+			return errT("the setup file is damaged: {err}", err)
 		}
 		name, err := safeRel(h.Name)
 		if err != nil {
@@ -241,7 +239,7 @@ func untar(r io.Reader, dst string, total int64, prog func(done, total int64)) e
 				}
 				if rerr != nil {
 					w.Close()
-					return fmt.Errorf("the setup file is damaged: %w", rerr)
+					return errT("the setup file is damaged: {err}", rerr)
 				}
 			}
 			if err := w.Close(); err != nil {
@@ -263,11 +261,11 @@ func safeRel(name string) (string, error) {
 		return "", nil
 	}
 	if strings.HasPrefix(n, "/") || strings.Contains(n, ":") {
-		return "", fmt.Errorf("bad path in package: %s", name)
+		return "", newT("bad path in package: {name}", "name", name)
 	}
 	for _, part := range strings.Split(n, "/") {
 		if part == ".." {
-			return "", fmt.Errorf("bad path in package: %s", name)
+			return "", newT("bad path in package: {name}", "name", name)
 		}
 	}
 	return filepath.FromSlash(n), nil
@@ -362,7 +360,7 @@ func replaceDir(dir string, fill func(tmp string) error, keep []string) error {
 		// nothing is changed - copying over it could stop halfway and leave old and new mixed
 		logf("rename of the old folder failed: %v", err)
 		_ = os.RemoveAll(tmp)
-		return fmt.Errorf("a file in %s is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing was changed", dir)
+		return newT("a file in {dir} is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing was changed", "dir", dir)
 	}
 	if err := retry(5*time.Second, func() error { return os.Rename(tmp, dir) }); err != nil {
 		_ = os.Rename(old, dir)
@@ -520,31 +518,31 @@ func applyApp(dir, zipPath, sha, want string) error {
 	got, err := copyHashed(zipPath, pkg)
 	defer os.Remove(pkg)
 	if err != nil {
-		return fmt.Errorf("can't read the update package: %w", err)
+		return errT("can't read the update package: {err}", err)
 	}
 	if sha != "" && !strings.EqualFold(got, sha) {
-		return errors.New("the update package is damaged (checksum doesn't match)")
+		return newT("the update package is damaged (checksum doesn't match)")
 	}
 	cur, nw, old := filepath.Join(res, "app"), filepath.Join(res, "app.new"), filepath.Join(res, "app.old")
 	_ = os.RemoveAll(nw)
 	if err := extractZip(pkg, nw); err != nil {
 		_ = os.RemoveAll(nw)
-		return fmt.Errorf("can't unpack the update: %w", err)
+		return errT("can't unpack the update: {err}", err)
 	}
 	v := appVersionAt(dir, "app.new")
 	if v == "" || (want != "" && v != want) {
 		_ = os.RemoveAll(nw)
-		return fmt.Errorf("the update package holds version %q, expected %q", v, want)
+		return newT("the update package holds version \"{have}\", expected \"{want}\"", "have", v, "want", want)
 	}
 	// (the version before the last one makes room; when it can't, that is the reason given - not
 	// "files in use" from the rename after it)
 	if err := retry(5*time.Second, func() error { return os.RemoveAll(old) }); err != nil {
 		_ = os.RemoveAll(nw)
-		return fmt.Errorf("the previous version's folder (resources\\app.old) couldn't be removed - the version you have is unchanged: %w", err)
+		return errT("the previous version's folder (resources\\app.old) couldn't be removed - the version you have is unchanged: {err}", err)
 	}
 	if err := retry(20*time.Second, func() error { return os.Rename(cur, old) }); err != nil {
 		_ = os.RemoveAll(nw)
-		return fmt.Errorf(displayName+"'s files are still in use: %w", err)
+		return errT("{name}'s files are still in use: {err}", err, "name", displayName)
 	}
 	if err := retry(5*time.Second, func() error { return os.Rename(nw, cur) }); err != nil {
 		_ = os.Rename(old, cur)
@@ -561,11 +559,11 @@ func rollbackApp(dir string) error {
 	res := filepath.Join(dir, "resources")
 	cur, old, tmp := filepath.Join(res, "app"), filepath.Join(res, "app.old"), filepath.Join(res, "app.swap")
 	if appVersionAt(dir, "app.old") == "" {
-		return errors.New("there is no previous version to go back to")
+		return newT("there is no previous version to go back to")
 	}
 	_ = os.RemoveAll(tmp)
 	if err := retry(20*time.Second, func() error { return os.Rename(cur, tmp) }); err != nil {
-		return fmt.Errorf(displayName+"'s files are still in use: %w", err)
+		return errT("{name}'s files are still in use: {err}", err, "name", displayName)
 	}
 	if err := os.Rename(old, cur); err != nil {
 		_ = os.Rename(tmp, cur)

@@ -23,6 +23,7 @@ const fsp = fs.promises;
 const { spawn } = require('child_process');
 const { verifyLatest } = require('./updsig.cjs');
 const feed = require('./feed.cjs');
+const i18n = require('./i18n.cjs');
 
 const CHECK_TIMEOUT = Number(process.env.PDFED_UPDATE_TIMEOUT) || 15000;
 const STALL_TIMEOUT = Number(process.env.PDFED_UPDATE_STALL) || 60000;
@@ -146,6 +147,13 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     });
     return Object.keys(out).length ? out : own;
   }
+  /** the notes in this run's interface language when the feed has them (latest.json "i18n", from
+   *  0.15.0 - PLAN-I18N A21), else the English ones: never a blank card */
+  function groupsLocal(j) {
+    const loc = j.i18n && typeof j.i18n === 'object' ? j.i18n[i18n.lang()] : null;
+    const g = loc && typeof loc === 'object' ? groupsSince({ ...j, groups: loc.groups, history: loc.history }) : null;
+    return g || groupsSince(j);
+  }
   const vparts = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0);
   function newer(a, b) { // a > b
     const x = vparts(a), y = vparts(b);
@@ -216,7 +224,7 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     if (!r.ok) {
       log('update check: ' + (r.reach || '') + ' ' + (r.err || ''));
       if (before.state === 'ready' || before.state === 'blocked' || before.state === 'setup') { set({ ...before }); return snapshot(); }
-      set({ state: r.reach === 'empty' ? 'empty' : r.reach === 'bad' ? 'error' : 'unreachable', err: r.err || '' });
+      set({ state: r.reach === 'empty' ? 'empty' : r.reach === 'bad' ? 'error' : 'unreachable', err: r.reach === 'bad' && r.detail != null ? i18n.t('latest.json is not valid: {why}', { why: r.detail }) : r.err || '' });
       return snapshot();
     }
     // an answer that can't be used (latest.json being copied, or the package not there yet): an
@@ -225,11 +233,11 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     // only what the publisher signed (electron/updsig.cjs): a latest.json changed on the share -
     // its checksums swapped for another program's - is refused, not installed
     const sig = verifyLatest(r.latest);
-    if (!sig.latest) return unusable('update refused: ' + sig.err, { state: 'error', err: sig.err + ' - not installed. Tell whoever looks after the updates folder.' });
+    if (!sig.latest) return unusable('update refused: ' + sig.err, { state: 'error', err: i18n.t('{why} - not installed. Tell whoever looks after the updates folder.', { why: sig.shown }) });
     const j = sig.latest;
     for (const k of ['app', 'setup']) if (j[k] && r.latest.signedPresent && typeof r.latest.signedPresent[k] === 'boolean') j[k].present = r.latest.signedPresent[k];
     const bad = validate(j);
-    if (bad) return unusable(bad, { state: 'error', err: bad });
+    if (bad) return unusable(bad, { state: 'error', err: bad === 'latest.json has no valid version' ? i18n.t('latest.json has no valid version') : i18n.t('latest.json lists no complete package') });
     // (the other edition's release - the public build's in the company folder, say: same key, not ours)
     if (j.build && j.build !== build) {
       // (trigger B of the bridge: a Greenline copy reading a folder whose signed release is the company's
@@ -238,7 +246,7 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
         set({ state: 'idle', err: '', available: '', show: false });
         return await check(manual);
       }
-      return unusable('update refused: a release of another edition (' + j.build + ')', { state: 'error', err: 'The update in that place is for another edition of the app - not installed.' });
+      return unusable('update refused: a release of another edition (' + j.build + ')', { state: 'error', err: i18n.t('The update in that place is for another edition of the app - not installed.') });
     }
     if (!newer(j.version, version)) { latest = null; set({ state: 'none', err: '', available: '' }); return snapshot(); }
     const lk = linuxKind();
@@ -254,7 +262,7 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     // latest.json names no setup at all: copies up to 0.8.2 would fetch and start it - they now find
     // no package for a new runtime and say nothing.)
     if (full) {
-      const l = { version: j.version, notes: Array.isArray(j.notes) ? j.notes.map(String).slice(0, 12) : [], groups: groupsSince(j), kind: 'full', setupFile: j.setup && typeof j.setup.file === 'string' ? path.basename(j.setup.file) : '', pkg: { file: '', sha256: '', size: Number((j.setup && j.setup.size) || 0) } };
+      const l = { version: j.version, notes: Array.isArray(j.notes) ? j.notes.map(String).slice(0, 12) : [], groups: groupsLocal(j), kind: 'full', setupFile: j.setup && typeof j.setup.file === 'string' ? path.basename(j.setup.file) : '', pkg: { file: '', sha256: '', size: Number((j.setup && j.setup.size) || 0) } };
       latest = l;
       const skippedFull = readSettings().skipUpdate === l.version;
       const showFull = manual || (laterFor !== l.version && !skippedFull);
@@ -264,9 +272,9 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
       set({ state: 'setup', available: l.version, notes: l.notes, groups: l.groups, kind: 'full', size: l.pkg.size, pct: 0, err: '', show: showFull, setupPath });
       return snapshot();
     }
-    if (!pkg || !/^[0-9a-f]{64}$/i.test(String(pkg.sha256 || ''))) return unusable('no package for this update', { state: 'error', err: 'latest.json lists no package for this update' });
+    if (!pkg || !/^[0-9a-f]{64}$/i.test(String(pkg.sha256 || ''))) return unusable('no package for this update', { state: 'error', err: i18n.t('latest.json lists no package for this update') });
     if (pkg.present === false) return unusable('package not in the folder yet', { state: before.state === 'idle' ? 'idle' : 'none', err: '' });
-    latest = { version: j.version, notes: Array.isArray(j.notes) ? j.notes.map(String).slice(0, 12) : [], groups: groupsSince(j), kind: lk || 'app', setupFile: j.setup && typeof j.setup.file === 'string' ? path.basename(j.setup.file) : '', pkg: { file: path.basename(String(pkg.file)), sha256: String(pkg.sha256).toLowerCase(), size: Number(pkg.size) } };
+    latest = { version: j.version, notes: Array.isArray(j.notes) ? j.notes.map(String).slice(0, 12) : [], groups: groupsLocal(j), kind: lk || 'app', setupFile: j.setup && typeof j.setup.file === 'string' ? path.basename(j.setup.file) : '', pkg: { file: path.basename(String(pkg.file)), sha256: String(pkg.sha256).toLowerCase(), size: Number(pkg.size) } };
     // going back from a version means "not that one": it isn't offered by itself again (also when
     // its package is still here from before)
     const skipped = readSettings().skipUpdate === latest.version;
@@ -325,15 +333,15 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
         await fsp.rm(part, { force: true }).catch(() => {});
         log('update download failed: ' + (r.err || ''));
         const why = web
-          ? { timeout: 'The download stopped (no answer from the server).', ENOENT: "The update file isn't on the download page (any more).", ENOSPC: 'This PC\'s disk is full.' }[r.err]
-          : { timeout: 'The updates folder stopped responding.', ENOENT: "The update file isn't in the updates folder (any more).", EACCES: 'No permission to read the updates folder.', EPERM: 'No permission to read the updates folder.', ENOSPC: 'This PC\'s disk is full.', EBUSY: 'The update file is in use on the server.' }[r.err];
-        set({ state: 'error', err: why || 'Could not ' + (web ? 'download' : 'copy') + ' the update (' + (r.err || 'unknown') + ').', show: true });
+          ? { timeout: i18n.t('The download stopped (no answer from the server).'), ENOENT: i18n.t("The update file isn't on the download page (any more)."), ENOSPC: i18n.t("This PC's disk is full.") }[r.err]
+          : { timeout: i18n.t('The updates folder stopped responding.'), ENOENT: i18n.t("The update file isn't in the updates folder (any more)."), EACCES: i18n.t('No permission to read the updates folder.'), EPERM: i18n.t('No permission to read the updates folder.'), ENOSPC: i18n.t("This PC's disk is full."), EBUSY: i18n.t('The update file is in use on the server.') }[r.err];
+        set({ state: 'error', err: why || (web ? i18n.t('Could not download the update ({why}).', { why: r.err || 'unknown' }) : i18n.t('Could not copy the update ({why}).', { why: r.err || 'unknown' })), show: true });
         return snapshot();
       }
       if (String(r.sha).toLowerCase() !== l.pkg.sha256) {
         await fsp.rm(part, { force: true }).catch(() => {});
         log('update download: checksum mismatch');
-        set({ state: 'error', err: 'The downloaded update is damaged (checksum mismatch). Nothing was changed.', show: true });
+        set({ state: 'error', err: i18n.t('The downloaded update is damaged (checksum mismatch). Nothing was changed.'), show: true });
         return snapshot();
       }
       await fsp.rm(dst, { force: true }).catch(() => {});
@@ -350,7 +358,7 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
     } catch (e) {
       log('update download: ' + (e && e.stack ? e.stack : e));
       await fsp.rm(part, { force: true }).catch(() => {});
-      if (latest === l) set({ state: 'error', err: 'Could not finish the download (' + ((e && (e.code || e.message)) || e) + ').', show: true });
+      if (latest === l) set({ state: 'error', err: i18n.t('Could not finish the download ({why}).', { why: (e && (e.code || e.message)) || e }), show: true });
       return snapshot();
     }
   }
@@ -500,7 +508,10 @@ function create({ version, readSettings, writeSettings, log, send, appName, defa
       // (a settings file held by the antivirus must not stop the update itself)
       if (p.kind !== 'rollback') { try { writeSettings({ ...readSettings(), updateTry: { from: version, to: p.version, at: Date.now() } }); } catch (e) { log('update: ' + e); } }
       log('update: starting ' + exe + ' ' + args.join(' '));
-      const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: false });
+      // the helper's messages in the language of the app, in the environment (not an option: the helper may be an
+      // older setup that doesn't know it and would stop at an unknown option); it understands en ar ml ru, the
+      // pseudo-languages of the build tests count as English there
+      const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, PDFED_SETUP_LANG: i18n.lang() } });
       child.on('error', (e) => log('update helper: ' + e));
       child.unref();
       return true;

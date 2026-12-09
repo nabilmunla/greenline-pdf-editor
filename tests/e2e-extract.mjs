@@ -58,7 +58,11 @@ try {
   ok(/Extract 7 pages/.test(await dlg().locator('.btn.primary').textContent()), 'button says how many');
   await inp.fill('2000-2010');
   ok(await dlg().locator('.btn.primary').isDisabled() && /None of those pages/.test(await dlg().locator('.hint').first().textContent()), 'pages that are not in the file: said, and nothing to extract');
+  await inp.fill('1-3, x5');
+  const note = await dlg().locator('[data-range-note]').textContent().catch(() => '');
+  ok(note === 'Not understood: x5' && await dlg().locator('.btn.primary').isDisabled(), `"1-3, x5": named ("${note}"), the button off (PLAN-I18N D6)`);
   await inp.fill('1-3,5,8-10');
+  ok(!(await dlg().locator('[data-range-note]').count()), 'corrected: the line gone');
   await dlg().locator('label', { hasText: 'Open it as a new tab' }).locator('input').check();
   await dlg().locator('label', { hasText: 'Remove these pages' }).locator('input').check();
   await dlg().locator('.btn.primary').click();

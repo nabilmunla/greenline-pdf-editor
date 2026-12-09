@@ -4,6 +4,7 @@ import * as mupdf from 'mupdf';
 import type { Box, FontInfo, Glyph, PageModel, Pic, Ruling, Word } from './model';
 import { median } from './model';
 import { fixChar, fontInfo } from './fonts';
+import { halfSign } from '../fonts';
 
 type M = [number, number, number, number, number, number];
 const tx = (m: M, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -258,6 +259,7 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
           c: ch, x0: Math.min(...xs) - ox, y0: Math.min(...ys) - oy, x1: Math.max(...xs) - ox, y1: Math.max(...ys) - oy,
           base: origin[1] - oy, size, f, color: rgbOf(null, color as number[]), rtl: (bidi & 1) === 1,
         };
+        if (!lineTurn) g.x1 += halfSign(font, ch) * size;
         if (fonts.list[f].bold) g.bold = true;
         if (lineTurn === 1 || lineTurn === 3) g.base = origin[0] - ox;
         // the same character printed twice on top of itself: fake bold
@@ -280,6 +282,24 @@ export function readPage(doc: mupdf.Document, i: number, fonts: FontTable, o: Re
     };
     st.walk(walker as never);
     st.destroy?.();
+    // right-to-left text: which piece of text each character was written in. A file writes each bidi
+    // run as one piece, and the pieces' order tells "2024/15 PDF" from "PDF 2024/15" (the page
+    // looks the same either way); the plain text walk above joins the pieces of a line.
+    if (lines.some((l) => !l.turn && l.g.some((g) => g.rtl))) {
+      const runOf = new Map<string, number>();
+      let run = 0;
+      const sp = dl.toStructuredText('preserve-spans');
+      try {
+        sp.walk({
+          beginLine() { run++; },
+          onChar(c: string, _o: number[], _f: unknown, _s: number, quad: number[]) {
+            const ch = fixChar(c);
+            if (ch) runOf.set(runKey(ch, Math.min(quad[0], quad[2], quad[4], quad[6]) - ox, Math.min(quad[1], quad[3], quad[5], quad[7]) - oy), run);
+          },
+        } as never);
+      } finally { sp.destroy?.(); }
+      for (const l of lines) if (!l.turn) for (const g of l.g) g.run = runOf.get(runKey(g.c, g.x0, g.y0));
+    }
 
     // ---------------------------------------------------------------- filled-in form fields
     // (their values are drawn by the fields, not the page: read from each field's own drawing)
@@ -445,6 +465,7 @@ export function bodySizeOf(words: Word[]): number {
 }
 
 const ALEF = new Set(['ا', 'أ', 'إ', 'آ']);
+const runKey = (c: string, x: number, y: number) => c + '|' + Math.round(x * 8) + '|' + Math.round(y * 8);
 
 /** one MuPDF line's characters -> words (split at spaces and wide gaps) */
 export function wordsOf(gs: Glyph[], turn: number): Word[] {
@@ -469,7 +490,7 @@ export function wordsOf(gs: Glyph[], turn: number): Word[] {
     // baseline of the word: its full-size characters'
     const full = g.filter((q) => q.size >= size * 0.9);
     const base = median(full.map((q) => q.base));
-    out.push({ text, x0, y0, x1, y1, base, size, g, rtl, leader: /^[.·…_]{4,}$/.test(text) || undefined, turn: turn || undefined });
+    out.push({ text, x0, y0, x1, y1, base, size, g, rtl, run: g[0].run, leader: /^[.·…_]{4,}$/.test(text) || undefined, turn: turn || undefined });
   };
   for (let k = 0; k < gs.length; k++) {
     const g = gs[k];
@@ -479,7 +500,10 @@ export function wordsOf(gs: Glyph[], turn: number): Word[] {
       // a gap wider than a space between letters of one "word": two words (measured from the
       // word so far - a ligature's zero-width part sits at its far end)
       const gap = g.rtl && p.rtl ? Math.min(...cur.map((q) => q.x0)) - g.x1 : g.x0 - Math.max(...cur.map((q) => q.x1));
-      if (gap > Math.max(p.size, g.size) * 0.3 || gap < -Math.max(p.size, g.size) * 1.5 || Math.abs(g.base - p.base) > Math.max(p.size, g.size) * 0.9) flush();
+      // Arabic written against Latin letters or digits with no space between (the space of a
+      // right-to-left run sits at its other end): a new piece of text, a new word
+      if (g.run !== undefined && p.run !== undefined && g.run !== p.run && g.rtl !== p.rtl) flush();
+      else if (gap > Math.max(p.size, g.size) * 0.3 || gap < -Math.max(p.size, g.size) * 1.5 || Math.abs(g.base - p.base) > Math.max(p.size, g.size) * 0.9) flush();
       // a run of leader dots against a word
       else if ((g.c === '.') !== (p.c === '.') && cur.length >= 4 && cur.slice(-4).every((q) => q.c === '.')) flush();
     }

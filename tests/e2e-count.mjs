@@ -111,6 +111,8 @@ ok(await popup(win).count() === 0, 'the pop-up is gone');
 // 4. the Settings switch (this profile is off)
 await openSettings(win);
 const row = win.locator('.modal .row', { hasText: 'Privacy' });
+// (the row fills in when the counter's state arrives, a moment after the dialog opens)
+await row.first().waitFor({ timeout: 3000 }).catch(() => {});
 ok(await row.count() === 1, 'Settings has a Privacy section');
 const box = win.locator('.modal label.check', { hasText: SWITCH }).locator('input');
 ok(await box.count() === 1 && !(await box.isChecked()), 'the switch is there, and off');

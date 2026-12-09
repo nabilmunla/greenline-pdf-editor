@@ -3,8 +3,9 @@
 // xvfb-run -a node tests/e2e-fonts.mjs
 import { _electron as electron } from 'playwright';
 import { resolve, join } from 'node:path';
-import { mkdirSync, rmSync, copyFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, copyFileSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import * as mupdf from 'mupdf';
 
 const TMP = resolve('tests/tmp-fonts');
 rmSync(TMP, { recursive: true, force: true });
@@ -32,9 +33,16 @@ const frees = () => E(async () => (await window.__gcc.active().allAnnots()).filt
 async function inkIn(r) {
   const [x0, y0] = await at(r[0] + 2, r[1] + 2), [x1, y1] = await at(r[2] - 2, r[3] - 2);
   const buf = await win.screenshot({ clip: { x: x0, y: y0, width: Math.max(4, x1 - x0), height: Math.max(4, y1 - y0) } });
-  const out = join(TMP, 'clip.png');
-  (await import('node:fs')).writeFileSync(out, buf);
-  return Number(execFileSync('python3', ['-c', `from PIL import Image\nim=Image.open(${JSON.stringify(out)}).convert('RGB')\nprint(sum(1 for p in im.getdata() if min(p)<110))`]).toString().trim());
+  return dark(new mupdf.Image(buf).toPixmap());
+}
+/** dark pixels of a picture, or of a part of it (read here, not with Python: that stopped this suite
+ *  half way where Pillow was not installed) */
+function dark(px, box) {
+  const n = px.getNumberOfComponents(), st = px.getStride(), p = px.getPixels();
+  const [x0, y0, x1, y1] = box || [0, 0, px.getWidth(), px.getHeight()];
+  let c = 0;
+  for (let y = Math.max(0, y0); y < Math.min(px.getHeight(), y1); y++) for (let x = Math.max(0, x0); x < Math.min(px.getWidth(), x1); x++) { const i = y * st + x * n; if (Math.min(p[i], p[i + 1], p[i + 2]) < 110) c++; }
+  return c;
 }
 const AR = 'الخرسانة المسلحة للأساسات';
 
@@ -116,32 +124,18 @@ const txt = await E(async () => (await window.__gcc.active().chars(0)).text);
 ok(/المقاول/.test(txt), 'the Arabic line is real text on the page (found the right way round)');
 ok(!/0\.7 The Contractor/.test(txt), 'and replaced the old line');
 
-// 7. saved: other PDF programs draw it all (Poppler here)
+// 7. saved: the file draws it all outside the app (MuPDF on its own; Poppler too where it is installed)
 const out = join(TMP, 'out.pdf');
 await E((p) => window.__gcc.active().save(p), out);
 await sleep(800);
-execFileSync('pdftoppm', ['-r', '72', '-f', '1', '-l', '1', '-png', out, join(TMP, 'pop')]);
-const pinks = JSON.parse(execFileSync('python3', ['-c', `
-from PIL import Image
-import json, glob
-im = Image.open(glob.glob(${JSON.stringify(join(TMP, 'pop'))} + '*.png')[0]).convert('RGB')
-boxes = ${JSON.stringify(fr.map((a) => a.rect))}
-out = []
-for r in boxes:
-    c = im.crop((int(r[0]) + 2, int(r[1]) + 2, int(r[2]) - 2, int(r[3]) - 2))
-    out.append(sum(1 for p in c.getdata() if min(p) < 110))
-print(json.dumps(out))
-`]).toString());
-ok(pinks.every((n) => n > 50), 'every text box draws in another PDF program: ' + pinks.join(', '));
-const fontsIn = execFileSync('python3', ['-c', `
-import pikepdf
-p = pikepdf.open(${JSON.stringify(out)})
-names = set()
-for a in p.pages[0].Annots:
-    if str(a.Subtype) == '/FreeText':
-        for k, v in a.AP.N.Resources.Font.items(): names.add(str(v.get('/BaseFont')))
-print(' '.join(sorted(names)))
-`]).toString().trim();
+const saved = new mupdf.PDFDocument(readFileSync(out));
+const boxes = fr.map((a) => [Math.trunc(a.rect[0]) + 2, Math.trunc(a.rect[1]) + 2, Math.trunc(a.rect[2]) - 2, Math.trunc(a.rect[3]) - 2]);
+const pics = { MuPDF: saved.loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false, true) };
+if (!spawnSync('pdftoppm', ['-r', '72', '-f', '1', '-l', '1', '-singlefile', '-png', out, join(TMP, 'pop')]).error) pics.Poppler = new mupdf.Image(readFileSync(join(TMP, 'pop.png'))).toPixmap();
+for (const [who, px] of Object.entries(pics)) { const n = boxes.map((b) => dark(px, b)); ok(n.every((v) => v > 50), `every text box draws in the saved file (${who}): ` + n.join(', ')); }
+const names = new Set();
+for (const a of saved.loadPage(0).getAnnotations()) if (a.getType() === 'FreeText') a.getObject().get('AP', 'N', 'Resources', 'Font').forEach((v) => names.add(v.get('BaseFont').asName()));
+const fontsIn = [...names].sort().join(' ');
 ok(/\+/.test(fontsIn), 'PC fonts are embedded as subsets: ' + fontsIn);
 
 await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {});

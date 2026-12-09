@@ -7,6 +7,7 @@
 import type { PdfDoc } from './doc';
 import { renderers } from './engines';
 import { isEngineDown } from '../engine/rpc';
+import { t, tn, fmtNum } from '../i18n';
 import { tokensOf, sheetIndex, findRefs, unlessStopped, dupLine, type PageToks } from './sheets';
 
 export interface SheetScan {
@@ -90,16 +91,14 @@ export function planSheets(pages: PageToks[]): SheetPlan {
   return { links, marks, sheets: idx.sheets.length, noText: idx.noText, dups: idx.dups };
 }
 
-const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 /** "38 pages have no text: OCR them, then run this again." ('' when every page has text) */
-export const noTextLine = (n: number) => (n > 0 ? (n === 1 ? '1 page has no text: OCR it, then run this again.' : `${n.toLocaleString('en-GB')} pages have no text: OCR them, then run this again.`) : '');
+export const noTextLine = (n: number) => (n > 0 ? tn(n, '{count} page has no text: OCR it, then run this again.', '{count} pages have no text: OCR them, then run this again.', { count: fmtNum(n) }) : '');
 export { nothingFoundText } from './sheets';
 
 /** the closing message; the first line says what was written */
 export function doneText(r: { links: number; sheetsWithLinks: number; bookmarks: number; wantLinks: boolean; wantMarks: boolean }, noText: number, dups: string[] = []): string {
-  const parts: string[] = [];
-  if (r.wantLinks) parts.push(r.links ? `${plural(r.links, 'link')} on ${plural(r.sheetsWithLinks, 'sheet')}` : 'No links');
-  if (r.wantMarks) parts.push(plural(r.bookmarks, 'bookmark'));
-  const t = parts.join(', ') + '. Undo removes them.';
-  return [t, dupLine(dups), noTextLine(noText)].filter(Boolean).join(' ');
+  const linkPart = r.wantLinks ? (r.links ? t('{links} on {sheets}', { links: tn(r.links, '{count} link', '{count} links', { count: fmtNum(r.links) }), sheets: tn(r.sheetsWithLinks, '{count} sheet', '{count} sheets', { count: fmtNum(r.sheetsWithLinks) }) }) : t('No links')) : '';
+  const markPart = r.wantMarks ? tn(r.bookmarks, '{count} bookmark', '{count} bookmarks', { count: fmtNum(r.bookmarks) }) : '';
+  const head = linkPart && markPart ? t('{links}, {bookmarks}. Undo removes them.', { links: linkPart, bookmarks: markPart }) : t('{parts}. Undo removes them.', { parts: linkPart || markPart });
+  return [head, dupLine(dups), noTextLine(noText)].filter(Boolean).join(' ');
 }

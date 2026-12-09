@@ -1,0 +1,210 @@
+{
+ "0.15.0": [
+  {
+   "en": "New features",
+   "t": "പുതിയ സവിശേഷതകൾ",
+   "b": "New features"
+  },
+  {
+   "en": "The app speaks Arabic, Malayalam and Russian as well as English, all three as beta. It asks once after this update; change it any time in Settings › Language. Open files come back after the restart.",
+   "t": "ആപ്പ് ഇംഗ്ലീഷിനൊപ്പം അറബിക്, മലയാളം, റഷ്യൻ ഭാഷകളിലും ലഭ്യം, മൂന്നും ബീറ്റ. ഈ അപ്ഡേറ്റിന് ശേഷം ഒരിക്കൽ ചോദിക്കും; ക്രമീകരണങ്ങൾ › ഭാഷ എന്നതിൽ മാറ്റാം. തുറന്ന ഫയലുകൾ പുനരാരംഭിച്ച ശേഷം തിരികെ വരും.",
+   "b": "The app is available in Arabic, Malayalam and Russian along with English, all three beta. It will ask once after this update; can be changed in Settings › Language. Open files will come back after restart."
+  },
+  {
+   "en": "In Arabic the whole window runs from right to left. The PDF page is never mirrored. Numbers are written 0-9 in every language.",
+   "t": "അറബിക്കിൽ വിൻഡോ മുഴുവനും വലത്തുനിന്ന് ഇടത്തോട്ടാണ്. PDF പേജ് ഒരിക്കലും തിരിച്ചുകാണിക്കില്ല (മിറർ ചെയ്യില്ല). എല്ലാ ഭാഷകളിലും അക്കങ്ങൾ 0-9 ആയി എഴുതുന്നു.",
+   "b": "In Arabic the whole window is right to left. The PDF page is never shown reversed (will not be mirrored). In all languages numbers are written as 0-9."
+  },
+  {
+   "en": "Need another language? Ask for it with the line next to the language buttons, or in Settings › Language.",
+   "t": "മറ്റൊരു ഭാഷ വേണോ? ഭാഷാ ബട്ടണുകളുടെ അടുത്തുള്ള വരിയിലോ ക്രമീകരണങ്ങൾ › ഭാഷ എന്നതിലോ അത് അഭ്യർത്ഥിക്കാം.",
+   "b": "Want another language? You can request it in the line next to the language buttons or in Settings › Language."
+  },
+  {
+   "en": "Malayalam can be typed into a PDF on any PC: text boxes, comments, headers and footers, form fields and Edit text. The letters used go into the file, so others see the same.",
+   "t": "PDF-ൽ ഏത് കമ്പ്യൂട്ടറിലും മലയാളം ടൈപ്പ് ചെയ്യാം: ടെക്സ്റ്റ് ബോക്സ്, അഭിപ്രായം, ഹെഡർ, ഫൂട്ടർ, ഫോം ഫീൽഡ്, ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക. ഉപയോഗിച്ച അക്ഷരങ്ങൾ ഫയലിൽ ചേരും, മറ്റുള്ളവരും അതുതന്നെ കാണും.",
+   "b": "In a PDF you can type Malayalam on any computer: text box, comment, header, footer, form field, edit text. The letters used get included in the file, and others will see the same."
+  },
+  {
+   "en": "Noto Sans Arabic and Noto Sans Malayalam now come with the app. While you type in Arabic, Malayalam or Russian, the font list starts with the fonts that have those letters.",
+   "t": "Noto Sans Arabic, Noto Sans Malayalam ഫോണ്ടുകൾ ഇപ്പോൾ ആപ്പിനൊപ്പം വരുന്നു. അറബിക്, മലയാളം, റഷ്യൻ എന്നിവയിൽ ടൈപ്പ് ചെയ്യുമ്പോൾ ആ അക്ഷരങ്ങളുള്ള ഫോണ്ടുകൾ ഫോണ്ട് പട്ടികയിൽ ആദ്യം വരും.",
+   "b": "The fonts Noto Sans Arabic, Noto Sans Malayalam now come with the app. When typing in Arabic, Malayalam, Russian, the fonts that have those letters come first in the font list."
+  },
+  {
+   "en": "Malayalam, and Arabic with vowel marks, put on the page with Add text, Edit text or headers and footers can now be searched and copied just as it was typed.",
+   "t": "ടെക്സ്റ്റ് ചേർക്കുക, ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക, ഹെഡർ/ഫൂട്ടർ എന്നിവയിലൂടെ പേജിൽ ചേർത്ത മലയാളവും സ്വരചിഹ്നങ്ങളുള്ള അറബിക്കും ഇപ്പോൾ ടൈപ്പ് ചെയ്ത അതേപടി തിരയാനും പകർത്താനും കഴിയും.",
+   "b": "Malayalam and Arabic with vowel marks added to the page via Add Text, Edit Text, Header/Footer can now be searched and copied exactly as typed."
+  },
+  {
+   "en": "Find understands the three languages: capitals don't matter in Russian, nor vowel marks and stretched letters in Arabic. ё and е, ى and ي, ١٢٣ and 123 match unless Match case is on.",
+   "t": "കണ്ടെത്തുക മൂന്ന് ഭാഷയും അറിയും: റഷ്യനിൽ വലിയക്ഷരം പ്രശ്നമല്ല, അറബിക്കിൽ സ്വരചിഹ്നവും നീട്ടിയ അക്ഷരവും പ്രശ്നമല്ല. അക്ഷരഭേദം പൊരുത്തപ്പെടുത്തുക ഓണല്ലെങ്കിൽ ё, е; ى, ي; ١٢٣, 123 ഒന്നാണ്.",
+   "b": "Find knows all three languages: in Russian capital letters don't matter; in Arabic vowel marks and stretched letters don't matter. If 'match letter variation' is not on, ё, е; ى, ي; ١٢٣, 123 are the same."
+  },
+  {
+   "en": "Scans can be read in Malayalam and Russian too: tick only the languages on the page, fewer are faster. The language files add about 5 MB; reading a scan still needs no internet.",
+   "t": "സ്കാനുകൾ ഇനി മലയാളത്തിലും റഷ്യനിലും വായിക്കാം: പേജിലുള്ള ഭാഷകൾ മാത്രം ടിക്ക് ചെയ്യുക, എണ്ണം കുറയുന്തോറും വേഗത കൂടും. ഭാഷാ ഫയലുകൾ ഏകദേശം 5 MB കൂടും; സ്കാൻ വായിക്കാൻ ഇപ്പോഴും ഇന്റർനെറ്റ് വേണ്ട.",
+   "b": "Scans can now be read in Malayalam and Russian too: tick only the languages on the page; the fewer, the faster. Language files add about 5 MB; reading a scan still does not need internet."
+  },
+  {
+   "en": "The ready-made stamps (Approved and so on) can say their words in Arabic, Malayalam or Russian: in the app's language from the start, with a switch to English in the Stamps window.",
+   "t": "തയ്യാറായ സ്റ്റാമ്പുകളിലെ (അംഗീകരിച്ചു മുതലായവ) വാക്കുകൾ അറബിക്, മലയാളം, റഷ്യൻ ഭാഷകളിലാകാം: തുടക്കത്തിൽ ആപ്പിന്റെ ഭാഷയിൽ; സ്റ്റാമ്പുകൾ വിൻഡോയിൽ ഇംഗ്ലീഷിലേക്ക് മാറാൻ സ്വിച്ച് ഉണ്ട്.",
+   "b": "Words on the ready-made stamps (Approved etc.) can be in Arabic, Malayalam, Russian: at first in the app's language; in the Stamps window there is a switch to change to English."
+  },
+  {
+   "en": "The setup window and the right-click entries in Windows Explorer follow the language as well.",
+   "t": "ഇൻസ്റ്റാൾ ചെയ്യുന്ന വിൻഡോയും Windows Explorer-ലെ റൈറ്റ്-ക്ലിക്ക് ഇനങ്ങളും തിരഞ്ഞെടുത്ത ഭാഷയിലായിരിക്കും.",
+   "b": "The installing window and the right-click items in Windows Explorer will be in the chosen language."
+  },
+  {
+   "en": "General polishing",
+   "t": "പൊതുവായ മെച്ചപ്പെടുത്തലുകൾ",
+   "b": "General improvements"
+  },
+  {
+   "en": "Keyboard shortcuts work while the keyboard is set to Arabic, Russian or Malayalam. \"Find a tool\" can be searched in the app's language.",
+   "t": "കീബോർഡ് അറബിക്, റഷ്യൻ അല്ലെങ്കിൽ മലയാളം ആയി വച്ചിരിക്കുമ്പോഴും കീബോർഡ് കുറുക്കുവഴികൾ പ്രവർത്തിക്കും. \"ഒരു ഉപകരണം കണ്ടെത്തുക\" എന്നതിൽ ആപ്പിന്റെ ഭാഷയിൽ തിരയാം.",
+   "b": "Keyboard shortcuts will work even when the keyboard is set to Arabic, Russian or Malayalam. In \"Find a tool\" you can search in the app's language."
+  },
+  {
+   "en": "Export to Word and Excel: an Arabic line with numbers and English in it keeps its order, numbers in an Arabic table stay numbers, and a sheet that is mostly Arabic opens from right to left.",
+   "t": "Word, Excel എക്സ്പോർട്ട്: അക്കങ്ങളും ഇംഗ്ലീഷും ഉള്ള അറബിക് വരിയുടെ ക്രമം മാറില്ല, അറബിക് പട്ടികയിലെ സംഖ്യകൾ സംഖ്യകളായി തുടരും, കൂടുതലും അറബിക്കായ ഷീറ്റ് വലത്തുനിന്ന് ഇടത്തോട്ട് തുറക്കും.",
+   "b": "Word, Excel export: an Arabic row with digits and English will not change its order, numbers in an Arabic table will stay numbers, and a sheet that is mostly Arabic opens right to left."
+  },
+  {
+   "en": "Long Arabic, Malayalam and Russian file names are shortened between letters in the tabs, never in the middle of one.",
+   "t": "അറബിക്, മലയാളം, റഷ്യൻ എന്നിവയിലുള്ള നീണ്ട ഫയൽ പേരുകൾ ടാബുകളിൽ ചുരുക്കുന്നത് അക്ഷരങ്ങൾക്കിടയിലാണ്, ഒരിക്കലും ഒരു അക്ഷരത്തിന്റെ നടുവിലല്ല.",
+   "b": "Long file names in Arabic, Malayalam and Russian are shortened in tabs between letters, never in the middle of a letter."
+  },
+  {
+   "en": "On Windows the app no longer downloads a spelling dictionary by itself. It uses only the spelling checker Windows has.",
+   "t": "Windows-ൽ ആപ്പ് ഇനി സ്വയം സ്പെല്ലിംഗ് നിഘണ്ടു ഡൗൺലോഡ് ചെയ്യില്ല. Windows-ൽ ഉള്ള സ്പെല്ലിംഗ് പരിശോധന മാത്രമാണ് അത് ഉപയോഗിക്കുന്നത്.",
+   "b": "On Windows the app will no longer download a spelling dictionary by itself. It uses only the spell check that is in Windows."
+  },
+  {
+   "en": "Home › Rotate… now opens the Rotate pages window, as on the Organize tab: choose the pages and the way. Enter turns the selected pages, or this page, 90° right, as the button did.",
+   "t": "ഹോം › തിരിക്കുക… ഇനി ക്രമീകരിക്കുക ടാബിലെപ്പോലെ പേജുകൾ തിരിക്കുക വിൻഡോ തുറക്കും: പേജുകളും ദിശയും തിരഞ്ഞെടുക്കാം. Enter മുമ്പത്തെപ്പോലെ തിരഞ്ഞെടുത്ത പേജുകളെയോ ഈ പേജിനെയോ 90° വലത്തേക്ക് തിരിക്കും.",
+   "b": "Home › Rotate… will now open the Rotate Pages window as in the Organize tab: you can choose pages and direction. Enter will rotate the selected pages or this page 90° to the right as before."
+  },
+  {
+   "en": "A typed page list now names what it could not use (\"Not understood: x5\", \"Not in this file: 50\") and the button waits until it is put right. \"8-\" still means to the end.",
+   "t": "ടൈപ്പ് ചെയ്ത പേജുകളുടെ പട്ടികയിൽ ഉപയോഗിക്കാൻ കഴിയാത്തത് ഇപ്പോൾ പേരെടുത്ത് പറയും (\"മനസ്സിലായില്ല: x5\", \"ഈ ഫയലിൽ ഇല്ല: 50\"); ശരിയാക്കുംവരെ ബട്ടൺ പ്രവർത്തിക്കില്ല. \"8-\" ഇപ്പോഴും അവസാനം വരെ എന്നാണ്.",
+   "b": "In the typed pages list, what cannot be used is now named ('Not understood: x5', 'Not in this file: 50'); the button won't work until it is fixed. '8-' still means to the end."
+  },
+  {
+   "en": "Fixes",
+   "t": "പരിഹാരങ്ങൾ",
+   "b": "Fixes"
+  },
+  {
+   "en": "Edit text on one Arabic line could spoil the other Arabic lines: they looked right but could not be found or copied. Fixed. A file spoiled earlier keeps it until those lines are typed again.",
+   "t": "അറബിക് വരിയിലെ ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക മറ്റ് അറബിക് വരികൾ കേടാക്കി: കാണാൻ ശരി; പക്ഷേ കണ്ടെത്താനോ പകർത്താനോ വയ്യ. പരിഹരിച്ചു. മുമ്പ് കേടായ ഫയലിൽ അവ വീണ്ടും ടൈപ്പ് ചെയ്യുംവരെ കേട് തുടരും.",
+   "b": "Edit text on an Arabic line damaged other Arabic lines: they look right but cannot be found or copied. Fixed. In a file damaged before, the damage continues until they are retyped."
+  },
+  {
+   "en": "Edit text: an Arabic line with a number or English words in it is now one line, not several pieces.",
+   "t": "ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക: ഒരു സംഖ്യയോ ഇംഗ്ലീഷ് വാക്കുകളോ ഉള്ള അറബിക് വരി ഇപ്പോൾ പല കഷണങ്ങളല്ല, ഒറ്റ വരിയാണ്.",
+   "b": "Edit text: an Arabic line that has a number or English words is now a single line, not several pieces."
+  },
+  {
+   "en": "Form fields filled in Arabic or Malayalam were blank on the page. They now show the text, keep the field's colour and border, and shrink a long text to fit where the form allows it.",
+   "t": "അറബിക്കിലോ മലയാളത്തിലോ പൂരിപ്പിച്ച ഫോം ഫീൽഡുകൾ പേജിൽ ശൂന്യമായിരുന്നു. ഇനി ടെക്സ്റ്റ് കാണിക്കും, ഫീൽഡിന്റെ നിറവും അരികും നിലനിർത്തും, ഫോം അനുവദിക്കുന്നിടത്ത് നീണ്ട ടെക്സ്റ്റ് ചെറുതാക്കി ഒതുക്കും.",
+   "b": "Form fields filled in Arabic or Malayalam were blank on the page. Now the text will be shown, the field's color and border will be kept, and long text will be shrunk to fit where the form allows."
+  },
+  {
+   "en": "A password field now shows dots, on the page and while you type. A password typed with an earlier version can still be read on the page until that field is filled again.",
+   "t": "പാസ്‌വേഡ് ഫീൽഡ് ഇപ്പോൾ പേജിലും ടൈപ്പ് ചെയ്യുമ്പോഴും കുത്തുകൾ കാണിക്കും. മുൻ പതിപ്പിൽ ടൈപ്പ് ചെയ്ത പാസ്‌വേഡ്, ആ ഫീൽഡ് വീണ്ടും പൂരിപ്പിക്കുംവരെ പേജിൽ വായിക്കാൻ കഴിയും.",
+   "b": "The password field will now show dots on the page and when typing. A password typed in the previous version can be read on the page until that field is filled in again."
+  },
+  {
+   "en": "Zooming in the same moment a file opens no longer jumps to the left edge of the page.",
+   "t": "ഫയൽ തുറക്കുന്ന അതേ നിമിഷം സൂം ചെയ്താൽ ഇനി പേജിന്റെ ഇടതുവശത്തേക്ക് ചാടില്ല.",
+   "b": "If you zoom at the very moment the file opens, it will no longer jump to the left side of the page."
+  },
+  {
+   "en": "The right-click menu on a page or a markup no longer runs off the bottom of the window.",
+   "t": "പേജിലോ മാർക്കപ്പിലോ ഉള്ള റൈറ്റ്-ക്ലിക്ക് മെനു ഇനി വിൻഡോയുടെ താഴേക്ക് കടന്നുപോകില്ല.",
+   "b": "The right-click menu on the page or in markup will no longer go past the bottom of the window."
+  },
+  {
+   "en": "Good to know",
+   "t": "അറിഞ്ഞിരിക്കാൻ",
+   "b": "Good to know"
+  },
+  {
+   "en": "Arabic, Malayalam and Russian are beta: no native speaker has read all the texts yet. If a word is wrong, please tell us with Report a problem.",
+   "t": "അറബിക്, മലയാളം, റഷ്യൻ എന്നിവ ബീറ്റയാണ്: ഇവ മാതൃഭാഷയായ ആരും ഇതുവരെ എല്ലാ ടെക്സ്റ്റുകളും വായിച്ചിട്ടില്ല. ഏതെങ്കിലും വാക്ക് തെറ്റാണെങ്കിൽ, പ്രശ്നം റിപ്പോർട്ട് ചെയ്യുക എന്നതിലൂടെ ഞങ്ങളെ അറിയിക്കുക.",
+   "b": "Arabic, Malayalam, Russian are beta: no native speaker of them has yet read all the texts. If any word is wrong, let us know through 'Report a problem'."
+  },
+  {
+   "en": "Edit text can turn round an Arabic line that starts with a number, and can damage Arabic words in PDFs made by Word or a browser. Look at the line after a change; Ctrl+Z puts it back.",
+   "t": "ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക സംഖ്യയിൽ തുടങ്ങുന്ന അറബിക് വരി തിരിച്ചിട്ടേക്കാം, Word/ബ്രൗസർ ഉണ്ടാക്കിയ PDF-കളിലെ അറബിക് വാക്കുകൾ കേടാക്കിയേക്കാം. മാറ്റിയ ശേഷം വരി നോക്കുക; Ctrl+Z തിരികെ കൊണ്ടുവരും.",
+   "b": "Edit text may reverse an Arabic line that starts with a number, and may damage Arabic words in PDFs made by Word/browser. Check the line after changing; Ctrl+Z will bring it back."
+  },
+  {
+   "en": "A text box with Arabic in it sits on the right or in the centre; the Left button does not move it yet.",
+   "t": "അറബിക് ഉള്ള ടെക്സ്റ്റ് ബോക്സ് വലതുവശത്തോ മധ്യത്തിലോ ആണ് നിൽക്കുന്നത്; ഇടത് ബട്ടൺ ഇതുവരെ അതിനെ നീക്കില്ല.",
+   "b": "A text box with Arabic stays on the right side or the center; the left button will not move it yet."
+  },
+  {
+   "en": "Find looks at the page itself. Words in text boxes and comments are found with Filter in the Comments panel; words in form fields once the form is flattened.",
+   "t": "കണ്ടെത്തുക പേജിനെത്തന്നെയാണ് നോക്കുന്നത്. ടെക്സ്റ്റ് ബോക്സുകളിലെയും അഭിപ്രായങ്ങളിലെയും വാക്കുകൾ അഭിപ്രായങ്ങൾ പാനലിലെ ഫിൽട്ടർ ഉപയോഗിച്ചും, ഫോം ഫീൽഡുകളിലേത് ഫോം ഫ്ലാറ്റൻ ചെയ്തശേഷവും കണ്ടെത്താം.",
+   "b": "Find looks at the page itself. Words in text boxes and comments can be found using the filter in the Comments panel, and those in form fields after flattening the form."
+  },
+  {
+   "en": "In an Arabic line, text in brackets is not found or copied right yet.",
+   "t": "അറബിക് വരിയിൽ ബ്രാക്കറ്റിനുള്ളിലെ ടെക്സ്റ്റ് ഇതുവരെ ശരിയായി കണ്ടെത്താനോ പകർത്താനോ കഴിയില്ല.",
+   "b": "Text inside brackets in an Arabic line cannot yet be correctly found or copied."
+  },
+  {
+   "en": "Spelling is checked as before. With the app in Russian it also checks Russian, where Windows itself has Russian. Arabic and Malayalam words are not spell-checked.",
+   "t": "സ്പെല്ലിംഗ് പരിശോധന മുമ്പത്തെപ്പോലെയാണ്. ആപ്പ് റഷ്യനിലാണെങ്കിൽ, Windows-ൽ തന്നെ റഷ്യൻ ഉള്ളിടത്ത്, റഷ്യനും പരിശോധിക്കും. അറബിക്, മലയാളം വാക്കുകളുടെ സ്പെല്ലിംഗ് പരിശോധിക്കില്ല.",
+   "b": "Spell check is as before. If the app is in Russian, where Russian is present in Windows itself, Russian will also be checked. The spelling of Arabic and Malayalam words will not be checked."
+  },
+  {
+   "en": "Reading scans: on our own clean test pages nearly every Russian word and about nine Malayalam words in ten came out right. Poor copies will have more mistakes, so check numbers and names.",
+   "t": "സ്കാൻ വായന: ഞങ്ങളുടെ വൃത്തിയുള്ള പരീക്ഷണ പേജുകളിൽ ഏതാണ്ട് എല്ലാ റഷ്യൻ വാക്കുകളും, മലയാളത്തിൽ പത്തിൽ ഏകദേശം ഒമ്പതും ശരിയായി വന്നു. മോശം പകർപ്പുകളിൽ തെറ്റ് കൂടും; സംഖ്യകളും പേരുകളും പരിശോധിക്കുക.",
+   "b": "Scan reading: on our clean test pages almost all Russian words, and about nine out of ten in Malayalam, came out correct. Errors are more on poor copies; check numbers and names."
+  },
+  {
+   "en": "Export to Word and Excel finds a table's heading row by its English words, lines and bold type. In an Arabic, Malayalam or Russian table without lines or bold it may be read as an ordinary row.",
+   "t": "Word, Excel എക്സ്പോർട്ട് പട്ടികയുടെ തലക്കെട്ട് വരി കണ്ടെത്തുന്നത് ഇംഗ്ലീഷ് വാക്കുകൾ, വരകൾ, കട്ടി അക്ഷരങ്ങൾ നോക്കിയാണ്. വരയും കട്ടിയും ഇല്ലാത്ത അറബിക്, മലയാളം, റഷ്യൻ പട്ടികയിൽ അത് സാധാരണ വരിയാകാം.",
+   "b": "Word, Excel export finds the table's header row by looking at English words, lines, bold letters. In an Arabic, Malayalam, Russian table without lines and bold it may become an ordinary row."
+  },
+  {
+   "en": "Edit text can take two cells of an Arabic or Malayalam table as one line when they sit very close together. If that happens, undo, and the cells are as before.",
+   "t": "അറബിക് അല്ലെങ്കിൽ മലയാളം പട്ടികയിലെ രണ്ട് കള്ളികൾ വളരെ അടുത്താണെങ്കിൽ, ടെക്സ്റ്റ് എഡിറ്റ് ചെയ്യുക അവയെ ഒറ്റ വരിയായി എടുത്തേക്കാം. അങ്ങനെ സംഭവിച്ചാൽ പഴയപടിയാക്കുക, കള്ളികൾ മുമ്പത്തെപ്പോലെയാകും.",
+   "b": "If two cells in an Arabic or Malayalam table are very close, Edit text may take them as a single line. If that happens, Undo, and the cells will be as before."
+  },
+  {
+   "en": "Windows' own windows (Open, Save, Print) follow the language of Windows. The notes of earlier versions and the licence texts stay in English.",
+   "t": "Windows-ന്റെ സ്വന്തം വിൻഡോകൾ (തുറക്കുക, സേവ് ചെയ്യുക, പ്രിന്റ് ചെയ്യുക) Windows-ന്റെ ഭാഷയിലായിരിക്കും. മുൻ പതിപ്പുകളുടെ കുറിപ്പുകളും ലൈസൻസ് പാഠങ്ങളും ഇംഗ്ലീഷിൽ തുടരും.",
+   "b": "Windows' own windows (Open, Save, Print) will be in Windows' language. The notes of previous versions and the license texts will stay in English."
+  }
+ ],
+ "waiting": [
+  {
+   "when": "Good to know, a new last line but one - only if hand check 5 finds that Adobe Reader copies such words the wrong way round",
+   "en": "Adobe Reader may copy or find an Arabic word with vowel marks the wrong way round; words without marks are fine.",
+   "t": "സ്വരചിഹ്നങ്ങളുള്ള ഒരു അറബിക് വാക്ക് Adobe Reader അക്ഷരങ്ങൾ തിരിഞ്ഞ ക്രമത്തിൽ പകർത്തുകയോ കണ്ടെത്തുകയോ ചെയ്തേക്കാം; സ്വരചിഹ്നങ്ങളില്ലാത്ത വാക്കുകൾക്ക് കുഴപ്പമില്ല.",
+   "b": "An Arabic word with vowel signs - Adobe Reader may copy or find it with the letters in reversed order; words without vowel signs have no problem."
+  },
+  {
+   "when": "New features 1, the whole line - only if Arabic is beta too",
+   "en": "The app speaks Arabic, Malayalam and Russian as well as English. It asks once, at the first start after this update; change it any time in Settings › Language. The app restarts to apply it, and your open files come back. Arabic, Malayalam and Russian are marked beta.",
+   "t": "ആപ്പ് ഇപ്പോൾ ഇംഗ്ലീഷിനൊപ്പം അറബിക്, മലയാളം, റഷ്യൻ എന്നീ ഭാഷകളിലും പ്രവർത്തിക്കും. ഈ അപ്ഡേറ്റിന് ശേഷം ആദ്യമായി തുറക്കുമ്പോൾ അത് ഭാഷ ഒരിക്കൽ ചോദിക്കും; ക്രമീകരണങ്ങൾ › ഭാഷ എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും മാറ്റാം. ഭാഷ പ്രയോഗിക്കാൻ ആപ്പ് പുനരാരംഭിക്കും, നിങ്ങളുടെ തുറന്ന ഫയലുകൾ തിരികെ വരും. അറബിക്, മലയാളം, റഷ്യൻ എന്നിവ ബീറ്റ എന്ന് അടയാളപ്പെടുത്തിയിരിക്കുന്നു.",
+   "b": "The app will now work in Arabic, Malayalam and Russian as well as English. When opened for the first time after this update it will ask for the language once; it can be changed at any time under Settings › Language. To apply the language the app will restart, and your open files will come back. Arabic, Malayalam, Russian are marked as beta."
+  },
+  {
+   "when": "Good to know 1, the whole line - only if Arabic is beta too",
+   "en": "Arabic, Malayalam and Russian are beta: no native speaker has read all the texts yet. If a word is wrong, please tell us with Report a problem.",
+   "t": "അറബിക്, മലയാളം, റഷ്യൻ എന്നിവ ബീറ്റയാണ്: ഇവ മാതൃഭാഷയായ ആരും ഇതുവരെ എല്ലാ ടെക്സ്റ്റുകളും വായിച്ചിട്ടില്ല. ഏതെങ്കിലും വാക്ക് തെറ്റാണെങ്കിൽ, പ്രശ്നം റിപ്പോർട്ട് ചെയ്യുക എന്നതിലൂടെ ദയവായി ഞങ്ങളെ അറിയിക്കുക.",
+   "b": "Arabic, Malayalam, Russian are beta: no one whose mother tongue it is has yet read all the texts. [? sentence is slightly awkward: \"these ... no one who is of that mother tongue has read all texts\"] If any word is wrong, please let us know through Report a problem."
+  },
+  {
+   "when": "General polishing 4, the whole line - only if the owner stops the spelling check on Linux (question 6a)",
+   "en": "On Windows the app no longer downloads a spelling dictionary by itself. It uses only the spelling checker Windows has. On Linux spelling is not checked for now.",
+   "t": "Windows-ൽ ആപ്പ് ഇനി സ്വയം സ്പെല്ലിംഗ് നിഘണ്ടു ഡൗൺലോഡ് ചെയ്യില്ല. Windows-ൽ ഉള്ള സ്പെല്ലിംഗ് പരിശോധന മാത്രമാണ് അത് ഉപയോഗിക്കുന്നത്. Linux-ൽ ഇപ്പോൾ സ്പെല്ലിംഗ് പരിശോധിക്കുന്നില്ല.",
+   "b": "On Windows the app will no longer download a spelling dictionary by itself. It uses only the spell check that is in Windows. In Linux, spelling is not checked right now."
+  }
+ ]
+}

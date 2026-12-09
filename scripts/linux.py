@@ -21,6 +21,14 @@ HOME = pkg.get('updateFeed') or ''
 RUNTIME_URL = 'https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64'
 RUNTIME_SHA = '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46'
 DESC = 'View, mark up, measure, edit and print PDF files'
+# the menu entry in the languages of the app (desktop-entry localisation: Name[ar]=, Comment[ar]=; the
+# desktop picks the one of its own language, any other gets the plain lines). Same words as the app's
+# catalogs (docs/i18n/GLOSSARY.md); the name is the product's, kept in Latin letters.
+DESC_L10N = {
+    'ar': 'عرض ملفات PDF ووضع علامات توضيحية عليها وقياسها وتحريرها وطباعتها',
+    'ml': 'PDF ഫയലുകൾ കാണുക, മാർക്കപ്പ് ചെയ്യുക, അളക്കുക, എഡിറ്റ് ചെയ്യുക, പ്രിന്റ് ചെയ്യുക',
+    'ru': 'Просмотр, пометка, измерение, редактирование и печать файлов PDF',
+}
 
 for tool in ('mksquashfs', 'dpkg-deb'):
     if not shutil.which(tool):
@@ -85,8 +93,10 @@ try:
     assert os.path.isfile(icon), 'dist/icon256.png missing'
 
     def desktop(exec_line, kind):
+        names = [f'Name[{c}]={NAME}' for c in DESC_L10N]
+        comments = [f'Comment[{c}]={t}' for c, t in DESC_L10N.items()]
         return '\n'.join([
-            '[Desktop Entry]', 'Type=Application', f'Name={NAME}', 'GenericName=PDF Editor', f'Comment={DESC}',
+            '[Desktop Entry]', 'Type=Application', f'Name={NAME}', *names, 'GenericName=PDF Editor', f'Comment={DESC}', *comments,
             f'Exec={exec_line} %F', f'Icon={SLUG}', 'Terminal=false', 'Categories=Office;Graphics;Viewer;',
             'MimeType=application/pdf;', f'StartupWMClass={SLUG}', 'StartupNotify=true',
             'Keywords=pdf;markup;measure;takeoff;print;ocr;', f'X-{kind}-Version={ver}', '']) + '\n'
@@ -114,7 +124,7 @@ if [ -n "$nosb" ]; then exec "$HERE/{SLUG}" --no-sandbox "$@"; fi
 exec "$HERE/{SLUG}" "$@"
 ''')
     os.chmod(os.path.join(appdir, 'AppRun'), 0o755)
-    open(os.path.join(appdir, SLUG + '.desktop'), 'w').write(desktop(SLUG, 'AppImage'))
+    open(os.path.join(appdir, SLUG + '.desktop'), 'w', encoding='utf-8').write(desktop(SLUG, 'AppImage'))
     shutil.copy(icon, os.path.join(appdir, SLUG + '.png'))
     os.symlink(SLUG + '.png', os.path.join(appdir, '.DirIcon'))
     img = os.path.join(work, 'image.squashfs')
@@ -132,7 +142,7 @@ exec "$HERE/{SLUG}" "$@"
     opt = os.path.join(deb_root, 'opt', SLUG)
     program(opt, 'deb', SLUG + '.desktop')
     apps = os.path.join(deb_root, 'usr', 'share', 'applications'); os.makedirs(apps)
-    open(os.path.join(apps, SLUG + '.desktop'), 'w').write(desktop(f'/opt/{SLUG}/{SLUG}', 'Deb'))
+    open(os.path.join(apps, SLUG + '.desktop'), 'w', encoding='utf-8').write(desktop(f'/opt/{SLUG}/{SLUG}', 'Deb'))
     ic = os.path.join(deb_root, 'usr', 'share', 'icons', 'hicolor', '256x256', 'apps'); os.makedirs(ic)
     shutil.copy(icon, os.path.join(ic, SLUG + '.png'))
     bindir = os.path.join(deb_root, 'usr', 'bin'); os.makedirs(bindir)

@@ -8,6 +8,7 @@ import { offOf } from '../engine/off';
 import { forgetDragged } from './pagedrag';
 import { fileArg, isEngineDown, engineDown, type FileRef } from '../engine/rpc';
 import { samePath } from './dlgutil';
+import { t } from '../i18n';
 import type { LinkView } from './linkview';
 import type { LockedBig } from '../engine/mu';
 import type { AnnotData, PageInfo, AnnotSpec, Rect, Pt, TBlock, TextStyle, PageMark, MarkContext, SaveOpts, OutNode, LayerInfo } from '../engine/mu';
@@ -69,7 +70,7 @@ export async function restartEditingEngine(): Promise<void> {
   for (const again of [false, true]) {
     for (const d of [...openDocs]) {
       if (!d.dirty || (again && !d.changedSince())) continue;
-      try { await d.writeRecoveryNow(); } catch (e) { throw new Error(`The automatic copy of ${d.name} could not be written (${String((e as Error)?.message || e).slice(0, 120)}), so the engine was not restarted. Save your files, then try again.`); }
+      try { await d.writeRecoveryNow(); } catch (e) { throw new Error(t('The automatic copy of {name} could not be written ({why}), so the engine was not restarted. Save your files, then try again.', { name: d.name, why: String((e as Error)?.message || e).slice(0, 120) })); }
     }
   }
   planned = true;
@@ -228,7 +229,7 @@ export class PdfDoc {
 
   constructor(path: string | null, name?: string) {
     this.path = path;
-    this.name = name || (path ? baseName(path) : 'Untitled.pdf');
+    this.name = name || (path ? baseName(path) : t('Untitled.pdf'));
   }
 
   on(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
@@ -1259,7 +1260,7 @@ export class PdfDoc {
       if (/changed by another program while it was open here/.test(String(e))) throw e;
       // the editing engine went down while saving: trying again at once reached the new engine
       // before it had the file open again ("Document is not open" was all the person saw)
-      if (isEngineDown(e)) throw engineDown(new Error('Saving was cut short: the editing engine had to start again. Nothing was written - save again in a moment.'));
+      if (isEngineDown(e)) throw engineDown(new Error(t('Saving was cut short: the editing engine had to start again. Nothing was written - save again in a moment.')));
       f = await muFile<FileRef>('save', this.id, opts); // that folder refused: the temp folder, as before
     }
     const r = await gcc.commit(f.$file.path, target);
@@ -1282,7 +1283,7 @@ export class PdfDoc {
       if (this.dirty) await this.savedClean();
       // (as below: a change made while it was saving is not in the file, and what is open now is
       // the file - it went without a word, the file marked saved)
-      if (lost) { this.emit(); throw new Error(`The password was removed from ${this.name}, but the changes made while it was saving were not kept (it was opened again from the saved file). Please make them again.`); }
+      if (lost) { this.emit(); throw new Error(t('The password was removed from {name}, but the changes made while it was saving were not kept (it was opened again from the saved file). Please make them again.', { name: this.name })); }
     } else if (r.inPlace && wasSource) {
       // another program holds the file, so it was overwritten in place - under the engines
       // still reading it: open the saved file afresh (undo history starts again; what is open
@@ -1292,7 +1293,7 @@ export class PdfDoc {
       if (this.dirty) await this.savedClean();
       // a change made while it was saving is not in the file, and what is open now is the file:
       // that change is gone - said so (it vanished without a word, the file marked saved)
-      if (lost) { this.emit(); throw new Error(`${this.name} was saved, but another program is holding it, so it was opened again from the saved file - the changes made while it was saving were not kept. Please make them again.`); }
+      if (lost) { this.emit(); throw new Error(t('{name} was saved, but another program is holding it, so it was opened again from the saved file - the changes made while it was saving were not kept. Please make them again.', { name: this.name })); }
     } else {
       // the saved file is now what a restarted engine would reopen; the source the editing engine
       // reads is kept until the tab closes (a temp one was dropped with the next drawing copy)
@@ -1325,7 +1326,7 @@ export class PdfDoc {
     if (st === undefined) st = await gcc.stat(target).catch(() => null);
     if (!st || (st.size === this.size && Math.abs(st.mtime - this.mtime) <= 1)) return true;
     if (await mu<boolean>('changedUnder', this.id).catch(() => false)) return true;
-    const r = await gcc.confirm({ message: 'This file was changed by someone else after you opened it. Save over their version?', buttons: ['Save over it', 'Cancel'], type: 'warning' });
+    const r = await gcc.confirm({ message: t('This file was changed by someone else after you opened it. Save over their version?'), buttons: [t('Save over it'), t('Cancel')], type: 'warning' });
     return r === 0;
   }
 

@@ -4,6 +4,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { tiles, TILE, levelFor, previewScale, previewReqs, drawPreview, canvasBytes, dropCanvas, oldLevelsToKeep, type TileReq } from './tiles';
 import type { PdfDoc } from './doc';
+import { t } from '../i18n';
 
 export interface PageTilesProps {
   doc: PdfDoc;
@@ -263,22 +264,22 @@ export const PageTiles = memo(function PageTiles(p: PageTilesProps) {
       {preparing && !heavy && (
         <div className="pg-heavy" onPointerDown={(e) => e.stopPropagation()}
           style={{ left: ((p.vis[0] + p.vis[2]) / 2 / p.w) * 100 + '%', top: ((p.vis[1] + p.vis[3]) / 2 / p.h) * 100 + '%' }}>
-          <b>Preparing this drawing…</b>
-          <span>It is made of millions of separate line pieces: they are joined for drawing (your file is not changed). This takes a few seconds.</span>
+          <b>{t('Preparing this drawing…')}</b>
+          <span>{t('It is made of millions of separate line pieces: they are joined for drawing (your file is not changed). This takes a few seconds.')}</span>
         </div>
       )}
       {heavy && (
         <div className="pg-heavy" onPointerDown={(e) => e.stopPropagation()}
           style={{ left: ((p.vis[0] + p.vis[2]) / 2 / p.w) * 100 + '%', top: ((p.vis[1] + p.vis[3]) / 2 / p.h) * 100 + '%' }}>
-          <b>This page is too heavy to draw</b>
-          <span>It ran the drawing engine out of memory. Markups and measuring still work.</span>
+          <b>{t('This page is too heavy to draw')}</b>
+          <span>{t('It ran the drawing engine out of memory. Markups and measuring still work.')}</span>
           {simplifying === 'busy'
-            ? <span>Simplifying its line work… this can take half a minute.</span>
+            ? <span>{t('Simplifying its line work… this can take half a minute.')}</span>
             : <>
               {simplifying && <span className="err">{simplifying}</span>}
               <span className="hrow">
-                <button className="btn sm primary" title="Join its millions of separate line pieces into fewer lines - the same drawing, light enough to draw (only how it is shown: your file is not changed)" onClick={() => void simplify()}>Simplify and draw</button>
-                <button className="btn sm" onClick={() => tiles.tryHeavyAgain(pageKey)}>Try again</button>
+                <button className="btn sm primary" title={t('Join its millions of separate line pieces into fewer lines - the same drawing, light enough to draw (only how it is shown: your file is not changed)')} onClick={() => void simplify()}>{t('Simplify and draw')}</button>
+                <button className="btn sm" onClick={() => tiles.tryHeavyAgain(pageKey)}>{t('Try again')}</button>
               </span>
             </>}
         </div>

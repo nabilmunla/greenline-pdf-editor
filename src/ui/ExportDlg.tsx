@@ -6,10 +6,15 @@ import { Modal, type Toast } from './Modal';
 import { gcc, baseName, dirName, joinPath } from './api';
 import { mu, muBatch, muBatchFile } from './engines';
 import { fileArg, type FileRef } from '../engine/rpc';
-import { ocrPagesFull, ocrPageFull, type OcrLang } from './ocr';
+import { ocrPagesFull, ocrPageFull, ocrLangOf, type OcrLang } from './ocr';
+import { OcrLangs } from './OcrLangs';
 import type { PdfDoc } from './doc';
 import type { Settings } from './App';
 import { parseRanges } from './Dialogs';
+import { rangeNote } from './dlgutil';
+import { RangeNote } from './PagePick';
+import { t, tn } from '../i18n';
+import { T } from '../i18n/T';
 
 export type ExportFormat = 'docx' | 'xlsx';
 interface FileSpec { path: string; size?: number; delta?: string; mtime?: number }
@@ -40,7 +45,7 @@ export async function exportArea(doc: PdfDoc, page: number, box: number[], targe
   let made: string | null = null;
   let snap: string | null = null;
   try {
-    say('Reading the area…');
+    say(t('Reading the area…'));
     const src = await mu<FileSpec>('drawSnapshot', doc.id, false);
     snap = src.delta || src.path;
     const b = box.map((v) => Math.round(v * 100) / 100) as [number, number, number, number];
@@ -52,11 +57,11 @@ export async function exportArea(doc: PdfDoc, page: number, box: number[], targe
     if (scan) {
       // (just the box, at full sharpness - the whole of an A0 sheet would take minutes and be read
       // coarser: past 7,000 dots the page is read at less than 300 dpi)
-      say('The page is a scan – reading the area (OCR)…');
+      say(t('The page is a scan – reading the area (OCR)…'));
       const o = await ocrPageFull(doc.id, page, doc.pages[page].w, doc.pages[page].h, { lang, rect: box });
       words = (await muBatch<{ words: number }>('exportOcr', id, page, { words: o.words.map((w) => ({ text: w.text, box: w.box, conf: w.conf })), angle: o.angle })).words;
     }
-    say('Writing the Excel file…');
+    say(t('Writing the Excel file…'));
     const out = await muBatchFile<FileRef>('exportFinish', id);
     running = false;
     made = out.$file.path;
@@ -70,7 +75,7 @@ export async function exportArea(doc: PdfDoc, page: number, box: number[], targe
   }
 }
 
-const fmtLeft = (ms: number) =>(ms < 60_000 ? `${Math.max(5, Math.round(ms / 5000) * 5)} s` : `${Math.round(ms / 60_000)} min`);
+const fmtLeft = (ms: number) =>(ms < 60_000 ? t('{n} s', { n: Math.max(5, Math.round(ms / 5000) * 5) }) : t('{n} min', { n: Math.round(ms / 60_000) }));
 
 export function ExportDlg(p: Props) {
   const doc = p.doc;
@@ -82,27 +87,29 @@ export function ExportDlg(p: Props) {
   const [ocr, setOcr] = useState(ex.ocr ?? true);
   const [stamps, setStamps] = useState(ex.dropStamps ?? true);
   const [openAfter, setOpenAfter] = useState(ex.open ?? true);
-  const [lang, setLang] = useState<OcrLang>(p.settings.ocrLang || 'eng+ara');
+  const [lang, setLang] = useState<OcrLang>(ocrLangOf(p.settings.ocrLang));
   const [prog, setProg] = useState<{ text: string; pct: number } | null>(null);
   const [err, setErr] = useState('');
   const stop = useRef(false);
   const job = useRef('');
 
   const pages = which === 'all' ? [...doc.pages.keys()] : parseRanges(range, doc.pages.length);
+  // (a part of the typed list that can't be used: named under the box, the button waits - D6)
+  const listBad = which === 'range' && !!rangeNote(range, doc.pages.length);
   const ext = format === 'docx' ? 'docx' : 'xlsx';
   const what = format === 'docx' ? 'Word' : 'Excel';
 
   const go = async () => {
     setErr('');
     const n = doc.pages.length;
-    if (!pages.length) { setErr(`Which pages? This file has ${n} page${n === 1 ? '' : 's'} – for example 1-${Math.min(n, 5)}${n > 6 ? ', ' + n : ''}.`); return; }
-    p.saveSettings({ export: { sheets, ocr, dropStamps: stamps, open: openAfter }, ocrLang: lang });
+    if (!pages.length) { setErr(tn(n, 'Which pages? This file has {n} page – for example {eg}.', 'Which pages? This file has {n} pages – for example {eg}.', { eg: `1-${Math.min(n, 5)}${n > 6 ? ', ' + n : ''}` })); return; }
+    p.saveSettings({ export: { sheets, ocr, dropStamps: stamps, open: openAfter } });
     const base = doc.name.replace(/\.pdf$/i, '');
-    let target = await gcc.saveDialog({ title: `Export to ${what}`, name: base + '.' + ext, path: doc.path ? joinPath(dirName(doc.path), base + '.' + ext) : undefined, filters: [{ name: what, extensions: [ext] }] });
+    let target = await gcc.saveDialog({ title: t('Export to {what}', { what }), name: base + '.' + ext, path: doc.path ? joinPath(dirName(doc.path), base + '.' + ext) : undefined, filters: [{ name: what, extensions: [ext] }] });
     if (!target) return;
     // a Word file is a .docx, an Excel file a .xlsx - whatever was typed ("x.pdf" would overwrite a PDF)
     if (!new RegExp('\\.' + ext + '$', 'i').test(target)) target = /\.(pdf|docx?|xlsx?|csv)$/i.test(target) ? target.replace(/\.[^.\\/]+$/, '.' + ext) : target + '.' + ext;
-    if (doc.path && target.toLowerCase() === doc.path.toLowerCase()) { setErr('That is the PDF itself – choose another name.'); return; }
+    if (doc.path && target.toLowerCase() === doc.path.toLowerCase()) { setErr(t('That is the PDF itself – choose another name.')); return; }
     stop.current = false;
     exportRunning.docId = doc.id;
     exportRunning.stop = () => { stop.current = true; };
@@ -112,7 +119,7 @@ export function ExportDlg(p: Props) {
     let snap: string | null = null;
     const t0 = Date.now();
     try {
-      setProg({ text: 'Getting ready…', pct: 0 });
+      setProg({ text: t('Getting ready…'), pct: 0 });
       // the file as it is now (unsaved changes included)
       const src = await mu<FileSpec>('drawSnapshot', doc.id, false);
       // (the changes file - or a whole temp copy; the PDF itself is never dropped: main only
@@ -124,22 +131,22 @@ export function ExportDlg(p: Props) {
         if (stop.current) throw new Error('stopped');
         const r = await muBatch<{ kind: string; words: number }>('exportRead', id, i);
         if (r.kind === 'scan' && !r.words) scans.push(i);
-        setProg({ text: `Reading page ${k + 1} of ${pages.length}…`, pct: ((k + 1) / pages.length) * (scans.length && ocr ? 0.15 : 0.9) });
+        setProg({ text: t('Reading page {k} of {n}…', { k: k + 1, n: pages.length }), pct: ((k + 1) / pages.length) * (scans.length && ocr ? 0.15 : 0.9) });
       }
       if (scans.length && ocr) {
         let done = 0;
         const tScan = Date.now();
-        setProg({ text: `Reading ${scans.length} scanned page${scans.length === 1 ? '' : 's'} (OCR)…`, pct: 0.15 });
+        setProg({ text: tn(scans.length, 'Reading {n} scanned page (OCR)…', 'Reading {n} scanned pages (OCR)…'), pct: 0.15 });
         await ocrPagesFull(doc.id, scans.map((i) => ({ i, w: doc.pages[i].w, h: doc.pages[i].h })), lang, async (i, r) => {
           await muBatch('exportOcr', id, i, { words: r.words.map((w) => ({ text: w.text, box: w.box, conf: w.conf })), angle: r.angle });
           done++;
           const each = (Date.now() - tScan) / done;
           const left = scans.length - done;
-          setProg({ text: `Read ${done} of ${scans.length} scanned pages${left ? ` – about ${fmtLeft(each * left)} left` : '…'}`, pct: 0.15 + (done / scans.length) * 0.75 });
+          setProg({ text: left ? t('Read {done} of {n} scanned pages – about {time} left', { done, n: scans.length, time: fmtLeft(each * left) }) : t('Read {done} of {n} scanned pages…', { done, n: scans.length }), pct: 0.15 + (done / scans.length) * 0.75 });
         }, () => stop.current);
       } else for (const i of scans) await muBatch('exportPicture', id, i);
       if (stop.current) throw new Error('stopped');
-      setProg({ text: `Writing the ${what} file…`, pct: 0.93 });
+      setProg({ text: t('Writing the {what} file…', { what }), pct: 0.93 });
       const out = await muBatchFile<FileRef>('exportFinish', id);
       job.current = '';
       made = out.$file.path;
@@ -149,9 +156,10 @@ export function ExportDlg(p: Props) {
       made = null;
       p.close();
       const secs = Math.round((Date.now() - t0) / 1000);
-      const note = scans.length ? (ocr ? ` – ${scans.length} scanned page${scans.length === 1 ? ' was' : 's were'} read with OCR: check the figures` : ` – ${scans.length} scanned page${scans.length === 1 ? '' : 's'} not read`) : '';
-      p.toast(`Saved ${baseName(target)}${note}${secs > 20 ? ` (${secs} s)` : ''}`, 'ok', { label: 'Open', run: () => void gcc.openExternal(target) }, 10000);
-      if (openAfter) void gcc.openExternal(target).then((msg) => { if (msg) p.toast(`${baseName(target!)} was saved, but Windows has no program to open it (${msg}).`, 'info', undefined, 8000); }).catch(() => {});
+      const name = baseName(target);
+      const saved = scans.length ? (ocr ? tn(scans.length, 'Saved {name} – {n} scanned page was read with OCR: check the figures', 'Saved {name} – {n} scanned pages were read with OCR: check the figures', { name }) : tn(scans.length, 'Saved {name} – {n} scanned page not read', 'Saved {name} – {n} scanned pages not read', { name })) : t('Saved {name}', { name });
+      p.toast(secs > 20 ? saved + ' ' + t('({secs} s)', { secs }) : saved, 'ok', { label: t('Open'), run: () => void gcc.openExternal(target) }, 10000);
+      if (openAfter) void gcc.openExternal(target).then((msg) => { if (msg) p.toast(t('{name} was saved, but Windows has no program to open it ({msg}).', { name: baseName(target!), msg }), 'info', undefined, 8000); }).catch(() => {});
     } catch (e) {
       if (String((e as Error)?.message || e) !== 'stopped' && !stop.current) { setErr(String((e as Error)?.message || e)); p.fail(e); }
       setProg(null);
@@ -170,9 +178,9 @@ export function ExportDlg(p: Props) {
   const dismiss = () => { if (!prog) p.close(); };
 
   return (
-    <Modal title={`Export to ${what}`} onClose={dismiss}
-      sub={format === 'docx' ? 'An editable Word document: text in paragraphs, tables as tables, pictures, page headers and page numbers.' : 'A workbook with the tables as real cells – numbers as numbers – ready for pricing and checking.'}
-      actions={<><button className="btn" onClick={cancel}>{prog ? 'Stop' : 'Cancel'}</button><button className="btn primary" disabled={!!prog} onClick={() => void go().catch(p.fail)}>Export…</button></>}>
+    <Modal title={t('Export to {what}', { what })} onClose={dismiss}
+      sub={format === 'docx' ? t('An editable Word document: text in paragraphs, tables as tables, pictures, page headers and page numbers.') : t('A workbook with the tables as real cells – numbers as numbers – ready for pricing and checking.')}
+      actions={<><button className="btn" onClick={cancel}>{prog ? t('Stop') : t('Cancel')}</button><button className="btn primary" disabled={!!prog || listBad} onClick={() => void go().catch(p.fail)}>{t('Export…')}</button></>}>
       {prog ? (
         <div className="xprog">
           <div className="prog"><span className="dot busy" /> {prog.text}</div>
@@ -180,27 +188,28 @@ export function ExportDlg(p: Props) {
         </div>
       ) : (
         <>
-          <div className="row"><label>Format</label>
-            <div className="seg"><button className={format === 'docx' ? 'on' : ''} onClick={() => setFormat('docx')}>Word (.docx)</button><button className={format === 'xlsx' ? 'on' : ''} onClick={() => setFormat('xlsx')}>Excel (.xlsx)</button></div>
+          <div className="row"><label>{t('Format')}</label>
+            <div className="seg"><button className={format === 'docx' ? 'on' : ''} onClick={() => setFormat('docx')}>{t('Word (.docx)')}</button><button className={format === 'xlsx' ? 'on' : ''} onClick={() => setFormat('xlsx')}>{t('Excel (.xlsx)')}</button></div>
           </div>
-          <div className="row"><label>Pages</label>
-            <div className="seg"><button className={which === 'all' ? 'on' : ''} onClick={() => setWhich('all')}>All {doc.pages.length}</button><button className={which === 'range' ? 'on' : ''} onClick={() => setWhich('range')}>Some</button></div>
-            {which === 'range' && <input className="input" autoFocus placeholder="e.g. 1-5, 9" value={range} onChange={(e) => setRange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void go().catch(p.fail); }} />}
+          <div className="row"><label>{t('Pages')}</label>
+            <div className="seg"><button className={which === 'all' ? 'on' : ''} onClick={() => setWhich('all')}>{t('All {n}', { n: doc.pages.length })}</button><button className={which === 'range' ? 'on' : ''} onClick={() => setWhich('range')}>{t('Some')}</button></div>
+            {which === 'range' && <input className="input pgrange" autoFocus placeholder={t('e.g. 1-5, 9')} value={range} onChange={(e) => setRange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !listBad) void go().catch(p.fail); }} />}
+            {which === 'range' && <RangeNote range={range} n={doc.pages.length} />}
           </div>
           {/* (kept in place for Word too - the dialog doesn't jump when switching) */}
           {(
-            <div className="row" style={format === 'xlsx' ? undefined : { visibility: 'hidden' }} aria-hidden={format !== 'xlsx'}><label>Sheets</label>
-              <div className="seg"><button className={sheets === 'joined' ? 'on' : ''} onClick={() => setSheets('joined')} title="Tables that run over several pages become one table; page headers, footers and page numbers are left out; a new sheet starts where the page header changes (the next bill)">Join the pages</button><button className={sheets === 'pages' ? 'on' : ''} onClick={() => setSheets('pages')} title="Each page on its own sheet, as it is">One per page</button></div>
+            <div className="row" style={format === 'xlsx' ? undefined : { visibility: 'hidden' }} aria-hidden={format !== 'xlsx'}><label>{t('Sheets')}</label>
+              <div className="seg"><button className={sheets === 'joined' ? 'on' : ''} onClick={() => setSheets('joined')} title={t('Tables that run over several pages become one table; page headers, footers and page numbers are left out; a new sheet starts where the page header changes (the next bill)')}>{t('Join the pages')}</button><button className={sheets === 'pages' ? 'on' : ''} onClick={() => setSheets('pages')} title={t('Each page on its own sheet, as it is')}>{t('One per page')}</button></div>
             </div>
           )}
-          <label className="check"><input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> Read scanned pages (OCR)</label>
+          <label className="check"><input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> {t('Read scanned pages (OCR)')}</label>
           {ocr && (
-            <div className="row sub"><label>Language</label><select className="input" value={lang} onChange={(e) => setLang(e.target.value as OcrLang)}><option value="eng+ara">English + Arabic</option><option value="eng">English</option><option value="ara">Arabic</option></select></div>
+            <div className="row sub"><label>{t('Language')}</label><OcrLangs value={lang} onChange={(l) => { setLang(l); p.saveSettings({ ocrLang: l }); }} /></div>
           )}
-          {ocr && <label className="check sub"><input type="checkbox" checked={stamps} onChange={(e) => setStamps(e.target.checked)} /> Leave out stamps and handwriting in coloured ink</label>}
-          <label className="check"><input type="checkbox" checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} /> Open the file when it is done</label>
-          <p className="hint">{format === 'xlsx' ? (ocr ? 'Scanned pages are read with OCR: check quantities and amounts against the PDF.' : 'Scanned pages are not read: their sheets stay empty.') : 'Text keeps its fonts, sizes and layout as closely as Word allows; ' + (ocr ? 'scanned pages are read with OCR.' : 'scanned pages go in as pictures.')}</p>
-          {format === 'xlsx' && p.pickArea && <p className="hint">Only one table off a big drawing? <button className="link" onClick={() => { p.close(); p.pickArea!(); }}>Drag a box around it</button> – just that area goes to Excel.</p>}
+          {ocr && <label className="check sub"><input type="checkbox" checked={stamps} onChange={(e) => setStamps(e.target.checked)} /> {t('Leave out stamps and handwriting in coloured ink')}</label>}
+          <label className="check"><input type="checkbox" checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} /> {t('Open the file when it is done')}</label>
+          <p className="hint">{format === 'xlsx' ? (ocr ? t('Scanned pages are read with OCR: check quantities and amounts against the PDF.') : t('Scanned pages are not read: their sheets stay empty.')) : (ocr ? t('Text keeps its fonts, sizes and layout as closely as Word allows; scanned pages are read with OCR.') : t('Text keeps its fonts, sizes and layout as closely as Word allows; scanned pages go in as pictures.'))}</p>
+          {format === 'xlsx' && p.pickArea && <p className="hint"><T k="Only one table off a big drawing? <1>Drag a box around it</1> – just that area goes to Excel." tags={{ 1: (s) => <button className="link" onClick={() => { p.close(); p.pickArea!(); }}>{s}</button> }} /></p>}
           {err && <p className="hint err">{err}</p>}
         </>
       )}

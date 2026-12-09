@@ -24,6 +24,15 @@ v8.setFlagsFromString('--expose-gc');
 const gcNow: () => void = vm.runInNewContext('gc');
 /** the collector, then a moment for its finalizers (they run as tasks of their own) */
 async function collect() { for (let i = 0; i < 3; i++) { gcNow(); await new Promise((r) => setTimeout(r, 0)); } }
+/** the same until nothing more is let go of: on a busy PC the finalizers of one collection come later
+ *  than three rounds - references counted too early then were fewer at the next look */
+async function settled(count: () => number) {
+  let gone = false; // (an object let go of now: its finalizer has run, so those of the same collection are on their way)
+  const reg = new FinalizationRegistry(() => { gone = true; });
+  (() => { reg.register({}, 0); })();
+  for (let n = count(), same = 0, i = 0; (same < 3 || !gone) && i < 500; i++) { await collect(); const m = count(); same = m === n ? same + 1 : 0; n = m; }
+  assert.ok(gone, 'the collector ran its finalizers');
+}
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'refs-'));
 process.on('exit', () => fs.rmSync(scratch, { recursive: true, force: true }));
 const MB = 2 ** 20;
@@ -207,7 +216,8 @@ test('10.19: each of the 31 places and getTrailer - one wrapper holds one refere
   // through its parent - and what each borrowed place gives is held by its parent once more than before
   const js = (o: O) => JSON.stringify(o.asJS({}));
   // (wrappers left to the collector so far are gone first: their references with them)
-  await collect();
+  const held = () => borrowed.reduce((n, [, , make]) => { const w = make(); const k = refsOf(w); w.destroy(); return n + k; }, 0);
+  await settled(held);
   const before = borrowed.map(([, , make]) => { const w = make(); const r = [refsOf(w), js(w)] as const; w.destroy(); return r; });
   // (fresh objects put in a parent first: the parent's reference is then the only one)
   const parent = doc.addObject({});
@@ -215,7 +225,7 @@ test('10.19: each of the 31 places and getTrailer - one wrapper holds one refere
   const putIn: string[] = [];
   for (const [name, , make] of owned) { const w = make(); parentDict.put('K' + putIn.length, w); putIn.push(js(w)); w.destroy(); }
   parentDict.destroy();
-  await collect();
+  await settled(held);
   borrowed.forEach(([name, , make], i) => { const w = make(); assert.deepEqual([refsOf(w), js(w)], before[i], `${name}: intact, held as before`); w.destroy(); });
   const back = parent.resolve();
   putIn.forEach((j, i) => {

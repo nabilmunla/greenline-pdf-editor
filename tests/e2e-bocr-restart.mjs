@@ -25,7 +25,7 @@ await sleep(32000);
 await win.locator('.rtab', { hasText: 'Batch' }).click();
 await win.locator('.ribbon .rb', { hasText: /searchable/i }).click();
 await win.locator('.modal button', { hasText: 'Add files' }).click();
-await win.locator('.modal select').first().selectOption('eng');
+for (const l of ['ara', 'mal', 'rus']) await win.locator(`.modal [data-ocr-langs] input[value="${l}"]`).setChecked(false);
 await win.locator('.modal button', { hasText: 'Start' }).click();
 await win.waitForFunction(() => [...document.querySelectorAll('.modal .res')].filter((e) => /done|nothing|failed/.test(e.textContent)).length === 1, null, { timeout: 400000, polling: 300 });
 const res = await win.evaluate(() => [...document.querySelectorAll('.modal .res')].map((e) => e.textContent));

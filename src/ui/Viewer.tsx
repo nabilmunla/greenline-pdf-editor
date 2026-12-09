@@ -17,6 +17,7 @@ import { wrapText, TEXT_PAD, TYPE_PAD, AUTO_MIN } from '../engine/textwrap';
 import { jumpOf, type LinkView } from './linkview';
 import { hitList, geomBox, rectOf, dist, inRect, inPoly, overlaps, ortho, perpFootOn, fmtLen, segDist, calloutPath, measureValue, yRatio, realDist, LEGACY_FMT, circlePts, circleOf, CIRCLE_N, isAxisRect, rectKeep, parseTypedLength, zoomToShow, placeOnPage, shiftOnPages, type MeasureFmt, selfCrosses } from './geom';
 import { gcc } from './api';
+import { t, tn, nt, td, fmtNum, latinKey, sitsAt } from '../i18n';
 
 const GAP = 14;
 /** selection frame / handles sit this many screen pixels outside the markup */
@@ -156,7 +157,7 @@ type Drag =
   | { mode: 'textedge'; page: number; id: number; fixed: number; cur: number }
   | { mode: 'pan'; x: number; y: number; sx: number; sy: number };
 
-interface Editor { page: number; kind: 'free' | 'field' | 'line'; rect: Rect; value: string; id?: number; size: number; color: string; angle?: number; family?: string; bold?: boolean; italic?: boolean; runs?: TextRun[]; fontColor?: number[]; align?: number; bw?: number; fill?: string | null; isNew?: boolean; auto?: number; typewriter?: boolean; callout?: Pt; options?: string[]; multiline?: boolean; maxLen?: number; line?: { bbox: Rect; origin: Pt; dir: Pt; size: number; color: [number, number, number]; bold: boolean; italic: boolean; serif: boolean; mono: boolean } }
+interface Editor { page: number; kind: 'free' | 'field' | 'line'; rect: Rect; value: string; id?: number; size: number; color: string; angle?: number; family?: string; bold?: boolean; italic?: boolean; runs?: TextRun[]; fontColor?: number[]; align?: number; bw?: number; fill?: string | null; isNew?: boolean; auto?: number; typewriter?: boolean; callout?: Pt; options?: string[]; multiline?: boolean; maxLen?: number; password?: boolean; line?: { bbox: Rect; origin: Pt; dir: Pt; size: number; color: [number, number, number]; bold: boolean; italic: boolean; serif: boolean; mono: boolean } }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const rot = (p: Pt, c: Pt, deg: number): Pt => {
@@ -245,8 +246,8 @@ export function Viewer(props: Props) {
   // the box grows while typing, like the saved one will
   // (only when the text or size changes: resizing it mid-drag would end a mouse selection)
   useLayoutEffect(() => {
-    const t = edRef.current;
-    if (!t || !editor || editor.kind !== 'free') { setEdBox(null); return; }
+    const el = edRef.current;
+    if (!el || !editor || editor.kind !== 'free') { setEdBox(null); return; }
     const zz = zRef.current;
     if (editor.auto) {
       // fits the text: as wide as the longest line (up to its limit, then it wraps - the box's CSS
@@ -256,13 +257,13 @@ export function Viewer(props: Props) {
       if (!editor.value && editor.isNew) {
         const g = measurer();
         g.font = `${editor.italic ? 'italic ' : ''}${editor.bold ? '700 ' : ''}${editor.size * zz}px ${famCss(editor.family)}`;
-        min = Math.max(min, g.measureText('Type here').width + 2 * padX + 3);
+        min = Math.max(min, g.measureText(t('Type here')).width + 2 * padX + 3);
       }
-      t.style.minWidth = Math.ceil(min) + 'px';
-      t.style.maxWidth = Math.max(min, editor.auto * zz) + 'px';
+      el.style.minWidth = Math.ceil(min) + 'px';
+      el.style.maxWidth = Math.max(min, editor.auto * zz) + 'px';
     }
     const r = editor.rect;
-    const nb: Rect = [r[0], r[1], r[0] + t.offsetWidth / zz, r[1] + t.offsetHeight / zz];
+    const nb: Rect = [r[0], r[1], r[0] + el.offsetWidth / zz, r[1] + el.offsetHeight / zz];
     setEdBox((b) => (b && b.every((v, i) => Math.abs(v - nb[i]) < 0.05) ? b : nb));
   }, [editor?.value, editor?.runs, editor?.size, editor?.family, editor?.bold, editor?.italic, editor?.rect, editor?.auto, z]);
   const [snapMark, setSnapMark] = useState<{ page: number; p: Pt; k: string } | null>(null);
@@ -384,8 +385,10 @@ export function Viewer(props: Props) {
     const left = (cw - w) / 2;
     el.scrollLeft = Math.max(0, left - Math.max(0, (el.clientWidth - w) / 2));
   };
-  /** centre across once the next render has laid out (two frames: React + layout) */
-  const centreSoon = (page: number) => requestAnimationFrame(() => requestAnimationFrame(() => { centreX(page); readVp(); }));
+  /** centre across once the next render has laid out (two frames: React + layout) - unless the person
+   *  zoomed meanwhile: the place they zoomed at is kept */
+  const zooms = useRef(0);
+  const centreSoon = (page: number) => { const n = zooms.current; requestAnimationFrame(() => requestAnimationFrame(() => { if (zooms.current === n) { centreX(page); readVp(); } })); };
   useLayoutEffect(() => {
     const el = scroller.current;
     const pg = fitPage.current, ac = fitAcross.current;
@@ -426,6 +429,7 @@ export function Viewer(props: Props) {
     const at = toPage(r.left + ccx, r.top + ccy);
     if (at) anchor.current = { page: at.page, x: at.p[0], y: at.p[1], cx: ccx, cy: ccy };
     doc.view.fit = 'none';
+    zooms.current++;
     setZ(nz);
   };
 
@@ -817,7 +821,7 @@ export function Viewer(props: Props) {
         skip = drag.ins ? -1 : drag.index;
       }
       const pts: Pt[] = a.vertices || a.line || (a.type === 'Square' || a.type === 'Circle' || a.type === 'FreeText' ? [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[1]], [a.rect[2], a.rect[3]], [a.rect[0], a.rect[3]]] : []);
-      pts.forEach((q, i) => { if (i === skip) return; const d = dist(p, q); if (d < bd) { bd = d; best = { p: q, k: 'Markup corner' }; } });
+      pts.forEach((q, i) => { if (i === skip) return; const d = dist(p, q); if (d < bd) { bd = d; best = { p: q, k: nt('Markup corner') }; } });
       // (⊥ only onto edges that are drawn: not an ellipse's or a text box's box, nor a turned
       // rectangle's unturned one)
       if (from && pts.length > 1 && a.type !== 'Circle' && a.type !== 'FreeText' && !(a.type === 'Square' && a.angle)) {
@@ -831,8 +835,8 @@ export function Viewer(props: Props) {
       }
     }
     // (a corner nearer than the foot wins)
-    if (perp && !(best && bd <= pd)) best = { p: perp, k: 'Perpendicular' };
-    if (draft && draft.kind === 'poly' && draft.pts.length > 2) { const d = dist(p, draft.pts[0]); if (d < bd) { bd = d; best = { p: draft.pts[0], k: 'Start point' }; } }
+    if (perp && !(best && bd <= pd)) best = { p: perp, k: nt('Perpendicular') };
+    if (draft && draft.kind === 'poly' && draft.pts.length > 2) { const d = dist(p, draft.pts[0]); if (d < bd) { bd = d; best = { p: draft.pts[0], k: nt('Start point') }; } }
     snapAt.current = { page, p, local: !!best };
     if (best) { snapNext.current = null; snapRef.current = { page, raw: p, p: best.p, k: best.k }; setSnapMark({ page, p: best.p, k: best.k }); return; }
     askSnap({ page, p, r, from });
@@ -851,7 +855,7 @@ export function Viewer(props: Props) {
       // the pointer has moved on (a newer spot is asked next), or found a markup corner meanwhile
       if (snapWanted.current && at && !at.local && at.page === page && dist(at.p, p) <= r) {
         if (s) {
-          const k = s.k === 'end' ? 'End point' : s.k === 'mid' ? 'Middle' : s.k === 'perp' ? 'Perpendicular' : 'On line';
+          const k = s.k === 'end' ? nt('End point') : s.k === 'mid' ? nt('Middle') : s.k === 'perp' ? nt('Perpendicular') : nt('On line');
           snapRef.current = { page, raw: p, p: [s.x, s.y], k };
           setSnapMark({ page, p: [s.x, s.y], k });
         } else { snapRef.current = null; setSnapMark(null); }
@@ -1099,7 +1103,7 @@ export function Viewer(props: Props) {
         }
         case 'stamp': case 'image': case 'signature': {
           const pl = P.current.place;
-          if (!pl) { P.current.onEvent({ type: 'error', text: 'Pick a ' + tool + ' first.' }); return; }
+          if (!pl) { P.current.onEvent({ type: 'error', text: tool === 'stamp' ? t('Pick a stamp first.') : tool === 'image' ? t('Pick an image first.') : t('Pick a signature first.') }); return; }
           let rr: Rect;
           const sk = pl.real ? 1 : Math.sqrt(sheetK(d.page));
           if (small) rr = [r[0] - (pl.w * sk) / 2, r[1] - (pl.h * sk) / 2, r[0] + (pl.w * sk) / 2, r[1] + (pl.h * sk) / 2];
@@ -1129,12 +1133,12 @@ export function Viewer(props: Props) {
         // panel's Edge - straight or cloud - as the tool offers it
         const t = kindOfTool(tool);
         const area = t === 'm-area';
-        await create(d.page, { ...common(), type: 'Polygon', vertices: pts, ic: area ? s.fill : null, cloudy: area ? s.cloudy : 0, contents: measureText(t, d.page, pts), autoLabel: true, kind: area ? 'measure-area' : 'measure-perimeter', subject: area ? 'Area' : 'Perimeter' }, false);
+        await create(d.page, { ...common(), type: 'Polygon', vertices: pts, ic: area ? s.fill : null, cloudy: area ? s.cloudy : 0, contents: measureText(t, d.page, pts), autoLabel: true, kind: area ? 'measure-area' : 'measure-perimeter', subject: area ? nt('Area') : nt('Perimeter') }, false);
         return;
       }
       if (tool === 'm-calibrate') { P.current.onEvent({ type: 'calibrate', page: d.page, a: d.a, b: d.b }); return; }
       if (tool === 'm-length') {
-        await create(d.page, { ...common(), type: 'Line', line: [d.a, d.b], le: s.le, caption: false, contents: measureText(tool, d.page, [d.a, d.b]), autoLabel: true, kind: 'measure-length', subject: 'Length' }, false);
+        await create(d.page, { ...common(), type: 'Line', line: [d.a, d.b], le: s.le, caption: false, contents: measureText(tool, d.page, [d.a, d.b]), autoLabel: true, kind: 'measure-length', subject: nt('Length') }, false);
         return;
       }
       await create(d.page, { ...common(), type: 'Line', line: [d.a, d.b], le: s.le, kind: tool });
@@ -1146,10 +1150,10 @@ export function Viewer(props: Props) {
       if (!a || !a.vertices || d.pts.length <= d.cont.base) return;
       // (from a corner in the middle - or any corner of an outline: the new corners go in after it,
       // the rest stays - as in the Estimation app)
-      if (d.cont.tail) { await setCorners(a, [...d.pts, ...d.cont.tail], 'Continue from corner'); return; }
+      if (d.cont.tail) { await setCorners(a, [...d.pts, ...d.cont.tail], nt('Continue from corner')); return; }
       const rev = a.vertices.length > 0 && (a.vertices[0][0] !== d.pts[0][0] || a.vertices[0][1] !== d.pts[0][1]);
       const pts = rev ? d.pts.slice().reverse() : d.pts;
-      await setCorners(a, pts, 'Continue line', rev && a.le ? { le: [a.le[1], a.le[0]] } : {});
+      await setCorners(a, pts, nt('Continue line'), rev && a.le ? { le: [a.le[1], a.le[0]] } : {});
       return;
     }
     if (d.kind === 'poly') {
@@ -1158,9 +1162,9 @@ export function Viewer(props: Props) {
       if (pts.length < (closed ? 3 : 2)) return;
       if (tool.startsWith('m-')) {
         const kind = 'measure-' + tool.slice(2);
-        const subj = { 'm-polylength': 'Polylength', 'm-area': 'Area', 'm-perimeter': 'Perimeter', 'm-angle': 'Angle' }[tool as string] || 'Measurement';
+        const subj = { 'm-polylength': nt('Polylength'), 'm-area': nt('Area'), 'm-perimeter': nt('Perimeter'), 'm-angle': nt('Angle') }[tool as string] || nt('Measurement');
         await create(d.page, { ...common(), type: closed ? 'Polygon' : 'PolyLine', vertices: pts, ic: tool === 'm-area' ? s.fill : null, contents: measureText(tool, d.page, pts), autoLabel: true, kind, subject: subj }, false);
-        if (tool === 'm-area' && selfCrosses(pts)) P.current.onEvent({ type: 'note', text: 'The sides of that area cross each other: its number is the difference of the parts, not their sum. Drag its corners so the sides don\'t cross (or draw it again, going round the edge).' });
+        if (tool === 'm-area' && selfCrosses(pts)) P.current.onEvent({ type: 'note', text: t('The sides of that area cross each other: its number is the difference of the parts, not their sum. Drag its corners so the sides don\'t cross (or draw it again, going round the edge).') });
         return;
       }
       await create(d.page, { ...common(), type: closed ? 'Polygon' : 'PolyLine', vertices: pts, ic: closed ? s.fill : undefined, cloudy: tool === 'cloud' ? Math.max(1, s.cloudy) : s.cloudy, le: closed ? undefined : s.le, kind: tool });
@@ -1248,7 +1252,7 @@ export function Viewer(props: Props) {
           const st = settle(base, e.runs);
           const key = (r?: TextRun[]) => JSON.stringify(r ? cleanRuns(r) : null);
           const restyled = key(st.runs) !== key(a.runs) || JSON.stringify(st.base) !== JSON.stringify(base);
-          if (e.value !== (a.contents || '') || restyled) await doc.update([{ page: e.page, id: e.id, patch: { contents: e.value, runs: e.runs ?? null } }], 'Edit text');
+          if (e.value !== (a.contents || '') || restyled) await doc.update([{ page: e.page, id: e.id, patch: { contents: e.value, runs: e.runs ?? null } }], nt('Edit text'));
         }
       } else if (e.kind === 'field' && e.id != null) {
         // only a changed value: clicking into a field and out again made an undo step, marked
@@ -1347,7 +1351,7 @@ export function Viewer(props: Props) {
     const auto = autoOf(items);
     if (!cut) {
       markClip.cur = { docId: doc.id, src: doc.id, items, page: items[0].page, box, n: 0, auto };
-      P.current.onEvent({ type: 'status', text: `${items.length} markup${items.length > 1 ? 's' : ''} copied – Ctrl+V to paste (here or in another file).` });
+      P.current.onEvent({ type: 'status', text: tn(items.length, '{n} markup copied – Ctrl+V to paste (here or in another file).', '{n} markups copied – Ctrl+V to paste (here or in another file).') });
     } else {
       // copies are kept aside first: pasting reads from them, the originals are deleted now
       // (the first paste on the same page puts them back where they were)
@@ -1358,7 +1362,7 @@ export function Viewer(props: Props) {
       markClip.cur = { docId: kept.docId, src: doc.id, items: kept.items, page: items[0].page, box, n: -1, auto: kept.items.length === items.length ? order.map((i) => auto[i]) : undefined };
       const n = await doc.remove(items).catch(() => 0);
       P.current.setSel([]);
-      P.current.onEvent({ type: 'status', text: n < items.length ? 'Cut – locked markups stay where they are.' : `${items.length} markup${items.length > 1 ? 's' : ''} cut – Ctrl+V to paste.` });
+      P.current.onEvent({ type: 'status', text: n < items.length ? t('Cut – locked markups stay where they are.') : tn(items.length, '{n} markup cut – Ctrl+V to paste.', '{n} markups cut – Ctrl+V to paste.') });
     }
   }
   /** a measurement's label was its number where it is now (marked so, or - older ones - equal to it) */
@@ -1380,12 +1384,12 @@ export function Viewer(props: Props) {
       P.current.setSel(out.map((a) => ({ page, id: a.id })));
     } catch (err) {
       const m = String((err as Error).message || err);
-      P.current.onEvent({ type: 'error', text: /no longer exists|not open|unknown/i.test(m) ? 'The copied markups are gone (deleted, or their file was closed).' : m });
+      P.current.onEvent({ type: 'error', text: /no longer exists|not open|unknown/i.test(m) ? t('The copied markups are gone (deleted, or their file was closed).') : m });
     }
   }
   async function pasteMarkups(at?: { page: number; p: Pt }) {
     const c = markClip.cur;
-    if (!c) { P.current.onEvent({ type: 'status', text: 'Nothing copied yet: select markups and press Ctrl+C.' }); return; }
+    if (!c) { P.current.onEvent({ type: 'status', text: t('Nothing copied yet: select markups and press Ctrl+C.') }); return; }
     const page = at ? at.page : curPage();
     let dx = 0, dy = 0;
     if (at) { dx = at.p[0] - c.box[0]; dy = at.p[1] - c.box[1]; }
@@ -1569,24 +1573,24 @@ export function Viewer(props: Props) {
       // handles of the selection first
       for (const a of selected(page)) {
         // grab area = the handle square itself (+1 px), so grabbing the outline moves instead
-        const t = 5.5 / z;
+        const tol = 5.5 / z;
         if (a.locked) continue;
         if (edge && edge.id === a.id) {
           const w = edgeAt(page, p);
           if (w) { setTextSel(null); setDrag({ mode: 'textedge', page, id: a.id, fixed: w === 's' ? edge.b : edge.a, cur: w === 's' ? edge.a : edge.b }); return; }
         }
-        if (a.line && !a.callout) { for (let i = 0; i < 2; i++) if (dist(p, a.line[i]) < t) { setDrag({ mode: 'vertex', page, id: a.id, index: i, cur: p, which: 'l', start: p }); void startGhosts(page, [a.id]); return; } }
-        if (a.vertices && circular(a)) { if (dist(p, a.vertices[0]) < t) { setDrag({ mode: 'vertex', page, id: a.id, index: 0, cur: p, which: 'r' }); void startGhosts(page, [a.id]); return; } }
+        if (a.line && !a.callout) { for (let i = 0; i < 2; i++) if (dist(p, a.line[i]) < tol) { setDrag({ mode: 'vertex', page, id: a.id, index: i, cur: p, which: 'l', start: p }); void startGhosts(page, [a.id]); return; } }
+        if (a.vertices && circular(a)) { if (dist(p, a.vertices[0]) < tol) { setDrag({ mode: 'vertex', page, id: a.id, index: 0, cur: p, which: 'r' }); void startGhosts(page, [a.id]); return; } }
         else if (a.vertices) {
-          for (let i = 0; i < a.vertices.length; i++) if (dist(p, a.vertices[i]) < t) { setDrag({ mode: 'vertex', page, id: a.id, index: i, cur: p, which: 'v', free: e.altKey, start: p, alt: e.altKey }); void startGhosts(page, [a.id]); return; }
+          for (let i = 0; i < a.vertices.length; i++) if (dist(p, a.vertices[i]) < tol) { setDrag({ mode: 'vertex', page, id: a.id, index: i, cur: p, which: 'v', free: e.altKey, start: p, alt: e.altKey }); void startGhosts(page, [a.id]); return; }
           // an edge's middle dot: dragged, a new corner there
-          const m = midDots(a).find((x) => dist(p, x.p) < t);
+          const m = midDots(a).find((x) => dist(p, x.p) < tol);
           if (m) { setDrag({ mode: 'vertex', page, id: a.id, index: m.at, cur: p, which: 'v', start: p, ins: true }); void startGhosts(page, [a.id]); return; }
         }
-        if (a.callout?.length && dist(p, a.callout[0]) < t) { setDrag({ mode: 'vertex', page, id: a.id, index: 0, cur: p, which: 'c' }); void startGhosts(page, [a.id]); return; }
+        if (a.callout?.length && dist(p, a.callout[0]) < tol) { setDrag({ mode: 'vertex', page, id: a.id, index: 0, cur: p, which: 'c' }); void startGhosts(page, [a.id]); return; }
         if (canResize(a) && P.current.sel.length === 1) {
           const h = handlesOf(a);
-          if (ROTATABLE.has(a.type) && !a.callout && dist(p, rotHandle(h.corners)) < t * 1.2) {
+          if (ROTATABLE.has(a.type) && !a.callout && dist(p, rotHandle(h.corners)) < tol * 1.2) {
             const c: Pt = [(h.box[0] + h.box[2]) / 2, (h.box[1] + h.box[3]) / 2];
             const ang = (Math.atan2(p[1] - c[1], p[0] - c[0]) * 180) / Math.PI;
             setDrag({ mode: 'rotate', page, id: a.id, centre: c, angle0: h.angle, start: ang, cur: ang });
@@ -1594,7 +1598,7 @@ export function Viewer(props: Props) {
             return;
           }
           const hp = handlePts(h.corners);
-          for (let i = 0; i < 8; i++) if (dist(p, hp[i]) < t) { setDrag({ mode: 'resize', page, id: a.id, handle: i, start: p, cur: p, box: h.box, angle: h.angle, keep: a.type === 'Stamp' }); if (a.type === 'Stamp') P.current.onEvent({ type: 'status', text: a.designed ? 'A text stamp keeps its proportions.' : 'Keeps its proportions – hold Shift to stretch it.' }); void startGhosts(page, [a.id]); return; }
+          for (let i = 0; i < 8; i++) if (dist(p, hp[i]) < tol) { setDrag({ mode: 'resize', page, id: a.id, handle: i, start: p, cur: p, box: h.box, angle: h.angle, keep: a.type === 'Stamp' }); if (a.type === 'Stamp') P.current.onEvent({ type: 'status', text: a.designed ? t('A text stamp keeps its proportions.') : t('Keeps its proportions – hold Shift to stretch it.') }); void startGhosts(page, [a.id]); return; }
         }
       }
       // grabbed the frame of the box that was being typed in: move it
@@ -1711,7 +1715,7 @@ export function Viewer(props: Props) {
         if (tool === 'm-count') {
           // one after another: quick clicks each wait for the one before (or they all read the
           // same count and every mark said #1)
-          const grp = props.countGroup || 'Count';
+          const grp = props.countGroup || nt('Count');
           const r = 5 * sheetK(page);
           const color = st().color, fill = st().fill || st().color, opacity = st().opacity, dash = st().dash;
           const job = countChain.current.then(async () => {
@@ -1722,7 +1726,7 @@ export function Viewer(props: Props) {
             // (after the highest number there, not the number of marks: with #2 deleted, the next was a second #3)
             const n = last && last.doc === doc.id && last.grp === grp && last.changes === doc.changeCount ? last.n + 1
               : (countNumbers(await doc.allAnnots()).get(grp) || 0) + 1;
-            const made = await create(page, { type: 'Circle', rect: [p[0] - r, p[1] - r, p[0] + r, p[1] + r], color, ic: fill, bw: 1, opacity, dash, kind: 'measure-count', group: grp, contents: grp + ' #' + n, subject: 'Count' }, false);
+            const made = await create(page, { type: 'Circle', rect: [p[0] - r, p[1] - r, p[0] + r, p[1] + r], color, ic: fill, bw: 1, opacity, dash, kind: 'measure-count', group: grp, contents: grp + ' #' + n, subject: nt('Count') }, false);
             if (made) countMade.current.push({ page, id: made.id });
             countMemo.current = made ? { doc: doc.id, grp, n, changes: doc.changeCount } : null;
             P.current.onEvent({ type: 'status', text: `${grp} #${n}` });
@@ -1754,7 +1758,7 @@ export function Viewer(props: Props) {
     if (l.url) {
       // only web and e-mail links: a link in someone else's PDF must not start a program, open a
       // network share or a Windows handler (file:, \\server\..., ms-..., search-ms:...)
-      if (!/^(https?:\/\/|mailto:)/i.test(l.url.trim())) { props.onEvent({ type: 'note', text: 'This link was not opened: it points to ' + l.url.slice(0, 120) + ' – only web and e-mail links are opened (a link in a PDF must not start a program or open a file).' }); return true; }
+      if (!/^(https?:\/\/|mailto:)/i.test(l.url.trim())) { props.onEvent({ type: 'note', text: t('This link was not opened: it points to {url} – only web and e-mail links are opened (a link in a PDF must not start a program or open a file).', { url: l.url.slice(0, 120) }) }); return true; }
       // (always asked: a link's words can say one thing and go somewhere else - the real address
       // and its site are shown)
       const u = l.url.trim();
@@ -1762,9 +1766,9 @@ export function Viewer(props: Props) {
       let site = '';
       try { site = mail ? u.slice(7).split('?')[0] : new URL(u).hostname; } catch { site = u; }
       void gcc.confirm({
-        message: mail ? `Write an e-mail to ${site}?` : `Open this link? It goes to ${site}`,
-        detail: `${u}\n\n${mail ? 'Your e-mail program opens with this address.' : 'It opens in your web browser.'} Links in a PDF can lead anywhere – go on only if you trust the file and this address.`,
-        buttons: [mail ? 'Write e-mail' : 'Open link', 'Cancel'],
+        message: mail ? t('Write an e-mail to {site}?', { site }) : t('Open this link? It goes to {site}', { site }),
+        detail: u + '\n\n' + (mail ? t('Your e-mail program opens with this address. Links in a PDF can lead anywhere – go on only if you trust the file and this address.') : t('It opens in your web browser. Links in a PDF can lead anywhere – go on only if you trust the file and this address.')),
+        buttons: [mail ? t('Write e-mail') : t('Open link'), t('Cancel')],
         type: 'warning',
       }).then((r) => { if (r === 0) void gcc.openLink(u).catch(showErr); }).catch(showErr);
       return true;
@@ -1778,7 +1782,7 @@ export function Viewer(props: Props) {
     if (f.readOnly) return;
     if (f.ftype === 'checkbox' || f.ftype === 'radiobutton') { void doc.setField(a.page, a.id, !f.checked).catch((er) => props.onEvent({ type: 'error', text: String(er.message || er) })); return; }
     if (f.ftype === 'button' || f.ftype === 'signature') return;
-    window.setTimeout(() => setEditor({ page: a.page, kind: 'field', rect: a.rect, value: f.value || '', id: a.id, size: Math.max(8, Math.min(14, (a.rect[3] - a.rect[1]) * 0.65)), color: '#000', options: f.options, multiline: f.multiline, maxLen: f.maxLen }), 0);
+    window.setTimeout(() => setEditor({ page: a.page, kind: 'field', rect: a.rect, value: f.value || '', id: a.id, size: Math.max(8, Math.min(14, (a.rect[3] - a.rect[1]) * 0.65)), color: '#000', options: f.options, multiline: f.multiline, maxLen: f.maxLen, password: f.password }), 0);
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -1987,14 +1991,14 @@ export function Viewer(props: Props) {
   const setCorners = async (a: AnnotData, pts: Pt[], name: string, extra: Partial<AnnotSpec> = {}) => {
     const patch: Partial<AnnotSpec> = { vertices: pts, ...extra };
     if (a.kind?.startsWith('measure-') && a.kind !== 'measure-count' && (labelWasAuto(a) || !a.contents?.trim())) { patch.contents = measureText(('m-' + a.kind.slice(8)) as ToolId, a.page, pts, a.fmt ?? LEGACY_FMT); patch.autoLabel = true; }
-    if (a.kind === 'measure-area' && selfCrosses(pts)) P.current.onEvent({ type: 'note', text: 'The sides of that area now cross each other: its number is the difference of the parts, not their sum.' });
+    if (a.kind === 'measure-area' && selfCrosses(pts)) P.current.onEvent({ type: 'note', text: t('The sides of that area now cross each other: its number is the difference of the parts, not their sum.') });
     await doc.update([{ page: a.page, id: a.id, patch }], name);
   };
   const deleteCorner = async (page: number, id: number, index: number) => {
     const a = (annotsNow.current[page] || []).find((x) => x.id === id);
     if (!a || !cornersEditable(a) || !a.vertices![index]) return;
-    if (a.vertices!.length <= minCorners(a)) { P.current.onEvent({ type: 'status', text: a.type === 'Polygon' ? 'An area keeps at least 3 corners.' : 'A line keeps at least 2 points.' }); return; }
-    await setCorners(a, a.vertices!.filter((_, i) => i !== index), 'Delete corner');
+    if (a.vertices!.length <= minCorners(a)) { P.current.onEvent({ type: 'status', text: a.type === 'Polygon' ? t('An area keeps at least 3 corners.') : t('A line keeps at least 2 points.') }); return; }
+    await setCorners(a, a.vertices!.filter((_, i) => i !== index), nt('Delete corner'));
   };
   /** a corner put in on the edge nearest to `at` (right-click > Add a corner here) */
   const addCorner = async (page: number, id: number, at: Pt) => {
@@ -2011,7 +2015,7 @@ export function Viewer(props: Props) {
     if (best < 0) return;
     const nv = v.slice();
     nv.splice(best + 1, 0, bp);
-    await setCorners(a, nv, 'Add corner');
+    await setCorners(a, nv, nt('Add corner'));
   };
   /** the corner of a markup under a point (-1: none) */
   const cornerAt = (page: number, id: number, at: Pt): number => {
@@ -2037,7 +2041,7 @@ export function Viewer(props: Props) {
       P.current.setSel([]);
       if (P.current.tool === tool) setDraft(d);
       else { pendingDraft.current = d; P.current.setTool(tool); }
-      P.current.onEvent({ type: 'status', text: 'Click the new points after this corner - Enter or double-click to finish (the rest of the shape stays), Ctrl+Z takes back a point.' });
+      P.current.onEvent({ type: 'status', text: t('Click the new points after this corner - Enter or double-click to finish (the rest of the shape stays), Ctrl+Z takes back a point.') });
       return;
     }
     if (!a || a.locked || a.type !== 'PolyLine' || !a.vertices || a.vertices.length < 2 || a.kind === 'measure-angle') return;
@@ -2049,7 +2053,7 @@ export function Viewer(props: Props) {
     P.current.setSel([]);
     if (P.current.tool === tool) setDraft(d);
     else { pendingDraft.current = d; P.current.setTool(tool); }
-    P.current.onEvent({ type: 'status', text: 'Click the next points of the line - Enter or double-click to finish, Ctrl+Z takes back a point.' });
+    P.current.onEvent({ type: 'status', text: t('Click the next points of the line - Enter or double-click to finish, Ctrl+Z takes back a point.') });
   };
 
   /** a rectangle measured as an area or perimeter (its corners keep square when dragged) */
@@ -2092,7 +2096,7 @@ export function Viewer(props: Props) {
               const auto = !!a0 && labelWasAuto(a0);
               const a = await doc.resize(d.page, d.id, nb);
               // measurements change value with their size (a label typed by hand stays; one step for both)
-              if (auto && a.kind?.startsWith('measure-') && a.vertices) await doc.update([{ page: d.page, id: d.id, patch: { contents: measureText(('m-' + a.kind.slice(8)) as ToolId, d.page, a.vertices, a.fmt ?? LEGACY_FMT), autoLabel: true } }], 'Resize', undefined, true);
+              if (auto && a.kind?.startsWith('measure-') && a.vertices) await doc.update([{ page: d.page, id: d.id, patch: { contents: measureText(('m-' + a.kind.slice(8)) as ToolId, d.page, a.vertices, a.fmt ?? LEGACY_FMT), autoLabel: true } }], nt('Resize'), undefined, true);
             }
             break;
           }
@@ -2103,11 +2107,11 @@ export function Viewer(props: Props) {
             if (d.start && !d.moved) { if (d.alt && d.which === 'v' && !d.ins) await deleteCorner(d.page, d.id, d.index); break; }
             const cur = late && late.page === d.page && !e.shiftKey && dist(late.raw, d.cur) < snapR() * 1.5 ? late.p : d.cur;
             const pts = vertexPts(a, d.index, cur, d.which, d.free, d.ins);
-            if (d.which === 'v' || d.which === 'r') { await setCorners(a, pts, d.ins ? 'Add corner' : 'Edit points'); break; }
+            if (d.which === 'v' || d.which === 'r') { await setCorners(a, pts, d.ins ? nt('Add corner') : nt('Edit points')); break; }
             const patch: Partial<AnnotSpec> = d.which === 'l' ? { line: pts } : { callout: pts };
             // (its number follows the new shape - a label typed by hand, a room's name, stays: it was replaced)
             if (a.kind?.startsWith('measure-') && a.kind !== 'measure-count' && (labelWasAuto(a) || !a.contents?.trim())) { patch.contents = measureText(('m-' + a.kind.slice(8)) as ToolId, d.page, pts, a.fmt ?? LEGACY_FMT); patch.autoLabel = true; }
-            await doc.update([{ page: d.page, id: d.id, patch }], 'Edit points');
+            await doc.update([{ page: d.page, id: d.id, patch }], nt('Edit points'));
             break;
           }
           case 'textedge': {
@@ -2126,12 +2130,12 @@ export function Viewer(props: Props) {
             // its comment follows the text - unless someone wrote their own
             const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
             if (!a.contents || norm(a.contents) === norm(c.text.slice(edge.a, edge.b + 1))) patch.contents = c.text.slice(lo, hi + 1);
-            await doc.update([{ page: d.page, id: d.id, patch }], 'Change ' + ({ Highlight: 'highlight', Underline: 'underline', StrikeOut: 'strikeout', Squiggly: 'squiggly' } as Record<string, string>)[a.type]);
+            await doc.update([{ page: d.page, id: d.id, patch }], ({ Highlight: nt('Change highlight'), Underline: nt('Change underline'), StrikeOut: nt('Change strikeout'), Squiggly: nt('Change squiggly') } as Record<string, string>)[a.type]);
             break;
           }
           case 'rotate': {
             const ang = (((d.angle0 + d.cur - d.start) % 360) + 360) % 360;
-            await doc.update([{ page: d.page, id: d.id, patch: { angle: Math.round(ang * 10) / 10 } }], 'Rotate');
+            await doc.update([{ page: d.page, id: d.id, patch: { angle: Math.round(ang * 10) / 10 } }], nt('Rotate'));
             break;
           }
           case 'band': {
@@ -2155,8 +2159,8 @@ export function Viewer(props: Props) {
               if (!rects.length) break;
               if (tool === 'redact-text') {
                 const pgn = textSel.page;
-                await doc.createMany(rects.map((r) => { const hh = r[3] - r[1]; return { page: pgn, spec: { type: 'Redact' as const, rect: [r[0], r[1] + hh * 0.18, r[2], r[3] - hh * 0.18] as Rect, redactFill: st().redact ?? [0, 0, 0] } }; }), 'Mark for redaction');
-                P.current.onEvent({ type: 'status', text: 'Marked for redaction – press Apply redactions to remove it for good.' });
+                await doc.createMany(rects.map((r) => { const hh = r[3] - r[1]; return { page: pgn, spec: { type: 'Redact' as const, rect: [r[0], r[1] + hh * 0.18, r[2], r[3] - hh * 0.18] as Rect, redactFill: st().redact ?? [0, 0, 0] } }; }), nt('Mark for redaction'));
+                P.current.onEvent({ type: 'status', text: t('Marked for redaction – press Apply redactions to remove it for good.') });
               } else {
                 const type = tool === 'highlight' ? 'Highlight' : tool === 'underline' ? 'Underline' : tool === 'strike' ? 'StrikeOut' : 'Squiggly';
                 const contents = c.text.slice(Math.min(textSel.a, textSel.b), Math.max(textSel.a, textSel.b) + 1);
@@ -2306,7 +2310,7 @@ export function Viewer(props: Props) {
       } else {
         R.after = null;
         setDraft(null); setTip(null);
-        P.current.onEvent({ type: 'status', text: 'Point taken back - the shape is gone. Ctrl+Y puts it back.' });
+        P.current.onEvent({ type: 'status', text: t('Point taken back - the shape is gone. Ctrl+Y puts it back.') });
       }
       return true;
     }
@@ -2315,7 +2319,7 @@ export function Viewer(props: Props) {
     if (!d && c && performance.now() - c.t < 15000 && c.tool === P.current.tool && c.rev === docRev()) {
       cancelled.current = null;
       setDraft(c.d);
-      P.current.onEvent({ type: 'status', text: 'Shape brought back - carry on drawing.' });
+      P.current.onEvent({ type: 'status', text: t('Shape brought back - carry on drawing.') });
       return true;
     }
     return false;
@@ -2335,7 +2339,7 @@ export function Viewer(props: Props) {
     const d = draftNow.current;
     if (d && pointDraft(d) && (d.kind === 'two' || d.pts.length > (d.cont ? d.cont.base : 1))) {
       cancelled.current = { d, t: performance.now(), tool: P.current.tool, rev: docRev() };
-      P.current.onEvent({ type: 'status', text: 'Shape cancelled - Ctrl+Z brings it back.' });
+      P.current.onEvent({ type: 'status', text: t('Shape cancelled - Ctrl+Z brings it back.') });
     }
     ptRedo.current = { stack: [], after: null };
     setDraft(null); setTip(null);
@@ -2350,9 +2354,10 @@ export function Viewer(props: Props) {
   };
   /** the status line says what is drawn so far (and how to take a point back) */
   const tellPoints = (d: Extract<Draft, { kind: 'poly' }>) => {
-    const t = P.current.tool;
+    const tl = P.current.tool;
     const n = d.pts.length - (d.cont ? d.cont.base : 0);
-    P.current.onEvent({ type: 'status', text: `${n} point${n === 1 ? '' : 's'}${t.startsWith('m-') && d.pts.length > 1 ? ' - ' + measureText(t, d.page, [...d.pts, ...(d.cont?.tail ?? [])]) : ''}. Ctrl+Z takes back a point, Ctrl+Y puts it back.` });
+    const value = tl.startsWith('m-') && d.pts.length > 1 ? measureText(tl, d.page, [...d.pts, ...(d.cont?.tail ?? [])]) : '';
+    P.current.onEvent({ type: 'status', text: value ? tn(n, '{n} point - {value}. Ctrl+Z takes back a point, Ctrl+Y puts it back.', '{n} points - {value}. Ctrl+Z takes back a point, Ctrl+Y puts it back.', { value }) : tn(n, '{n} point. Ctrl+Z takes back a point, Ctrl+Y puts it back.', '{n} points. Ctrl+Z takes back a point, Ctrl+Y puts it back.') });
   };
   const pointKeys = useRef({ undoPoint, redoPoint, cancelDraft, closeDraft });
   pointKeys.current = { undoPoint, redoPoint, cancelDraft, closeDraft };
@@ -2372,16 +2377,17 @@ export function Viewer(props: Props) {
   /** the draft's last point (where a typed length is measured from) */
   const lastOf = (d: Draft): Pt | null => (d.kind === 'two' ? d.a : d.kind === 'poly' ? d.pts[d.pts.length - 1] : null);
   /** what the tip says while a length is typed: how it reads, before Enter */
-  const typedTip = (t: string): string => {
+  const typedTip = (typed: string): string => {
     const d = draftNow.current;
     const at = d ? lastOf(d) : null;
     const sc = d && at ? scaleFor(d.page, at) : null;
-    if (!sc) return `${t}  – set the scale first to type lengths`;
-    const v = parseTypedLength(t, sc.imperial);
-    if (!v) return `${t} …`;
-    const shown = sc.imperial ? `${(v.m / 0.3048).toFixed(3)} ft` : `${v.m.toFixed(3)} m (${(v.m * 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })} mm)`;
-    const read = v.read === 'mm' ? ' – read as millimetres' : v.read ? ` – read as ${v.read === 'm' ? 'metres' : v.read}` : '';
-    return `${t} → ${shown}${read} · Enter`;
+    if (!sc) return t('{typed}  – set the scale first to type lengths', { typed });
+    const v = parseTypedLength(typed, sc.imperial);
+    if (!v) return `${typed} …`;
+    const shown = sc.imperial ? `${(v.m / 0.3048).toFixed(3)} ft` : `${v.m.toFixed(3)} m (${fmtNum(v.m * 1000, { maximumFractionDigits: 1 }, 'file')} mm)`;
+    return v.read === 'mm' ? t('{typed} → {shown} – read as millimetres · Enter', { typed, shown })
+      : v.read ? t('{typed} → {shown} – read as {unit} · Enter', { typed, shown, unit: v.read === 'm' ? t('metres') : v.read })
+      : t('{typed} → {shown} · Enter', { typed, shown });
   };
   // a new shape, another tool or way of drawing: nothing typed
   useEffect(() => { if (!draft) setTyped(''); }, [draft === null]);
@@ -2390,7 +2396,7 @@ export function Viewer(props: Props) {
   const howSeen = useRef(props.how);
   useEffect(() => { if (howSeen.current !== props.how) { howSeen.current = props.how; setDraft(null); setTip(null); } }, [props.how]);
   /** Enter on a typed length: the next point that far from the last one, towards the pointer */
-  const applyTyped = async (t: string) => {
+  const applyTyped = async (typed: string) => {
     const d = draftNow.current;
     if (!d || (d.kind !== 'two' && d.kind !== 'poly')) return;
     const last = lastOf(d)!;
@@ -2398,9 +2404,9 @@ export function Viewer(props: Props) {
     // (at the scale the whole measurement is worked out at - its first point's: laid out at the last
     // point's, a typed 2 m across a viewport's edge added 10 m to the total)
     const sc = scaleFor(d.page, d.kind === 'two' ? d.a : d.pts[0]);
-    if (!sc) { P.current.onEvent({ type: 'status', text: 'Set the scale first (Measure > Scale or Calibrate) – then lengths can be typed.' }); return; }
-    const v = parseTypedLength(t, sc.imperial);
-    if (!v) { P.current.onEvent({ type: 'status', text: `"${t}" isn't a length – for example 4200, 4.2 or 4200mm.` }); return; }
+    if (!sc) { P.current.onEvent({ type: 'status', text: t('Set the scale first (Measure > Scale or Calibrate) – then lengths can be typed.') }); return; }
+    const v = parseTypedLength(typed, sc.imperial);
+    if (!v) { P.current.onEvent({ type: 'status', text: t('"{typed}" isn\'t a length – for example 4200, 4.2 or 4200mm.', { typed }) }); return; }
     let ux = toward[0] - last[0], uy = toward[1] - last[1];
     const L = Math.hypot(ux, uy);
     if (L * zRef.current < 1) { ux = 1; uy = 0; } else { ux /= L; uy /= L; }
@@ -2408,7 +2414,7 @@ export function Viewer(props: Props) {
     const per = sc.k * Math.hypot(ux, uy * yRatio(sc));
     const q: Pt = [last[0] + (ux * v.m) / per, last[1] + (uy * v.m) / per];
     const pg = pages[d.page];
-    if (pg && (q[0] < -0.5 || q[1] < -0.5 || q[0] > pg.w + 0.5 || q[1] > pg.h + 0.5)) { P.current.onEvent({ type: 'status', text: 'That length runs off the page – point the other way, or type less.' }); return; }
+    if (pg && (q[0] < -0.5 || q[1] < -0.5 || q[0] > pg.w + 0.5 || q[1] > pg.h + 0.5)) { P.current.onEvent({ type: 'status', text: t('That length runs off the page – point the other way, or type less.') }); return; }
     setTyped('');
     setTip(null);
     if (d.kind === 'two') { await finishDraft({ ...d, b: q, clicked: true }); return; }
@@ -2447,12 +2453,12 @@ export function Viewer(props: Props) {
 
   useEffect(() => {
     const down = async (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const el = e.target as HTMLElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
       if (document.querySelector('.scrim')) return;
       const pr = P.current;
       // (Space on a button presses the button - only the page itself pans with it)
-      if (e.key === ' ' && !e.repeat) { if (t && t.closest?.('button, a, [role="button"], [role="menuitem"], summary, label')) return; setSpace(true); e.preventDefault(); return; }
+      if (e.key === ' ' && !e.repeat) { if (el && el.closest?.('button, a, [role="button"], [role="menuitem"], summary, label')) return; setSpace(true); e.preventDefault(); return; }
       if (e.key === 'Escape') {
         // (pencil strokes already drawn are kept - Escape within a moment of a stroke lost it)
         if (draft?.kind === 'ink' && !btnDown.current) { void flushInk().catch(showErr); setTip(null); return; }
@@ -2469,7 +2475,7 @@ export function Viewer(props: Props) {
       // Enter / F2 on a selected text box: type in it - not while it is being typed in (the text
       // stored before was put back over what was typed), and Enter on a focused button presses
       // that button (it opened the text box instead)
-      const onButton = !!t?.closest?.('button, a, [role="button"], [role="menuitem"], summary, label');
+      const onButton = !!el?.closest?.('button, a, [role="button"], [role="menuitem"], summary, label');
       if ((e.key === 'Enter' || e.key === 'F2') && !draft && pr.sel.length === 1 && !editorNow.current && !(e.key === 'Enter' && onButton)) {
         const a = (annotsNow.current[pr.sel[0].page] || []).find((x) => x.id === pr.sel[0].id);
         if (a?.type === 'FreeText') { e.preventDefault(); openFreeEditor(a); return; }
@@ -2489,13 +2495,13 @@ export function Viewer(props: Props) {
           };
           let last = countMade.current.pop();
           while (last && !(await there(last))) last = countMade.current.pop();
-          if (last) { await doc.remove([last]).catch(() => 0); countMemo.current = null; pr.onEvent({ type: 'status', text: 'Last count mark taken back.' }); }
+          if (last) { await doc.remove([last]).catch(() => 0); countMemo.current = null; pr.onEvent({ type: 'status', text: t('Last count mark taken back.') }); }
         });
         countChain.current = job.catch(() => {});
         await job.catch(() => {});
         return;
       }
-      if (e.shiftKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'c' && draft?.kind === 'poly') { e.preventDefault(); closeDraft(); return; }
+      if (e.shiftKey && !e.ctrlKey && !e.altKey && latinKey(e) === 'c' && draft?.kind === 'poly') { e.preventDefault(); closeDraft(); return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && pr.sel.length && !pr.readOnly) {
         e.preventDefault();
         let n = 0;
@@ -2505,7 +2511,7 @@ export function Viewer(props: Props) {
           // (asked fresh from the engine: the page's list here may not show a lock made a moment ago)
           const all = await doc.allAnnots();
           pr.setSel(pr.sel.filter((x) => all.some((a) => a.page === x.page && a.id === x.id)));
-          pr.onEvent({ type: 'status', text: 'Locked markups were not deleted – unlock them first.' });
+          pr.onEvent({ type: 'status', text: t('Locked markups were not deleted – unlock them first.') });
         } else pr.setSel([]);
         return;
       }
@@ -2522,15 +2528,15 @@ export function Viewer(props: Props) {
         if (cx || cy) await moveAndRelabel(items, cx, cy).catch((err) => pr.onEvent({ type: 'error', text: String((err as Error).message || err) }));
         return;
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 'c' && textSel) { e.preventDefault(); void copyText().catch(showErr); return; }
+      if (e.ctrlKey && latinKey(e) === 'c' && textSel) { e.preventDefault(); void copyText().catch(showErr); return; }
       if (e.ctrlKey && !e.altKey && !pr.readOnly) {
-        const k = e.key.toLowerCase();
+        const k = latinKey(e);
         if (k === 'c' && pr.sel.length) { e.preventDefault(); await copyMarkups(false); return; }
         if (k === 'x' && pr.sel.length) { e.preventDefault(); await copyMarkups(true); return; }
         if (k === 'd' && pr.sel.length) { e.preventDefault(); await duplicate(); return; }
         if (k === 'v' && markClip.cur && !pr.readOnly) { e.preventDefault(); await pasteMarkups(); return; }
       }
-      if (e.ctrlKey && e.key.toLowerCase() === 'a' && pr.tool === 'select') {
+      if (e.ctrlKey && latinKey(e) === 'a' && pr.tool === 'select') {
         e.preventDefault();
         const pg = curPage();
         pr.setSel((annots[pg] || []).filter((a) => a.irt == null && a.type !== 'Widget').map((a) => ({ page: pg, id: a.id })));
@@ -2651,7 +2657,7 @@ export function Viewer(props: Props) {
       const shaped = !a.locked && ((a.line && !a.callout) || a.vertices);
       if (!shaped) out.push(<polygon key={k('s' + a.id)} points={corners.map((p) => p.join(',')).join(' ')} className={a.locked ? 'selbox locked' : 'selbox'} strokeWidth={sw * 1.5} strokeDasharray={a.locked ? dashArr : undefined} />);
       else out.push(<polygon key={k('s' + a.id)} points={corners.map((p) => p.join(',')).join(' ')} className="selbox nobox" strokeWidth={0} />);
-      if (a.locked) { out.push(<text key={k('lk' + a.id)} x={corners[1][0]} y={corners[1][1] - 4 * sw} fontSize={11 * sw} className="lockt" textAnchor="end">locked</text>); continue; }
+      if (a.locked) { out.push(<text key={k('lk' + a.id)} x={corners[1][0]} y={corners[1][1] - 4 * sw} fontSize={11 * sw} className="lockt" textAnchor="end">{t('locked')}</text>); continue; }
       const H = (p: Pt, key: string, cls = 'hd') => <rect key={k(key)} x={p[0] - 4 * sw} y={p[1] - 4 * sw} width={8 * sw} height={8 * sw} className={cls} strokeWidth={sw} />;
       if (a.line && !a.callout) {
         const pts = drag?.mode === 'vertex' && drag.id === a.id ? vertexPts(a, drag.index, drag.cur, 'l') : a.line;
@@ -2819,11 +2825,11 @@ export function Viewer(props: Props) {
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
     return (
       <div className="drawbar" style={{ left: vp.left + vp.w / 2, top: vp.top + vp.h - (tool === 'm-area' || tool === 'm-perimeter' ? 100 : 52) }} onPointerDown={stop} onPointerUp={stop} onDoubleClick={stop} onMouseDown={(e) => e.preventDefault()}>
-        <span className="db-v">{live || `${n} point${n === 1 ? '' : 's'}`}</span>
-        <button title="Take back the last point (Ctrl+Z / Backspace) - Ctrl+Y puts it back" onClick={() => undoPoint()}>Undo point</button>
-        {tool !== 'm-angle' && <button title="Close the shape (Shift+C)" disabled={draft.pts.length < (closedTool ? 3 : 2)} onClick={() => closeDraft()}>Close</button>}
-        <button className="primary" title="Finish (Enter, double-click or right-click)" disabled={!enough} onClick={() => void finishDraft(draft).catch(showErr)}>Finish</button>
-        <button title="Cancel (Esc) - Ctrl+Z brings it back" onClick={() => cancelDraft()}>Cancel</button>
+        <span className="db-v">{live || tn(n, '{n} point', '{n} points')}</span>
+        <button title={t('Take back the last point (Ctrl+Z / Backspace) - Ctrl+Y puts it back')} onClick={() => undoPoint()}>{t('Undo point')}</button>
+        {tool !== 'm-angle' && <button title={t('Close the shape (Shift+C)')} disabled={draft.pts.length < (closedTool ? 3 : 2)} onClick={() => closeDraft()}>{t('Close')}</button>}
+        <button className="primary" title={t('Finish (Enter, double-click or right-click)')} disabled={!enough} onClick={() => void finishDraft(draft).catch(showErr)}>{t('Finish')}</button>
+        <button title={t('Cancel (Esc) - Ctrl+Z brings it back')} onClick={() => cancelDraft()}>{t('Cancel')}</button>
       </div>
     );
   };
@@ -2841,7 +2847,7 @@ export function Viewer(props: Props) {
     const keys = (e: React.KeyboardEvent) => {
       // the app's own shortcuts still work while typing (save / close / print / open / next tab):
       // saving and closing put the text in first
-      const k = e.key.toLowerCase();
+      const k = latinKey(e);
       if ((e.ctrlKey || e.metaKey) && ['s', 'w', 'o', 'p', 'tab', 'f4'].includes(k)) return;
       e.stopPropagation();
       // Escape: done (what was typed is kept; a new box nobody typed in goes away)
@@ -2856,6 +2862,8 @@ export function Viewer(props: Props) {
       return <input autoFocus dir="auto" className="ed line" style={{ ...style, fontFamily: l.mono ? 'Consolas, monospace' : l.serif ? '"Times New Roman", serif' : 'Arial, Helvetica, sans-serif', fontWeight: l.bold ? 700 : 400, fontStyle: l.italic ? 'italic' : 'normal', width: Math.max((r[2] - r[0]) * z + 40, 120) }} value={editor.value} onChange={(e) => set(e.target.value)} onKeyDown={keys} onBlur={() => void commitEditor(editor)} />;
     }
     // (a field that takes so many characters (its /MaxLen): no more can be typed)
+    // (a password field: dots while it is typed, as in any program - D4)
+    if (editor.kind === 'field' && editor.password) return <input type="password" autoFocus className="ed field" style={{ ...style, fontFamily: 'Arial, Helvetica, sans-serif' }} value={editor.value} maxLength={editor.maxLen || undefined} onChange={(e) => set(e.target.value)} onKeyDown={keys} onBlur={() => { if (!blurByViewer.current) void commitEditor(editor); }} />;
     if (editor.kind === 'field') return <textarea autoFocus className="ed field" style={{ ...style, fontFamily: 'Arial, Helvetica, sans-serif' }} value={editor.value} maxLength={editor.maxLen || undefined} onChange={(e) => set(e.target.value)} onKeyDown={keys} onBlur={() => { if (!blurByViewer.current) void commitEditor(editor); }} />;
     // a text box / callout / typewriter: typed in place, in its own font, size, colour and
     // alignment, with a small bar of text settings above it; the frame stays draggable
@@ -2884,7 +2892,7 @@ export function Viewer(props: Props) {
       if (runs && !runs.some((x) => Object.keys(x).length > 1)) runs = undefined;
       setEditor((cur) => (cur ? { ...cur, ...(live ? { value: live.text } : {}), runs, size: font.size, color: css(font.color), fontColor: font.color, family: font.family, bold: font.bold, italic: font.italic, align: patch.align ?? cur.align } : cur));
       try {
-        const r = await doc.update([{ page: editor.page, id: editor.id!, patch: patch.align != null ? { quadding: patch.align } : { font } }], 'Text style');
+        const r = await doc.update([{ page: editor.page, id: editor.id!, patch: patch.align != null ? { quadding: patch.align } : { font } }], nt('Text style'));
         if (r[0]) setAnnots((x) => ({ ...x, [editor.page]: (x[editor.page] || []).map((y) => (y.id === r[0].id ? r[0] : y)) }));
       } catch (err) { P.current.onEvent({ type: 'error', text: String((err as Error).message || err) }); }
     };
@@ -2896,7 +2904,7 @@ export function Viewer(props: Props) {
     // (underline has no whole-box setting in PDF: all of the text is underlined)
     const setUnder = (v: boolean) => fmt({ u: v || undefined }, () => richApi.current?.formatAll({ u: v || undefined }));
     const freeKeys = (e: React.KeyboardEvent) => {
-      const k = e.key.toLowerCase();
+      const k = latinKey(e);
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'b' || k === 'i' || k === 'u')) {
         e.preventDefault(); e.stopPropagation();
         if (k === 'b') setBold(shown.bold !== true);
@@ -2923,19 +2931,19 @@ export function Viewer(props: Props) {
         <div className="edbar" ref={edbarRef} data-above={top < 4 ? undefined : '1'} style={{ left: bx, top: top < 4 ? by1 + 8 : top }} onMouseDown={(e) => e.preventDefault()}>
           {/* (custom drop-downs: a <select> here never opened - the bar stops mousedown so the
               text being typed keeps the keyboard) */}
-          <FontPick value={shown.family ?? editor.family} mixed={!!edStyle && shown.family === undefined} onChange={(f) => fmt({ f }, () => void restyle({ family: f }))} />
+          <FontPick text={editor.value} value={shown.family ?? editor.family} mixed={!!edStyle && shown.family === undefined} onChange={(f) => fmt({ f }, () => void restyle({ family: f }))} />
           <BoldItalic bold={shown.bold === true} italic={shown.italic === true} underline={shown.underline === true}
             onChange={(p) => { if (p.bold !== undefined) setBold(p.bold); else if (p.italic !== undefined) setItalic(p.italic); else if (p.underline !== undefined) setUnder(p.underline); }} />
           <SizePick value={shown.size ?? editor.size} mixed={!!edStyle && shown.size === undefined} onChange={(n) => fmt({ s: n }, () => void restyle({ size: n }))} />
           <span className="sep" />
-          {colors.map((c, i) => <button key={i} className={'sw' + (shown.color && css(c) === shownColor ? ' on' : '')} style={{ background: css(c) }} title="Text colour" onClick={() => fmt({ c }, () => void restyle({ color: c }))} />)}
+          {colors.map((c, i) => <button key={i} className={'sw' + (shown.color && css(c) === shownColor ? ' on' : '')} style={{ background: css(c) }} title={t('Text colour')} onClick={() => fmt({ c }, () => void restyle({ color: c }))} />)}
           <span className="sep" />
-          {(['left', 'centre', 'right'] as const).map((n, i) => <button key={n} className={'al' + ((editor.align ?? 0) === i ? ' on' : '')} title={'Align ' + n} onClick={() => void restyle({ align: i })}><span className={'al-' + i} /></button>)}
+          {([t('Align left'), t('Align centre'), t('Align right')]).map((ti, i) => <button key={i} className={'al' + (sitsAt(editor.align ?? 0, editor.value) === i ? ' on' : '')} title={ti} onClick={() => void restyle({ align: i })}><span className={'al-' + i} /></button>)}
           <span className="sep" />
-          <button className="done" title="Finish (Ctrl+Enter)" onClick={() => void commitEditor(editor, false, true)}>Done</button>
+          <button className="done" title={t('Finish (Ctrl+Enter)')} onClick={() => void commitEditor(editor, false, true)}>{t('Done')}</button>
         </div>
         <RichBox key={editor.id ?? -1} apiRef={richApi} elRef={edRef} className={'ed rich ' + editor.kind}
-          value={editor.value} runs={editor.runs} base={base} placeholder={editor.isNew ? 'Type here' : ''}
+          value={editor.value} runs={editor.runs} base={base} placeholder={editor.isNew ? t('Type here') : ''}
           style={{
             ...style,
             ...(editor.auto ? { width: 'max-content', height: undefined } : { height: undefined, minHeight: style.height }),
@@ -2957,6 +2965,9 @@ export function Viewer(props: Props) {
   return (
     <div
       ref={scroller}
+      // (the page is an island that stays left to right in a right-to-left window: pointer maths and
+      // scroll positions as they are - PLAN-I18N 2.3)
+      dir="ltr"
       className={'viewer' + (space || drag?.mode === 'pan' ? ' panning' : '')}
       tabIndex={0}
       onPointerDown={(e) => void onPointerDown(e).catch(showErr)}
@@ -2998,9 +3009,9 @@ export function Viewer(props: Props) {
         })}
         {editorEl()}
       </div>
-      {tip && <div className="vtip" style={{ left: tip.x + (scroller.current?.scrollLeft ?? 0), top: tip.y + (scroller.current?.scrollTop ?? 0) }}>{tip.text}{snapMark && <span className="vtip-snap">{'  · ' + snapMark.k}</span>}</div>}
+      {tip && <div className="vtip" style={{ left: tip.x + (scroller.current?.scrollLeft ?? 0), top: tip.y + (scroller.current?.scrollTop ?? 0) }}>{tip.text}{snapMark && <span className="vtip-snap">{'  · ' + td(snapMark.k)}</span>}</div>}
       {drawBar()}
-      {snapMark && !tip && <div className="vtip snapk" style={{ left: leftOf(snapMark.page) + snapMark.p[0] * z + 12, top: tops[snapMark.page] + snapMark.p[1] * z + 12 }}>{snapMark.k}</div>}
+      {snapMark && !tip && <div className="vtip snapk" style={{ left: leftOf(snapMark.page) + snapMark.p[0] * z + 12, top: tops[snapMark.page] + snapMark.p[1] * z + 12 }}>{td(snapMark.k)}</div>}
       <div ref={xhH} className="xhair h" />
       <div ref={xhV} className="xhair v" />
       <canvas ref={loupeRef} className="loupe" />

@@ -22,6 +22,8 @@ const KNOWN: Record<string, string> = {
   symbol: 'Symbol', opensymbol: 'Symbol', symbolmt: 'Symbol', wingdings: 'Wingdings', wingdingsregular: 'Wingdings', zapfdingbats: 'Wingdings',
   simplifiedarabic: 'Simplified Arabic', traditionalarabic: 'Traditional Arabic', arabictypesetting: 'Arabic Typesetting', sakkalmajalla: 'Sakkal Majalla',
   andalus: 'Andalus', akhbarmt: 'Akhbar MT', dubai: 'Dubai', dubaimedium: 'Dubai Medium', amiri: 'Arial', notonaskharabic: 'Arial', notosansarabic: 'Arial',
+  // (a font every Windows has; the app's own is not installed there)
+  notosansmalayalam: 'Nirmala UI', nirmalaui: 'Nirmala UI',
 };
 
 const BOLD = /(bold|black|heavy|semibold|demibold|demi|extrabold|ultrabold|^bd$|bdit|^sb$)/i;

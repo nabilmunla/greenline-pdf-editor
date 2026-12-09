@@ -5,6 +5,7 @@
 // (HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows: "<printer name>,winspool,Ne01:") -
 // also when "Let Windows manage my default printer" changes it (GetDefaultPrinter reads the same).
 'use strict';
+const i18n = require('./i18n.cjs');
 const KEY = 'HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows';
 
 /** the printer name from `reg query <KEY> /v Device` output ('' if none) - a printer name can't
@@ -75,7 +76,7 @@ function mediaSizeFor(wPt, hPt) {
 // on; the panel still sets paper, copies, sides and colour. rundll32 printui.dll,PrintUIEntry /e is
 // Windows' own way to open it; it returns when the window closes.
 function openPrefs(name) {
-  if (process.platform !== 'win32') return Promise.resolve({ ok: false, reason: 'Windows only' });
+  if (process.platform !== 'win32') return Promise.resolve({ ok: false, reason: i18n.t('Windows only') });
   const exe = require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
   return new Promise((res) => {
     const t0 = Date.now();

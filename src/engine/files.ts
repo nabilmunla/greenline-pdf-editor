@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { t } from '../i18n';
 
 /** mtime: the base file as it was when the changes (delta) were written against it - a file saved
  *  over in between is refused (its start is not what the changes belong to) */
@@ -46,10 +47,10 @@ export class VFile implements Reader {
       const full = st.size;
       this.opened = { size: st.size, mtime: st.mtimeMs };
       this.tail = tailAt(a, st.size);
-      if (src.delta && src.mtime != null && Math.abs(st.mtimeMs - src.mtime) > 1) throw new Error('The file was changed meanwhile');
+      if (src.delta && src.mtime != null && Math.abs(st.mtimeMs - src.mtime) > 1) throw new Error(t('The file was changed meanwhile'));
       // (a base shorter than the changes were written against: something else was saved there -
       // the changes would be spliced in at the wrong place)
-      if (src.delta && src.size != null && full < src.size) throw new Error('The file was changed meanwhile');
+      if (src.delta && src.size != null && full < src.size) throw new Error(t('The file was changed meanwhile'));
       const baseLen = src.delta ? Math.min(full, src.size ?? full) : full;
       this.parts.push({ fd: a, start: 0, len: baseLen });
       let at = baseLen;
@@ -65,7 +66,7 @@ export class VFile implements Reader {
         const f = fs.openSync(x.path, 'r');
         fds.push(f);
         // (a part shorter than said: the copy is broken - refused, as a changed base is)
-        if (fs.fstatSync(f).size < x.size) throw new Error('A drawing part is missing (' + path.basename(x.path) + ')');
+        if (fs.fstatSync(f).size < x.size) throw new Error(t('A drawing part is missing ({name})', { name: path.basename(x.path) }));
         this.parts.push({ fd: f, start: at, len: x.size });
         at += x.size;
       }

@@ -70,6 +70,21 @@ r = reports().find((x) => x.kind === 'problem');
 ok(!!r && /highlight jumped/.test(r.text) && r.openFiles === 1, 'the report is in the folder with the words');
 ok(r && r.screenshot && existsSync(join(RDIR, r.screenshot)) && readFileSync(join(RDIR, r.screenshot)).subarray(1, 4).toString() === 'PNG', 'and the picture next to it (' + (r && r.screenshot) + ')');
 ok(!readdirSync(RDIR).some((n) => n.endsWith('.tmp')), 'no half-written files left');
+// 5b. "Need another language? Ask for it." (PLAN-I18N 2.6): Report a problem as a language request -
+// the company file carries the request as fields, its text starts with the fixed English line, no log
+await win.evaluate(() => window.__gcc.dialog({ k: 'report', shot: null, lang: true }));
+await win.locator('.modal input.lang-req').waitFor({ timeout: 5000 }).catch(() => {});
+ok(await win.locator('.modal input.lang-req').count() === 1 && await win.locator('.modal .report-shot').count() === 0, 'the language request: one box, no picture');
+// (the company build's file carries the Windows user name and the PC name: the form says so - PLAN-I18N A27)
+const hint = await win.locator('.modal .hint').last().textContent();
+ok(/user name/.test(hint) && /PC name/.test(hint) && !/anonym/i.test(hint), 'the form says what goes with it in this build: ' + hint);
+await win.locator('.modal input.lang-req').fill('Urdu');
+await win.locator('.modal textarea').fill('For the site team.');
+await win.locator('.modal .btn.primary').click();
+await win.locator('.toast', { hasText: 'Thank you' }).waitFor({ timeout: 8000 }).catch(() => {});
+r = reports().find((x) => x.request === 'language');
+ok(!!r && r.language === 'Urdu' && r.text.split('\n')[0] === 'Language request: Urdu' && /site team/.test(r.text), 'the request is in the reports folder: ' + (r && r.text.split('\n')[0]));
+ok(r && !r.log && !r.screenshot, 'with no log and no picture');
 await app.close().catch(() => {});
 
 // 6. away from the server: kept on the PC, sent later

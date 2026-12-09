@@ -70,7 +70,7 @@ test('page lists: each page once, in the order typed; nothing for a list with no
   assert.deepEqual(parseRanges('3,2,1', 10), [2, 1, 0]);
   assert.deepEqual(parseRanges('5-', 7), [4, 5, 6]);
   assert.deepEqual(parseRanges('99', 20), []);
-  assert.deepEqual(parseRanges('1–5', 20), [], 'a long dash is not a range');
+  assert.deepEqual(parseRanges('1–5', 20), [0, 1, 2, 3, 4], 'a long dash is a dash too (PLAN-I18N C7; up to 0.14.3 it gave nothing)');
 });
 
 test('typed numbers: decimal comma, no Infinity', () => {
@@ -172,8 +172,8 @@ test('Numbers & headers: page and Bates numbers are drawn at the size chosen (no
   const src = readFileSync(new URL('../src/ui/Dialogs.tsx', import.meta.url), 'utf8');
   const fn = src.slice(src.indexOf('function buildMarks'), src.indexOf('if (f.wm && f.wmText.trim())'));
   assert.doesNotMatch(fn, /Math\.max\(f\.hfSize/);
-  assert.match(fn, /if \(f\.numbers\) t\(f\.numFormat, f\.numPos\);/);
-  assert.match(fn, /t\('\{bates\}', f\.batesPos, f\.hfSize,/);
+  assert.match(fn, /if \(f\.numbers\) tx\(f\.numFormat, f\.numPos\);/);
+  assert.match(fn, /tx\('\{bates\}', f\.batesPos, f\.hfSize,/);
 });
 
 test('Bookmarks: a change made while the last one is still being written says so instead of being dropped silently', async () => {

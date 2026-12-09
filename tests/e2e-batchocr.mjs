@@ -19,7 +19,7 @@ await win.evaluate(() => localStorage.setItem('ocr-engines', '2'));
 await win.locator('.rtab', { hasText: 'Batch' }).click();
 await win.locator('.ribbon .rb', { hasText: /searchable/i }).click();
 await win.locator('.modal button', { hasText: 'Add files' }).click();
-await win.locator('.modal select').first().selectOption('eng');
+for (const l of ['ara', 'mal', 'rus']) await win.locator(`.modal [data-ocr-langs] input[value="${l}"]`).setChecked(false);
 const t = Date.now();
 await win.locator('.modal button', { hasText: 'Start' }).click();
 await win.waitForFunction(() => [...document.querySelectorAll('.modal .res')].filter((e) => /done|nothing|failed/.test(e.textContent)).length === 2, null, { timeout: 600000, polling: 300 });

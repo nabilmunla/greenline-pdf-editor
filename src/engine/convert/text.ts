@@ -9,7 +9,7 @@ export function plainWord(w: Word): string {
   if (!w.g.some((g) => g.va === 1)) return w.text;
   let s = '';
   // (after a letter - m2, mm4 - or a power of ten: "x 10" with a raised 4 is x 10⁴, not x 104)
-  for (const g of w.g) s += g.va === 1 && SUP[g.c] && (/[a-zA-Z)]/.test(s.slice(-1)) || /^(10|[⁰-⁹⁺⁻¹²³]*10[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*)$/.test(s)) ? SUP[g.c] : g.c;
+  for (const g of w.g) s += g.va === 1 && SUP[g.c] && (/[a-zA-ZЀ-ӿ؀-ۿ)]/.test(s.slice(-1)) || /^(10|[⁰-⁹⁺⁻¹²³]*10[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*)$/.test(s)) ? SUP[g.c] : g.c;
   return s;
 }
 /** a word that is only raised digits ("x 10" then a small 4 set apart): goes onto the word before */
@@ -18,7 +18,7 @@ const raisedOnly = (w: Word) => w.g.length > 0 && w.g.every((g) => g.va === 1 &&
 function lineText(ws: Word[]): string {
   let s = '';
   for (const w of ws) {
-    if (s && raisedOnly(w) && /(?:^|\s)10$|[a-zA-Z)]$/.test(s)) { for (const g of w.g) s += SUP[g.c]; continue; }
+    if (s && raisedOnly(w) && /(?:^|\s)10$|[a-zA-ZЀ-ӿ؀-ۿ)]$/.test(s)) { for (const g of w.g) s += SUP[g.c]; continue; }
     s += (s ? ' ' : '') + plainWord(w);
   }
   return s;
@@ -32,7 +32,7 @@ export function linesText(lines: Word[][], join: string): string {
   for (const p of parts) {
     if (!s) { s = p; continue; }
     // "cement-" + "sand": keep the hyphen, no space
-    if (/[A-Za-z]-$/.test(s) && /^[a-z]/.test(p)) s += p;
+    if (/[A-Za-zЀ-ӿ]-$/.test(s) && /^[a-zа-џ]/.test(p)) s += p;
     else s += ' ' + p;
   }
   return s;
@@ -116,7 +116,7 @@ export function usesDecimalComma(texts: string[]): boolean {
 /** OCR misreads in a number column: O -> 0, l/I -> 1, S -> 5 (only when that makes a number).
  *  `comma`: the file writes decimals with a comma - the mark put back is a comma (0.14.3 fix) */
 export function fixOcrNumber(s: string, dec2 = false, comma = false): string {
-  if (!/\d/.test(s) || /[a-z]{3,}/i.test(s)) return s;
+  if (!/\d/.test(s) || /[a-zЀ-ӿ؀-ۿ]{3,}/i.test(s)) return s;
   let t = s.replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/S(?=\d)|(?<=\d)S/g, '5').replace(/\s+(?=[\d,.]*$)/g, '');
   // the decimal point is the smallest mark on the page and OCR loses it: in a column printed with
   // two decimals, "2,13400" and "44100" are 2,134.00 and 441.00 (2.134,00 and 441,00 with commas)

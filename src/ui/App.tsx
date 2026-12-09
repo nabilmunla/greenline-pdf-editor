@@ -3,7 +3,7 @@ import { exportRunning, type ExportFormat } from './ExportDlg';
 import { loadFonts } from './fontlist';
 import { lockedBigNotice } from './bigLocked';
 import { UpdateCard, useUpdates } from './Updates';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gcc, baseName, dirName, joinPath, type AppInfo, type Recovery, type TabMove, type UpdatedInfo, type GatherResult } from './api';
 import { startEngines, rendererFor, renderers, mu, editor as editWorker, batcher, muBatch, pinCount, pinLog, type StuckNotice, type MemoryAsk } from './engines';
 import { PdfDoc, replaceRecovery, onCrash, wasPlannedRestart, wasStuckRestart, plannedRestartLostWork, restartEditingEngine, type Scale } from './doc';
@@ -14,16 +14,17 @@ import { Ribbon, TAB_NAMES, type RibbonTab, type RibbonCmd } from './Ribbon';
 import { ToolSearch, type ExtraCmd, type FoundCmd } from './ToolSearch';
 import { AiPanel, forgetAiFor, type AiSettings } from './AiPanel';
 import { SidePanel, forgetThumbScroll, type SideKind } from './Side';
+import { LangChooser } from './Lang';
 import { PropsPanel, panelEditsDone } from './PropsPanel';
 import { Ico } from './icons';
 import { type Toast } from './Modal';
 import { TOOLS, toolStyle, MEASURE_TOOLS, HOW_HINT, type ToolId, type Style, type MeasureHow } from './tools';
-import { BUILTIN_STAMPS, fillFields, designSize, dataUrlToBytes, type StampDef } from './stamps';
+import { builtinStamps, stampWords, fillFields, designSize, dataUrlToBytes, type StampDef, type StampWords } from './stamps';
 import type { ScanSource } from './StampScan';
 import { STANDARD_SCALES, PT_M, dist, fmtLen, scaleText, type MeasureFmt } from './geom';
 import { measureNumber, perimeterNumber, bySheetTable, measureRow, headRow, MEASURE_HEAD, MEASURE_WIDTHS } from './measurexl';
 import { charsToWords, wordsToTable, toTsv, toHtml } from './table';
-import { ocrPage, type OcrLang } from './ocr';
+import { ocrPage, ocrLangOf, type OcrLang } from './ocr';
 import { writeXlsx } from './xlsxwrite';
 import * as D from './Dialogs';
 import { dragged, dropPages, pagesLabel } from './pagedrag';
@@ -31,6 +32,8 @@ import { followPages, cleanSettings } from './pagesel';
 import { copyTargetRefused, setPathPlatform } from './dlgutil';
 import type { Pt, Rect, AnnotData, AnnotSpec } from '../engine/mu';
 import { APP_NAME, WORD_LEAD, WORD_REST } from './brand';
+import { t, tn, nt, td, fmtDateTime, latinKey, dir, iso } from '../i18n';
+import { T } from '../i18n/T';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 const resolveTheme = (m: ThemeMode) => (m !== 'system' ? m : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -43,10 +46,14 @@ export interface Settings {
   /** how an Area / Perimeter is drawn: corners, a rectangle, a circle */
   measureHow?: MeasureHow;
   reopenAfterRestart?: string[] | null;
+  /** the interface language chosen (PLAN-I18N 2.6): absent until chosen or dismissed - then the chooser shows */
+  uiLang?: string;
   author?: string;
   theme?: ThemeMode;
   styles?: Partial<Record<ToolId, Partial<Style>>>;
   stamps?: StampDef[];
+  /** what the ready-made stamps say in the PDF: English or the interface language (not set: the interface's) */
+  stampWords?: StampWords;
   signatures?: { id: string; image: string; w: number; h: number }[];
   chest?: ChestItem[];
   recent?: string[];
@@ -105,7 +112,7 @@ export type Dialog =
   | { k: 'moved' }
   | { k: 'whatsnew'; back?: boolean }
   | { k: 'licences' }
-  | { k: 'report'; shot: string | null }
+  | { k: 'report'; shot: string | null; /** a language request (PLAN-I18N 2.6), not a problem */ lang?: boolean }
   | { k: 'ai-keys' }
   | { k: 'crop'; page: number; rect: Rect }
   | { k: 'table'; rows: string[][]; page: number; rect: Rect; docId: string }
@@ -124,6 +131,8 @@ const closing = new Set<Promise<unknown>>();
 
 export function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
+  // the first-start language chooser (PLAN-I18N 2.6): until a language is chosen or it is dismissed
+  const [langAsk, setLangAsk] = useState(false);
   const [settings, setSettingsState] = useState<Settings>({});
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState('');
@@ -162,11 +171,11 @@ export function App() {
   const combineFiles = (files: string[], trees: GatherResult[] = []) => {
     const d = dialogRef.current;
     const withPdfs = trees.filter((t) => t.count > 0);
-    if (trees.length && !withPdfs.length && !files.length) { toast(trees.length === 1 ? 'No PDFs in that folder (or in its sub-folders).' : 'No PDFs in those folders.', 'info', undefined, 8000); return; }
+    if (trees.length && !withPdfs.length && !files.length) { toast(trees.length === 1 ? t('No PDFs in that folder (or in its sub-folders).') : t('No PDFs in those folders.'), 'info', undefined, 8000); return; }
     if (d?.k === 'merge') { toMerge(files, withPdfs, 0); return; }
     if (d) {
       const n = files.length + withPdfs.reduce((s, t) => s + t.count, 0);
-      if (n) toast(`Combine: ${n} file${n === 1 ? '' : 's'} from Explorer – the Merge dialog opens when this dialog is closed.`, 'info', undefined, 8000);
+      if (n) toast(tn(n, 'Combine: {n} file from Explorer – the Merge dialog opens when this dialog is closed.', 'Combine: {n} files from Explorer – the Merge dialog opens when this dialog is closed.'), 'info', undefined, 8000);
       combineWaiting.current.push(...files);
       combineTrees.current.push(...withPdfs);
       return;
@@ -242,7 +251,9 @@ export function App() {
   // (tests: a tab dropped at a screen point, as a drag out of the strip ends)
   const moveRef = useRef<(id: string, x: number, y: number) => Promise<void>>(async () => {});
   moveRef.current = async (id, x, y) => { const d = docsRef.current.find((k) => k.id === id); if (d) await moveTab(d, await gcc.tabTarget(x, y), x, y); };
-  useEffect(() => { (window as unknown as { __gcc: unknown }).__gcc = { moveTo: (id: string, x: number, y: number) => moveRef.current(id, x, y), docs: () => docsRef.current, active: () => docsRef.current.find((d) => d.id === activeRef.current) || null, viewer: () => viewer.current, tiles, pinCount, pinLog, engines: { mu, renderers, editor: editWorker, batcher, muBatch }, ocr: (lang: OcrLang) => { const d = docsRef.current.find((x) => x.id === activeRef.current)!; return ocrPage(d.id, 0, d.pages[0].w, d.pages[0].h, { lang }); } }; }, []);
+  useEffect(() => { (window as unknown as { __gcc: unknown }).__gcc = { moveTo: (id: string, x: number, y: number) => moveRef.current(id, x, y), docs: () => docsRef.current, active: () => docsRef.current.find((d) => d.id === activeRef.current) || null, viewer: () => viewer.current, tiles, pinCount, pinLog, engines: { mu, renderers, editor: editWorker, batcher, muBatch }, ocr: (lang: OcrLang) => { const d = docsRef.current.find((x) => x.id === activeRef.current)!; return ocrPage(d.id, 0, d.pages[0].w, d.pages[0].h, { lang }); },
+    // (the layout check, tests/e2e-i18n-layout.mjs: every screen reached the same way in every language)
+    dialog: (d: Dialog | null) => setDialog(d), ribbonTab: (r: RibbonTab) => setRtab(r), side: (s: SideKind | null) => setSide(s), langAsk: (b: boolean) => setLangAsk(b), toastT: (k: string, v: Record<string, unknown>) => toast(td(k, v), 'info', undefined, 60000), toast: (s: string, kind?: Toast['kind']) => toast(s, kind, undefined, 60000) }; }, []);
 
   // ---------------------------------------------------------------- start-up
 
@@ -287,6 +298,7 @@ export function App() {
           })();
         }
         setInfo(i);
+      setLangAsk(!!i.langAsk);
         setSettingsState(s);
         setThemeMode(s.theme || 'system');
         await startEngines();
@@ -306,7 +318,7 @@ export function App() {
     gcc.onOpen((files) => void openPaths(files).catch(fail));
     // another window changed the settings: taken in here, so this window's next write of a whole
     // list (recent files, stamps, signatures, Tool chest) keeps what the other one added or removed
-    gcc.onSettings?.((patch) => setSettingsState((s) => ({ ...s, ...cleanSettings(patch as Partial<Settings>) })));
+    gcc.onSettings?.((patch) => { setSettingsState((s) => ({ ...s, ...cleanSettings(patch as Partial<Settings>) })); if ('uiLang' in patch) setLangAsk(false); });
     gcc.onAdopt((p) => void adopt(p));
     gcc.onTabHover((on) => setDropHere(on));
     // Explorer > Combine with PDF Editor: the Merge dialog with those files (one file: just open it)
@@ -324,7 +336,7 @@ export function App() {
       // (a restart for an update closes everything - "just this file" makes no sense there)
       if (ds.length > 1 && !o.restart) {
         const cur = ds.find((d) => d.id === activeRef.current) || ds[0];
-        const r = await gcc.confirm({ message: `${ds.length} files are open`, detail: 'Close all of them, or just this file?', buttons: ['Close all', `Close only ${cur.name}`, 'Cancel'] });
+        const r = await gcc.confirm({ message: tn(ds.length, '{n} file is open', '{n} files are open'), detail: t('Close all of them, or just this file?'), buttons: [t('Close all'), t('Close only {name}', { name: cur.name }), t('Cancel')] });
         if (r === 2) { gcc.closeCancelled(); return; }
         if (r === 1) { await closeDoc(cur); gcc.closeCancelled(); return; }
       }
@@ -353,7 +365,7 @@ export function App() {
     setSettingsState((s) => ({ ...s, ...patch }));
     return gcc.setSettings(patch as Record<string, unknown>).then(() => true, (e: unknown) => {
       gcc.log('settings: ' + e);
-      toast("Your settings couldn't be saved on this PC (" + String((e as Error)?.message || e) + '). They stay until ' + APP_NAME + ' is closed.', 'err', undefined, 10000);
+      toast(t("Your settings couldn't be saved on this PC ({err}). They stay until {app} is closed.", { err: String((e as Error)?.message || e), app: APP_NAME }), 'err', undefined, 10000);
       return false;
     });
   }, []);
@@ -370,7 +382,7 @@ export function App() {
   const updToast = (id: number, patch: Partial<Toast>) => setToasts((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   // an engine the app gave up on (it kept stopping): said, and left up for a while
   useEffect(() => {
-    const f = (e: Event) => toast(String((e as CustomEvent).detail || 'An engine keeps stopping.'), 'err', undefined, 60000);
+    const f = (e: Event) => toast(String((e as CustomEvent).detail || t('An engine keeps stopping.')), 'err', undefined, 60000);
     window.addEventListener('gcc-engine-gaveup', f);
     return () => window.removeEventListener('gcc-engine-gaveup', f);
   }, [toast]);
@@ -381,11 +393,12 @@ export function App() {
     const over = (e: Event) => setToasts((t) => t.filter((x) => x.key !== String((e as CustomEvent).detail)));
     const f = (e: Event) => {
       const { engine, kind, ms, restart } = (e as CustomEvent<StuckNotice>).detail;
-      const for_ = ms >= 90_000 ? Math.round(ms / 60_000) + ' minutes' : Math.round(ms / 1000) + ' seconds';
-      const text = `The ${engine.toLowerCase()} has not answered for ${for_}. ` + (kind === 'edit'
-        ? 'Restarting it reopens your files from the last automatic copy: changes from the last minute or two and the undo history will be lost.'
-        : 'Restarting it stops the job it is running.');
-      setToasts((t) => [...t.filter((x) => x.key !== engine), { id: toastSeq++, text, kind: 'err', key: engine, actions: [{ label: 'Keep waiting', run: () => {} }, { label: 'Restart it', run: restart }] }]);
+      const for_ = ms >= 90_000 ? tn(Math.round(ms / 60_000), '{n} minute', '{n} minutes') : tn(Math.round(ms / 1000), '{n} second', '{n} seconds');
+      const name = td(engine).toLowerCase();
+      const text = kind === 'edit'
+        ? t('The {engine} has not answered for {time}. Restarting it reopens your files from the last automatic copy: changes from the last minute or two and the undo history will be lost.', { engine: name, time: for_ })
+        : t('The {engine} has not answered for {time}. Restarting it stops the job it is running.', { engine: name, time: for_ });
+      setToasts((cur) => [...cur.filter((x) => x.key !== engine), { id: toastSeq++, text, kind: 'err', key: engine, actions: [{ label: t('Keep waiting'), run: () => {} }, { label: t('Restart it'), run: restart }] }]);
     };
     window.addEventListener('gcc-engine-stuck', f);
     window.addEventListener('gcc-engine-stuck-over', over);
@@ -396,12 +409,12 @@ export function App() {
   // undo history would go. "Not now" leaves a line in the status bar, which asks again when clicked.
   const [memLow, setMemLow] = useState(false);
   const askMemory = useCallback(() => {
-    setToasts((t) => [...t.filter((x) => x.key !== 'memory'), {
+    setToasts((cur) => [...cur.filter((x) => x.key !== 'memory'), {
       id: toastSeq++, kind: 'err', key: 'memory',
-      text: 'The editing engine is nearly out of memory. Restart it now? Your changes are kept; undo starts again.',
+      text: t('The editing engine is nearly out of memory. Restart it now? Your changes are kept; undo starts again.'),
       actions: [
-        { label: 'Restart now', run: () => { restartEditingEngine().then(() => setMemLow(false), (e: unknown) => toast(String((e as Error)?.message || e), 'err', undefined, 12000)); } },
-        { label: 'Not now', run: () => {} },
+        { label: t('Restart now'), run: () => { restartEditingEngine().then(() => setMemLow(false), (e: unknown) => toast(String((e as Error)?.message || e), 'err', undefined, 12000)); } },
+        { label: t('Not now'), run: () => {} },
       ],
     }]);
   }, [toast]);
@@ -431,8 +444,8 @@ export function App() {
     // fields aren't styled from here)
     const now = selItems.filter((a) => sel.some((x) => x.page === a.page && x.id === a.id) && a.type !== 'Redact' && a.type !== 'Widget');
     const list = now.filter((a) => !a.locked);
-    if (!list.length) { if (now.length) toast('Locked – unlock it first.', 'info'); return; }
-    doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: typeof patch === 'function' ? patch(a) : patch })), 'Change style').catch((e) => toast(String((e as Error).message || e), 'err'));
+    if (!list.length) { if (now.length) toast(t('Locked – unlock it first.'), 'info'); return; }
+    doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: typeof patch === 'function' ? patch(a) : patch })), t('Change style')).catch((e) => toast(String((e as Error).message || e), 'err'));
   };
   const endToast = (id: number, text?: string, kind: Toast['kind'] = 'ok') => {
     if (!text) { setToasts((t) => t.filter((x) => x.id !== id)); return; }
@@ -511,7 +524,7 @@ export function App() {
     if (pics.length) {
       // (another window open here: said, not dropped silently)
       const busyWith = dialogRef.current && dialogRef.current.k !== 'fromPictures';
-      if (busyWith) toast(`${pics.length} picture${pics.length === 1 ? '' : 's'} not taken – close the open window first, then drop ${pics.length === 1 ? 'it' : 'them'} again (or File > New from pictures).`, 'info', undefined, 8000);
+      if (busyWith) toast(tn(pics.length, '{n} picture not taken – close the open window first, then drop it again (or File > New from pictures).', '{n} pictures not taken – close the open window first, then drop them again (or File > New from pictures).'), 'info', undefined, 8000);
       else setDialog((d) => (d?.k === 'fromPictures' ? { k: 'fromPictures', files: [...d.files, ...pics.filter((x) => !d.files.includes(x))] } : d ? d : { k: 'fromPictures', files: pics }));
     }
     if (!paths.length) return null;
@@ -526,7 +539,7 @@ export function App() {
       // the same file by another name (Y:\Tenders\x.pdf and \\server\share\Tenders\x.pdf): its tab
       const twin = await openTwin(p).catch(() => null);
       if (twin) { opening.current.delete(key); last = twin; continue; }
-      const d = await busy('Opening ' + baseName(p) + '…', async () => {
+      const d = await busy(t('Opening {name}…', { name: baseName(p) }), async () => {
         const st = await gcc.stat(p);
         const doc = new PdfDoc(p);
         // the engines read the file on demand: a 500 MB file is not loaded whole
@@ -587,16 +600,16 @@ export function App() {
     // (the ref at once: the next file of the same list is checked against it before React draws)
     docsRef.current = [...docsRef.current, d];
     setDocs((ds) => (ds.includes(d) ? ds : [...ds, d]));
-    if (holdFront()) toast(`${d.name} is open in a new tab.`, 'info');
+    if (holdFront()) toast(t('{name} is open in a new tab.', { name: d.name }), 'info');
     else {
       setActiveId(d.id);
       setSel([]);
       setPageSel([]);
     }
-    if (d.lossy) toast(`${d.name} was damaged; it was repaired while opening. Save to keep the repaired copy.`, 'info', undefined, 8000);
+    if (d.lossy) toast(t('{name} was damaged; it was repaired while opening. Save to keep the repaired copy.', { name: d.name }), 'info', undefined, 8000);
     if (d.lockedBig) toast(lockedBigNotice(d.name, d.lockedBig), 'info', undefined, 14000);
-    if (d.heavy) toast(`${d.name} is an extremely heavy drawing (millions of separate line pieces). They were joined into fewer lines so it can be drawn at all - same drawing, very dense hatching may look a touch darker. The first picture can take half a minute.`, 'info', undefined, 12000);
-    if (d.readOnly) toast(`${d.name} is read-only here – use Save as to keep changes.`, 'info');
+    if (d.heavy) toast(t('{name} is an extremely heavy drawing (millions of separate line pieces). They were joined into fewer lines so it can be drawn at all - same drawing, very dense hatching may look a touch darker. The first picture can take half a minute.', { name: d.name }), 'info', undefined, 12000);
+    if (d.readOnly) toast(t('{name} is read-only here – use Save as to keep changes.', { name: d.name }), 'info');
   }
 
   /** a file whose password is known (moved here from another window) */
@@ -621,7 +634,7 @@ export function App() {
     if (dlg?.k !== 'password' || pwLoading.current.has(dlg.doc)) return;
     const { doc: d, path } = dlg;
     pwLoading.current.add(d);
-    const tid = toast('Opening ' + baseName(path) + '…', 'busy');
+    const tid = toast(t('Opening {name}…', { name: baseName(path) }), 'busy');
     let r: 'ok' | 'password';
     try { r = await d.load({ path }, pw); }
     catch (e) {
@@ -635,7 +648,7 @@ export function App() {
     endToast(tid);
     const now = dialogRef.current;
     if (now?.k !== 'password' || now.doc !== d) { await d.close().catch(() => {}); return; }
-    if (r === 'password') { setDialog({ ...now, err: 'That password is not right.' }); return; }
+    if (r === 'password') { setDialog({ ...now, err: t('That password is not right.') }); return; }
     setDialog(null);
     const st = await gcc.stat(path);
     d.readOnly = !!st && !st.writable;
@@ -644,7 +657,7 @@ export function App() {
   }
 
   async function openDialog() {
-    const files = await gcc.openDialog({ title: 'Open PDF' });
+    const files = await gcc.openDialog({ title: t('Open PDF') });
     if (files.length) await openPaths(files);
   }
 
@@ -656,9 +669,9 @@ export function App() {
     let d: PdfDoc;
     if (r.base) {
       const st = await gcc.stat(r.base.path);
-      if (!st || st.size !== r.base.size || Math.round(st.mtime) !== Math.round(r.base.mtime)) { toast(`${r.name} was changed since, so the unsaved work can't be put back on it.`, 'err'); return null; }
+      if (!st || st.size !== r.base.size || Math.round(st.mtime) !== Math.round(r.base.mtime)) { toast(t("{name} was changed since, so the unsaved work can't be put back on it.", { name: r.name }), 'err'); return null; }
       d = new PdfDoc(null, r.name);
-      if ((await d.load({ path: r.base.path, size: r.base.size, delta: await gcc.toTemp(r.file) }, password, true)) === 'password') { await d.close().catch(() => {}); throw new Error(`${r.name} needs its password.`); }
+      if ((await d.load({ path: r.base.path, size: r.base.size, delta: await gcc.toTemp(r.file) }, password, true)) === 'password') { await d.close().catch(() => {}); throw new Error(t('{name} needs its password.', { name: r.name })); }
       addDoc(d);
     } else d = await loadNew(await gcc.toTemp(r.file), r.name, true, password);
     let path = r.path;
@@ -670,7 +683,7 @@ export function App() {
       // a share whose clock runs ahead of this PC's made an untouched file look changed)
       if (st && (r.fileMtime ? Math.round(st.mtime) !== Math.round(r.fileMtime) : st.mtime > r.time + 2000)) {
         path = null;
-        toast(`${baseName(r.path!)} was changed since this unsaved work was kept, so it comes back as a new file – Save asks where to keep it.`, 'info', undefined, 10000);
+        toast(t('{name} was changed since this unsaved work was kept, so it comes back as a new file – Save asks where to keep it.', { name: baseName(r.path!) }), 'info', undefined, 10000);
       }
     }
     d.path = path; d.name = r.name; d.dirty = true;
@@ -691,15 +704,15 @@ export function App() {
     const page = d.id === activeRef.current ? pageNoRef.current : d.view.anchor?.page ?? 0;
     // (a file opened with its password goes with it: the other window opens it the same way)
     const p: TabMove = { path: d.path, name: d.name, page, readOnly: d.readOnly, password: d.password };
-    const ok = await busy('Moving ' + d.name + '…', async () => {
+    const ok = await busy(t('Moving {name}…', { name: d.name }), async () => {
       if (d.dirty || !d.path) {
         await d.writeRecoveryNow(true);
-        if (!d.lastRecovery) throw new Error('Could not keep the unsaved work for the move.');
+        if (!d.lastRecovery) throw new Error(t('Could not keep the unsaved work for the move.'));
         p.rec = { key: d.id, file: d.lastRecovery.file, base: d.lastRecovery.base };
       } else if (d.view.anchor) await gcc.viewSet(d.path, { anchor: d.view.anchor, z: d.view.z, fit: d.view.fit, pages: d.pages.length }).catch(() => {});
       return gcc.tabMove(p, target, x, y);
     });
-    if (!ok) { if (ok === false) toast(`${d.name} could not be opened in the other window; it stays here.`, 'err'); return; }
+    if (!ok) { if (ok === false) toast(t('{name} could not be opened in the other window; it stays here.', { name: d.name }), 'err'); return; }
     // moved: this tab goes without asking (its work is in the other window now)
     d.dirty = false;
     await closeDoc(d, true);
@@ -714,14 +727,14 @@ export function App() {
       // changes on both sides - the move is refused (nothing is lost)
       const here = p.path ? docsRef.current.find((x) => x.path && x.path.toLowerCase() === p.path!.toLowerCase()) : null;
       if (here && p.rec) {
-        if (here.dirty) { toast(`${p.name} is open here with unsaved changes of its own – save or close one of them first.`, 'err', undefined, 8000); gcc.adopted(p.transfer, false); return; }
+        if (here.dirty) { toast(t('{name} is open here with unsaved changes of its own – save or close one of them first.', { name: p.name }), 'err', undefined, 8000); gcc.adopted(p.transfer, false); return; }
         await closeDoc(here, true);
       }
       if (here && !p.rec) d = here;
       else if (p.rec) {
         d = await restoreRec({ ...p.rec, path: p.path, name: p.name }, p.password);
         if (d && p.readOnly) d.readOnly = true;
-        if (d) toast(`${p.name} moved here with its unsaved changes – undo starts again from here.`, 'info', undefined, 6000);
+        if (d) toast(t('{name} moved here with its unsaved changes – undo starts again from here.', { name: p.name }), 'info', undefined, 6000);
       } else if (p.path) {
         d = p.password ? await openWithPassword(p.path, p.password) : await openPaths([p.path]);
       }
@@ -748,7 +761,7 @@ export function App() {
   }
   async function loadNew(file: string, name: string, temp = true, password?: string) {
     const d = new PdfDoc(null, name);
-    if ((await d.load({ path: file }, password, temp)) === 'password') { await d.close().catch(() => {}); throw new Error(`${name} needs its password.`); }
+    if ((await d.load({ path: file }, password, temp)) === 'password') { await d.close().catch(() => {}); throw new Error(t('{name} needs its password.', { name })); }
     d.dirty = true;
     addDoc(d);
     return d;
@@ -771,23 +784,23 @@ export function App() {
         // a digitally signed file that this save would rewrite: asked first (a copy keeps the
         // signed original as it is)
         if (await d.breaksSignatures()) {
-          const r = await gcc.confirm({ message: `“${d.name}” is digitally signed`, detail: 'Pages were deleted, something was redacted or text was edited, so saving rewrites the file and its digital signatures will no longer be valid.\n\nSave a copy under another name to keep the signed file as it is.', buttons: ['Save a copy…', 'Save anyway', 'Cancel'], type: 'warning' });
+          const r = await gcc.confirm({ message: t('“{name}” is digitally signed', { name: d.name }), detail: t('Pages were deleted, something was redacted or text was edited, so saving rewrites the file and its digital signatures will no longer be valid.\n\nSave a copy under another name to keep the signed file as it is.'), buttons: [t('Save a copy…'), t('Save anyway'), t('Cancel')], type: 'warning' });
           if (r === 2) return false;
           if (r === 0) return saveDoc(d, true);
         }
-        const ok = await busy('Saving ' + d.name + '…', () => d.save(), 'save:' + d.id);
-        if (ok) { toast('Saved ' + d.name, 'ok', undefined, 2000); return true; }
+        const ok = await busy(t('Saving {name}…', { name: d.name }), () => d.save(), 'save:' + d.id);
+        if (ok) { toast(t('Saved {name}', { name: d.name }), 'ok', undefined, 2000); return true; }
         // (failed, or Cancel when asked whether to save over someone else's version: nothing written)
         if (ok === undefined || ok === null) return false;
         // (its file is not there any more or can't be written: said, or Ctrl+S just opened Save as)
-        toast(`${d.name} can't be saved where it was (renamed, moved or deleted, its drive not connected, or read-only) – choose where to keep it.`, 'info', undefined, 8000);
+        toast(t("{name} can't be saved where it was (renamed, moved or deleted, its drive not connected, or read-only) – choose where to keep it.", { name: d.name }), 'info', undefined, 8000);
       }
-      const target = await gcc.saveDialog({ title: 'Save as', path: d.path ? joinPath(dirName(d.path), d.name.replace(/\.pdf$/i, '') + (d.readOnly && !as ? ' (edited)' : '') + '.pdf') : undefined, name: d.name });
+      const target = await gcc.saveDialog({ title: t('Save as'), path: d.path ? joinPath(dirName(d.path), d.name.replace(/\.pdf$/i, '') + (d.readOnly && !as ? ' (edited)' : '') + '.pdf') : undefined, name: d.name });
       if (!target) return false;
       const other = docsRef.current.find((x) => x !== d && x.path && x.path.toLowerCase() === target.toLowerCase());
-      if (other) { toast('That file is open in another tab – close it first.', 'err'); return false; }
-      const ok = await busy('Saving ' + baseName(target) + '…', () => d.save(target), 'save:' + d.id);
-      if (ok) { addRecent(target); toast('Saved ' + baseName(target), 'ok', undefined, 2500); setVer((v) => v + 1); }
+      if (other) { toast(t('That file is open in another tab – close it first.'), 'err'); return false; }
+      const ok = await busy(t('Saving {name}…', { name: baseName(target) }), () => d.save(target), 'save:' + d.id);
+      if (ok) { addRecent(target); toast(t('Saved {name}', { name: baseName(target) }), 'ok', undefined, 2500); setVer((v) => v + 1); }
       return !!ok;
     } catch (e) { fail(e); return false; }
   }
@@ -814,7 +827,7 @@ export function App() {
     if (d.dirty && !force) {
       setActiveId(d.id);
       activeRef.current = d.id;
-      const r = await gcc.confirm({ message: `Save changes to ${d.name}?`, detail: 'Your changes are lost if you don\'t save them.', buttons: ['Save', "Don't save", 'Cancel'] });
+      const r = await gcc.confirm({ message: t('Save changes to {name}?', { name: d.name }), detail: t("Your changes are lost if you don't save them."), buttons: [t('Save'), t("Don't save"), t('Cancel')] });
       if (r === 2) return false;
       if (r === 0 && !(await saveDoc(d))) return false;
     }
@@ -844,7 +857,7 @@ export function App() {
   /** an export is running: stop it? (closing its file, or the window) */
   async function stopExport(name: string): Promise<boolean> {
     if (!exportRunning.docId) return true;
-    const r = await gcc.confirm({ message: `${name} is being exported`, detail: 'Stop the export and close? Nothing is saved from it.', buttons: ['Stop and close', 'Cancel'] });
+    const r = await gcc.confirm({ message: t('{name} is being exported', { name }), detail: t('Stop the export and close? Nothing is saved from it.'), buttons: [t('Stop and close'), t('Cancel')] });
     if (r !== 0) return false;
     exportRunning.stop?.();
     setDialog((x) => (x?.k === 'export' ? null : x));
@@ -859,7 +872,7 @@ export function App() {
     const dirty = list.filter((d) => d.dirty);
     let force = false;
     if (dirty.length > 1) {
-      const r = await gcc.confirm({ message: `${dirty.length} files have unsaved changes`, detail: dirty.map((d) => '• ' + d.name).join('\n'), buttons: ['Save all', "Don't save", 'Ask for each', 'Cancel'] });
+      const r = await gcc.confirm({ message: tn(dirty.length, '{n} file has unsaved changes', '{n} files have unsaved changes'), detail: dirty.map((d) => '• ' + d.name).join('\n'), buttons: [t('Save all'), t("Don't save"), t('Ask for each'), t('Cancel')] });
       if (r === 3) return false;
       if (r === 0) for (const d of dirty) { setActiveId(d.id); activeRef.current = d.id; if (!(await saveDoc(d))) return false; }
       force = r === 0 || r === 1;
@@ -880,7 +893,7 @@ export function App() {
     const at = rest.filter((i) => i < to).length;
     const order = [...rest.slice(0, at), ...from, ...rest.slice(at)];
     if (order.every((v, i) => v === i)) return;
-    await busy('Moving pages…', () => d.arrange(order, 'Move pages'));
+    await busy(t('Moving pages…'), () => d.arrange(order, t('Move pages')));
     // (the chosen pages go with them: followPages below)
   }
 
@@ -888,17 +901,17 @@ export function App() {
 
   // (measuring tools share one number format: unit and decimals)
   const style = useMemo(() => ({ ...toolStyle(tool, settings.styles?.[tool]), fmt: settings.measureFmt }), [tool, settings.styles, settings.measureFmt]);
-  const setTool = useCallback((t: ToolId) => {
+  const setTool = useCallback((tl: ToolId) => {
     // (0.8.4's Rectangle area tool - from a Tool Chest item or Find a tool - is the Area tool
     // drawing rectangles now)
     let how = S.current.measureHow || 'points';
-    if (t === 'm-rectarea') { t = 'm-area'; how = 'rect'; void saveSettings({ measureHow: how }); }
-    setToolState(t);
+    if (tl === 'm-rectarea') { tl = 'm-area'; how = 'rect'; void saveSettings({ measureHow: how }); }
+    setToolState(tl);
     setMenu(null);
-    if (t !== 'select') setSel([]);
-    if (t === 'm-area' || t === 'm-perimeter') setStatus(HOW_HINT[how]);
-    else if (TOOLS[t].hint) setStatus(TOOLS[t].hint);
-    if (MEASURE_TOOLS.includes(t) && t !== 'm-calibrate' && doc && !doc.scaleAt(pageNo)) toast('This page has no scale yet – measurements show paper size. Use Calibrate or Scale first.', 'info', { label: 'Set scale', run: () => setDialog({ k: 'scale', page: viewer.current?.page() ?? 0 }) }, 7000);
+    if (tl !== 'select') setSel([]);
+    if (tl === 'm-area' || tl === 'm-perimeter') setStatus(HOW_HINT[how]);
+    else if (TOOLS[tl].hint) setStatus(TOOLS[tl].hint);
+    if (MEASURE_TOOLS.includes(tl) && tl !== 'm-calibrate' && doc && !doc.scaleAt(pageNo)) toast(t('This page has no scale yet – measurements show paper size. Use Calibrate or Scale first.'), 'info', { label: t('Set scale'), run: () => setDialog({ k: 'scale', page: viewer.current?.page() ?? 0 }) }, 7000);
   }, [doc, pageNo]);
   const setToolStyle = (t: ToolId, patch: Partial<Style>) => {
     if ('fmt' in patch) {
@@ -920,11 +933,12 @@ export function App() {
   const lastStamp = useRef<string | null>(null);
   /** a saved stamp's or signature's picture as bytes - a damaged one (not a picture, cut short)
    *  is said, instead of the click doing nothing */
-  const pictureOf = (url: string, what: string) => {
+  const pictureOf = (url: string, stampName?: string) => {
     try { const b = dataUrlToBytes(url); if (b?.length) return b; } catch { /* below */ }
-    toast(`The picture of ${what} can't be read – add it again (Stamp or Signature).`, 'err', undefined, 7000);
+    toast(stampName !== undefined ? t('The picture of the stamp "{name}" can\'t be read – add it again (Stamp or Signature).', { name: stampName }) : t("The picture of this signature can't be read – add it again (Stamp or Signature)."), 'err', undefined, 7000);
     return null;
   };
+  const allStamps = () => [...builtinStamps(stampWords(S.current.stampWords)), ...(S.current.stamps || [])];
   function useStamp(s: StampDef) {
     const name = S.current.author || info?.user || '';
     if (s.design) {
@@ -932,7 +946,7 @@ export function App() {
       const [w, h] = designSize(des);
       setPlace({ spec: { type: 'Stamp', design: des, kind: 'stamp', subject: s.name }, w, h });
     } else if (s.image) {
-      const image = pictureOf(s.image, `the stamp "${s.name}"`);
+      const image = pictureOf(s.image, s.name);
       if (!image) return;
       setPlace({ spec: { type: 'Stamp', image, kind: 'stamp', subject: s.name }, w: s.w || 120, h: s.h || 60, real: !!s.real });
     }
@@ -940,21 +954,21 @@ export function App() {
     setTool('stamp');
   }
   function useSignature(sig: { image: string; w: number; h: number }) {
-    const image = pictureOf(sig.image, 'this signature');
+    const image = pictureOf(sig.image);
     if (!image) return;
     setPlace({ spec: { type: 'Stamp', image, kind: 'signature', subject: 'Signature' }, w: sig.w, h: sig.h });
     setTool('signature');
   }
   async function pickImage() {
-    const f = await gcc.openDialog({ title: 'Choose a picture', single: true, filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp'] }] });
+    const f = await gcc.openDialog({ title: t('Choose a picture'), single: true, filters: [{ name: t('Pictures'), extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp'] }] });
     if (!f.length) return;
     let bytes: Uint8Array;
     let bmp: ImageBitmap;
     // (a picture moved or deleted meanwhile is said too - the read was outside this, and nothing happened)
     try { bytes = await gcc.read(f[0]); }
-    catch (e) { toast(`${baseName(f[0])} can't be read: ${String((e as Error)?.message || e)}`, 'err', undefined, 7000); return; }
+    catch (e) { toast(t("{name} can't be read: {err}", { name: baseName(f[0]), err: String((e as Error)?.message || e) }), 'err', undefined, 7000); return; }
     try { bmp = await createImageBitmap(new Blob([bytes as unknown as BlobPart])); }
-    catch { toast('That picture can\'t be read (TIFF and some BMP files) – save it as PNG or JPEG and try again.', 'err', undefined, 7000); return; }
+    catch { toast(t("That picture can't be read (TIFF and some BMP files) – save it as PNG or JPEG and try again."), 'err', undefined, 7000); return; }
     const k = Math.min(1, 300 / Math.max(bmp.width, bmp.height));
     setPlace({ spec: { type: 'Stamp', image: bytes, kind: 'image', subject: baseName(f[0]) }, w: bmp.width * k, h: bmp.height * k });
     bmp.close();
@@ -983,15 +997,15 @@ export function App() {
     goTo: (p: number, r?: number[]) => viewer.current?.goTo(p, r),
     /** centre the view on a point of a page, zoom unchanged (the box on a thumbnail) */
     panTo: (p: number, x: number, y: number) => viewer.current?.goTo(p, [x, y, x, y], true),
-    rotate: async (delta: number) => { if (!doc) return; await busy('Rotating…', () => doc.rotate(targetPages(), delta)); },
+    rotate: async (delta: number) => { if (!doc) return; await busy(t('Rotating…'), () => doc.rotate(targetPages(), delta)); },
     rotateDlg: () => { if (doc) setDialog({ k: 'rotate' }); },
     deletePages: async () => {
       if (!doc) return;
       const ps = targetPages();
-      if (ps.length >= doc.pages.length) { toast('A PDF needs at least one page.', 'err'); return; }
-      const r = await gcc.confirm({ message: `Delete ${ps.length === 1 ? 'page ' + (ps[0] + 1) : ps.length + ' pages'}?`, detail: 'You can undo this with Ctrl+Z.', buttons: ['Delete', 'Cancel'] });
+      if (ps.length >= doc.pages.length) { toast(t('A PDF needs at least one page.'), 'err'); return; }
+      const r = await gcc.confirm({ message: ps.length === 1 ? t('Delete page {n}?', { n: ps[0] + 1 }) : tn(ps.length, 'Delete {n} page?', 'Delete {n} pages?'), detail: t('You can undo this with Ctrl+Z.'), buttons: [t('Delete'), t('Cancel')] });
       if (r !== 0) return;
-      await busy('Deleting pages…', () => doc.deletePages(ps));
+      await busy(t('Deleting pages…'),() => doc.deletePages(ps));
       setPageSel([]);
     },
     duplicate: async () => {
@@ -999,11 +1013,11 @@ export function App() {
       const ps = targetPages();
       const order: number[] = [];
       for (let i = 0; i < doc.pages.length; i++) { order.push(i); if (ps.includes(i)) order.push(i); }
-      await busy('Duplicating…', () => doc.arrange(order, 'Duplicate pages'));
+      await busy(t('Duplicating…'), () => doc.arrange(order, t('Duplicate pages')));
     },
     movePages: async (from: number[], to: number) => { if (doc) await movePagesIn(doc, from, to); },
     /** at = the position the new page(s) go to (default: after the current page) */
-    insertBlank: async (at?: number) => { if (!doc) return; const pos = at ?? (viewer.current?.page() ?? 0) + 1; const pg = doc.pages[Math.max(0, Math.min(doc.pages.length - 1, pos - 1))]; await busy('Inserting…', () => doc.insertBlank(pos, pg.w, pg.h)); },
+    insertBlank: async (at?: number) => { if (!doc) return; const pos = at ?? (viewer.current?.page() ?? 0) + 1; const pg = doc.pages[Math.max(0, Math.min(doc.pages.length - 1, pos - 1))]; await busy(t('Inserting…'), () => doc.insertBlank(pos, pg.w, pg.h)); },
     insertFile: (at?: number) => doc && setDialog({ k: 'insert', at: at ?? (viewer.current?.page() ?? 0) + 1 }),
     /** pages of this file swapped for pages of another (revised sheets) */
     replacePages: () => doc && setDialog({ k: 'insert', at: (viewer.current?.page() ?? 0) + 1, mode: 'replace' }),
@@ -1027,40 +1041,40 @@ export function App() {
     exportWord: () => doc && setDialog({ k: 'export', format: 'docx' }),
     exportExcel: () => doc && setDialog({ k: 'export', format: 'xlsx' }),
     /** one table off a big drawing: drag a box, just that area goes to Excel */
-    tableArea: () => { if (!doc) return; setDialog(null); setTool('table'); toast('Drag a box around the table – only what is inside it goes to Excel.', 'info', undefined, 6000); },
+    tableArea: () => { if (!doc) return; setDialog(null); setTool('table'); toast(t('Drag a box around the table – only what is inside it goes to Excel.'), 'info', undefined, 6000); },
     marks: (batch = false) => setDialog({ k: 'marks', batch }),
     protect: () => doc && setDialog({ k: 'protect' }),
     removePassword: async () => {
       if (!doc) return;
-      if (!doc.password) { toast('This file has no open password.', 'info'); return; }
+      if (!doc.password) { toast(t('This file has no open password.'), 'info'); return; }
       const target = doc.readOnly || !doc.path ? await gcc.saveDialog({ name: doc.name }) : doc.path;
       if (!target) return;
       if (target === doc.path && await doc.breaksSignatures(target, { decrypt: true })) {
-        const r = await gcc.confirm({ message: `“${doc.name}” is digitally signed`, detail: 'Removing the password rewrites the file, so its digital signatures will no longer be valid.', buttons: ['Remove the password', 'Cancel'], type: 'warning' });
+        const r = await gcc.confirm({ message: t('“{name}” is digitally signed', { name: doc.name }), detail: t('Removing the password rewrites the file, so its digital signatures will no longer be valid.'), buttons: [t('Remove the password'), t('Cancel')], type: 'warning' });
         if (r !== 0) return;
       }
-      const ok = await busy('Removing the password…', () => doc.save(target, { decrypt: true }));
-      if (ok) { doc.password = undefined; toast('Password removed.', 'ok'); }
+      const ok = await busy(t('Removing the password…'), () => doc.save(target, { decrypt: true }));
+      if (ok) { doc.password = undefined; toast(t('Password removed.'), 'ok'); }
     },
     sanitize: async () => {
       if (!doc) return;
-      const r = await gcc.confirm({ message: 'Remove hidden information?', detail: 'Removes document properties (author, title…), scripts and unused content, then saves a copy. Markups are kept.', buttons: ['Choose where to save…', 'Cancel'] });
+      const r = await gcc.confirm({ message: t('Remove hidden information?'), detail: t('Removes document properties (author, title…), scripts and unused content, then saves a copy. Markups are kept.'), buttons: [t('Choose where to save…'), t('Cancel')] });
       if (r !== 0) return;
       const target = await gcc.saveDialog({ name: doc.name.replace(/\.pdf$/i, '') + ' (clean).pdf' });
       if (!target) return;
       // (over the open PDF itself or another open tab: that tab would still hold the old one - #25)
       const no = copyTargetRefused(target, doc.path, docsRef.current.map((x) => x.path).filter((x): x is string => !!x));
       if (no) { toast(no, 'err'); return; }
-      const f = await busy('Cleaning…', () => doc.fileForSave({ sanitize: true, clearMetadata: true }));
+      const f = await busy(t('Cleaning…'), () => doc.fileForSave({ sanitize: true, clearMetadata: true }));
       if (!f) return;
       try { await gcc.commit(f, target, { noBackup: true }); } catch (e) { void gcc.dropTemp([f]); fail(e); return; }
-      toast('Saved ' + baseName(target), 'ok');
+      toast(t('Saved {name}', { name: baseName(target) }), 'ok');
     },
     props: () => doc && setDialog({ k: 'props' }),
-    ai: (t: 'ask' | 'translate' | 'setup') => {
-      if (t === 'setup') { setDialog({ k: 'ai-keys' }); return; }
-      if (!doc) { toast('Open a PDF first.', 'info'); return; }
-      setAiTab(t);
+    ai: (which: 'ask' | 'translate' | 'setup') => {
+      if (which === 'setup') { setDialog({ k: 'ai-keys' }); return; }
+      if (!doc) { toast(t('Open a PDF first.'), 'info'); return; }
+      setAiTab(which);
       setAiOpen(true);
     },
     /** pages: start with these pages chosen (the Pages panel's menu) */
@@ -1077,20 +1091,20 @@ export function App() {
     applyRedactions: async () => {
       if (!doc) return;
       const n = (await doc.allAnnots()).filter((a) => a.type === 'Redact').length;
-      if (!n) { toast('Nothing is marked for redaction. Use Redact area or Redact text first.', 'info'); return; }
+      if (!n) { toast(t('Nothing is marked for redaction. Use Redact area or Redact text first.'), 'info'); return; }
       const markups = !!settings.redactMarkups;
-      const r = await gcc.confirm({ message: `Apply ${n} redaction${n > 1 ? 's' : ''}?`, detail: `Everything under the marks is removed from the file for good: text, pictures and line work${markups ? ', and stamps, signatures and form fields' : ''}. A black box stays in its place. (Ctrl+Z works until you close the file.)`, buttons: ['Apply', 'Cancel'], type: 'warning' });
+      const r = await gcc.confirm({ message: tn(n, 'Apply {n} redaction?', 'Apply {n} redactions?'), detail: markups ? t('Everything under the marks is removed from the file for good: text, pictures and line work, and stamps, signatures and form fields. A black box stays in its place. (Ctrl+Z works until you close the file.)') : t('Everything under the marks is removed from the file for good: text, pictures and line work. A black box stays in its place. (Ctrl+Z works until you close the file.)'), buttons: [t('Apply'), t('Cancel')], type: 'warning' });
       if (r !== 0) return;
       // (only when it worked: after a failure "applied" sent people off to save a file that still had the text)
-      const done = await busy('Redacting…', () => doc.applyRedactions({ black: true, markups }));
+      const done = await busy(t('Redacting…'), () => doc.applyRedactions({ black: true, markups }));
       if (done === undefined) return;
-      toast('Redactions applied. Save to make them permanent in the file.', 'ok');
+      toast(t('Redactions applied. Save to make them permanent in the file.'), 'ok');
     },
     redactSearch: () => doc && setDialog({ k: 'redact-search' }),
     flatten: async (what: 'all' | 'selected' | 'comments' | 'stamps' | 'measure' | 'forms') => {
       if (!doc) return;
-      const label = { all: 'all markups', selected: 'the selected markups', comments: 'all comments and drawings', stamps: 'all stamps and signatures', measure: 'all measurements', forms: 'the form fields' }[what];
-      const r = await gcc.confirm({ message: `Flatten ${label}?`, detail: 'Flattened markups become part of the page: they can no longer be moved, changed or deleted. (Ctrl+Z works until you close the file.)', buttons: ['Flatten', 'Cancel'] });
+      const ask = { all: t('Flatten all markups?'), selected: t('Flatten the selected markups?'), comments: t('Flatten all comments and drawings?'), stamps: t('Flatten all stamps and signatures?'), measure: t('Flatten all measurements?'), forms: t('Flatten the form fields?') }[what];
+      const r = await gcc.confirm({ message: ask, detail: t('Flattened markups become part of the page: they can no longer be moved, changed or deleted. (Ctrl+Z works until you close the file.)'), buttons: [t('Flatten'), t('Cancel')] });
       if (r !== 0) return;
       const all = await doc.allAnnots();
       let items: SelItem[] | null = null;
@@ -1101,10 +1115,10 @@ export function App() {
       if (what === 'comments') items = all.filter((a) => a.type !== 'Stamp' && a.type !== 'Widget' && !a.kind?.startsWith('measure-') && a.type !== 'Redact').map((a) => ({ page: a.page, id: a.id }));
       if (what === 'forms') { items = null; opts = { widgets: true, types: ['Widget'] }; }
       if (what === 'all') opts = { widgets: false };
-      if (items && !items.length) { toast('Nothing to flatten.', 'info'); return; }
-      const n = await busy('Flattening…', () => doc.flatten(items, opts));
+      if (items && !items.length) { toast(t('Nothing to flatten.'), 'info'); return; }
+      const n = await busy(t('Flattening…'), () => doc.flatten(items, opts));
       setSel([]);
-      if (n != null) toast(`Flattened ${n} markup${n === 1 ? '' : 's'}.`, 'ok');
+      if (n != null) toast(tn(n, 'Flattened {n} markup.', 'Flattened {n} markups.'), 'ok');
     },
     stamps: () => setDialog({ k: 'stamps' }),
     signature: () => setDialog({ k: 'signature' }),
@@ -1114,8 +1128,8 @@ export function App() {
     /** the selected markups (a stamp, a title-block note) onto other pages */
     copyToPages: () => {
       if (!doc) return;
-      if (!sel.length) { toast('Select the stamp or markups to copy first.', 'info'); return; }
-      if (doc.pages.length < 2) { toast('This file has only one page.', 'info'); return; }
+      if (!sel.length) { toast(t('Select the stamp or markups to copy first.'), 'info'); return; }
+      if (doc.pages.length < 2) { toast(t('This file has only one page.'), 'info'); return; }
       setDialog({ k: 'copypages', items: sel });
     },
     /** size of all measurement numbers in this file (new ones too): k = 1 is the automatic size */
@@ -1123,11 +1137,11 @@ export function App() {
       if (!doc || !(k > 0)) return;
       const old = Number(doc.data.labelK) || 1;
       if (Math.abs(k - old) < 1e-6) return;
-      await busy('Label size…', async () => {
+      await busy(t('Label size…'), async () => {
         // one undo step: the file's setting and every number already there (kept unclamped -
         // drawn between 2 and 72 pt - so 300 % then back to 100 % gives the sizes back)
         const list = (await doc.allAnnots()).filter((a) => a.kind?.startsWith('measure-') && a.kind !== 'measure-count' && !a.locked);
-        await doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: { labelSize: Math.round(Math.max(0.2, Math.min(720, (a.labelSize ?? 10) * (k / old))) * 100) / 100 } })), 'Label size', { labelK: k });
+        await doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: { labelSize: Math.round(Math.max(0.2, Math.min(720, (a.labelSize ?? 10) * (k / old))) * 100) / 100 } })), t('Label size'), { labelK: k });
       });
       setVer((v) => v + 1);
     },
@@ -1139,13 +1153,13 @@ export function App() {
       const all = (await Promise.all([...new Set(sel.map((x) => x.page))].map((pg) => doc.annots(pg)))).flat();
       const list = all.filter((a) => sel.some((x) => x.page === a.page && x.id === a.id) && a.kind?.startsWith('measure-') && a.kind !== 'measure-count' && !a.locked);
       if (!list.length) return;
-      await doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: { labelSize: Math.round(Math.max(0.2, Math.min(720, (a.labelSize ?? 10) * f)) * 100) / 100 } })), 'Label size');
+      await doc.update(list.map((a) => ({ page: a.page, id: a.id, patch: { labelSize: Math.round(Math.max(0.2, Math.min(720, (a.labelSize ?? 10) * f)) * 100) / 100 } })), t('Label size'));
       setVer((v) => v + 1);
     },
     exportMeasurements: async () => {
       if (!doc) return;
       const all = (await doc.allAnnots()).filter((a) => a.kind?.startsWith('measure-'));
-      if (!all.length) { toast('No measurements in this file yet.', 'info'); return; }
+      if (!all.length) { toast(t('No measurements in this file yet.'), 'info'); return; }
       // the number as a number, its unit in the next cell (measurexl.ts); the label as written
       // on the drawing beside them
       // (an area's perimeter in its own columns beside it)
@@ -1153,22 +1167,22 @@ export function App() {
       const rows = [headRow(MEASURE_HEAD), ...all.map((a) => measureRow({
         page: a.page, label: doc.pages[a.page]?.label, type: (a.subject || a.kind || '').replace('measure-', ''),
         num: measureNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)), perimeter: perimeterNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)),
-        contents: a.contents, group: a.group, author: a.author, date: a.modified ? new Date(a.modified).toLocaleString('en-GB') : '',
+        contents: a.contents, group: a.group, author: a.author, date: a.modified ? fmtDateTime(new Date(a.modified), undefined, 'file') : '',
       }))];
       const counts = new Map<string, number>();
-      for (const a of all) if (a.kind === 'measure-count') counts.set(a.group || 'Count', (counts.get(a.group || 'Count') || 0) + 1);
-      const target = await gcc.saveDialog({ title: 'Save measurements', name: doc.name.replace(/\.pdf$/i, '') + ' measurements.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+      for (const a of all) if (a.kind === 'measure-count') counts.set(a.group || nt('Count'), (counts.get(a.group || nt('Count')) || 0) + 1);
+      const target = await gcc.saveDialog({ title: t('Save measurements'), name: doc.name.replace(/\.pdf$/i, '') + ' measurements.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
       if (!target) return;
       try { await gcc.write(target, writeXlsx([
-        { name: 'Measurements', rows, header: 1, widths: MEASURE_WIDTHS },
-        { name: 'Counts', rows: [[{ v: 'Count', s: 'h' }, { v: 'Number', s: 'h' }], ...[...counts].map(([k, v]) => [k, v])] as never, header: 1, widths: [24, 10] },
+        { name: t('Measurements'), rows, header: 1, widths: MEASURE_WIDTHS },
+        { name: t('Counts'), rows: [[{ v: t('Count'), s: 'h' }, { v: t('Number'), s: 'h' }], ...[...counts].map(([k, v]) => [k, v])] as never, header: 1, widths: [24, 10] },
         // items down, sheets across (the page label, else the PDF page), totals at the right and bottom
         bySheetTable(all.map((a) => ({
           page: a.page, label: doc.pages[a.page]?.label, kind: a.kind!, group: a.group,
           num: a.kind === 'measure-count' ? null : measureNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)), perimeter: perimeterNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)),
         }))),
       ]), { noBackup: true }); } catch (e) { fail(e); return; }
-      toast('Saved ' + baseName(target), 'ok', { label: 'Open', run: () => void gcc.openExternal(target).catch(fail) });
+      toast(t('Saved {name}', { name: baseName(target) }), 'ok', { label: t('Open'), run: () => void gcc.openExternal(target).catch(fail) });
     },
     togglePanel: () => saveSettings({ propsPanel: S.current.propsPanel === false }),
     /** how Area / Perimeter draw their shape (corners, rectangle, circle) - remembered */
@@ -1178,7 +1192,7 @@ export function App() {
     /** the Layers panel (left): the file's layers on and off (PLAN 7.8) */
     layers: () => setSide('layers'),
     /** count more of a name (from the Counts & totals panel) */
-    countWith: (g: string) => { setCountGroup(g); setTool('m-count'); setStatus(`Counting "${g}" – click each one.`); },
+    countWith: (g: string) => { setCountGroup(g); setTool('m-count'); setStatus(t('Counting "{name}" – click each one.', { name: g })); },
     setCounting: (g: string) => setCountGroup(g),
     /** Count by tag: the tags written on the drawing found and counted in one go */
     countByTag: () => { if (doc) setDialog({ k: 'counttag', page: viewer.current?.page() ?? pageNo }); },
@@ -1191,12 +1205,13 @@ export function App() {
     whatsNew: () => setDialog({ k: 'whatsnew' }),
     /** Help > Report a problem: the window is captured first (before the dialog covers it) */
     report: async () => { const shot = await gcc.reportCapture().catch(() => null); setDialog({ k: 'report', shot }); },
+    requestLanguage: () => setDialog({ k: 'report', shot: null, lang: true }),
     about: () => setDialog({ k: 'about' }),
     find: () => { setSide('search'); window.setTimeout(() => (document.querySelector('.search-in') as HTMLInputElement | null)?.focus(), 30); },
     crop: () => setTool('crop'),
     chestUse: (c: ChestItem) => {
       // (an item from another version can name a tool this one doesn't have: drawing with it blanked the window)
-      if (!TOOLS[c.tool]) { toast(`"${c.name}" is for a tool this version doesn't have.`, 'err'); return; }
+      if (!TOOLS[c.tool]) { toast(t('"{name}" is for a tool this version doesn\'t have.', { name: c.name }), 'err'); return; }
       // (measurement number formats are one setting for all measuring, not part of a chest item -
       // a saved cloud reset the decimals)
       const { fmt: _f, ...st } = c.style as typeof c.style & { fmt?: unknown };
@@ -1204,7 +1219,7 @@ export function App() {
       // (0.8.4's Rectangle area items draw with the Area tool now: their look goes with them)
       setToolStyle(c.tool === 'm-rectarea' ? 'm-area' : c.tool, st);
       if (c.tool === 'm-rectarea') void saveSettings({ measureHow: 'rect' });
-      if (c.place?.stampId) { const st = [...BUILTIN_STAMPS, ...(S.current.stamps || [])].find((s) => s.id === c.place!.stampId); if (st) { useStamp(st); return; } }
+      if (c.place?.stampId) { const st = allStamps().find((s) => s.id === c.place!.stampId); if (st) { useStamp(st); return; } }
       setTool(c.tool);
     },
     chestAdd: () => {
@@ -1212,16 +1227,16 @@ export function App() {
       // a signature or picture can't (they aren't kept with the tool)
       let place: ChestItem['place'];
       if (tool === 'stamp') {
-        const sd = lastStamp.current ? [...BUILTIN_STAMPS, ...(S.current.stamps || [])].find((x) => x.id === lastStamp.current) : null;
-        if (!sd) { toast('Pick a stamp first (Stamp), then add it to the Tool Chest.', 'info'); return; }
+        const sd = lastStamp.current ? allStamps().find((x) => x.id === lastStamp.current) : null;
+        if (!sd) { toast(t('Pick a stamp first (Stamp), then add it to the Tool Chest.'), 'info'); return; }
         place = { stampId: sd.id };
-      } else if (tool === 'signature' || tool === 'image') { toast('Signatures and pictures can\'t go in the Tool Chest – drawing tools and stamps can.', 'info'); return; }
-      const sname = place ? [...BUILTIN_STAMPS, ...(S.current.stamps || [])].find((x) => x.id === place!.stampId)?.name : null;
+      } else if (tool === 'signature' || tool === 'image') { toast(t("Signatures and pictures can't go in the Tool Chest – drawing tools and stamps can."), 'info'); return; }
+      const sname = place ? allStamps().find((x) => x.id === place!.stampId)?.name : null;
       const name = sname ? 'Stamp: ' + sname : TOOLS[tool].label + ' ' + ((S.current.chest || []).filter((c) => c.tool === tool).length + 1);
       const { fmt: _f, ...st } = style;
       void _f;
       void saveSettings({ chest: [...(S.current.chest || []), { id: Math.random().toString(36).slice(2), name, tool, style: st, ...(place ? { place } : {}) }] });
-      toast(`Added "${name}" to the Tool Chest.`, 'ok');
+      toast(t('Added "{name}" to the Tool Chest.', { name }), 'ok');
     },
     chestRemove: (id: string) => saveSettings({ chest: (S.current.chest || []).filter((c) => c.id !== id) }),
   };
@@ -1256,7 +1271,7 @@ export function App() {
         const at = ls.filter((l) => e.pt[0] >= l.rect[0] - 1 && e.pt[0] <= l.rect[2] + 1 && e.pt[1] >= l.rect[1] - 1 && e.pt[1] <= l.rect[3] + 1)
           .sort((a, b) => (a.rect[2] - a.rect[0]) * (a.rect[3] - a.rect[1]) - (b.rect[2] - b.rect[0]) * (b.rect[3] - b.rect[1]))[0];
         if (at) setDialog({ k: 'link', page: e.page, rect: at.rect, edit: { k: at.k, uri: at.uri, page: at.page } });
-        else setStatus('No link there – drag a box to make one.');
+        else setStatus(t('No link there – drag a box to make one.'));
         break;
       }
       case 'ocr-area': if (d) await readArea(d, e.page, e.rect); break;
@@ -1286,21 +1301,21 @@ export function App() {
     const c = await areaPicture(d, page, r, s);
     return { png: new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()), w: c.width, h: c.height };
   }
-  const saveAreaPng = async (png: Uint8Array) => { const t = await gcc.saveDialog({ name: 'snapshot.png', filters: [{ name: 'PNG picture', extensions: ['png'] }] }); if (t) await gcc.write(t, png, { noBackup: true }).then(() => toast('Saved ' + baseName(t), 'ok'), fail); };
+  const saveAreaPng = async (png: Uint8Array) => { const dest = await gcc.saveDialog({ name: 'snapshot.png', filters: [{ name: t('PNG picture'), extensions: ['png'] }] }); if (dest) await gcc.write(dest, png, { noBackup: true }).then(() => toast(t('Saved {name}', { name: baseName(dest) }), 'ok'), fail); };
   async function snapshot(d: PdfDoc, page: number, r: Rect) {
-    await busy('Copying picture…', async () => {
+    await busy(t('Copying picture…'), async () => {
       const { png, w, h } = await areaPng(d, page, r);
       await gcc.copyImage(png);
-      toast(`Picture copied (${w} × ${h} px) – paste it into Word, Outlook or Excel. The area stays marked: right-click it to print or save it (Esc unmarks it).`, 'ok', {
-        label: 'Save as PNG…', run: () => saveAreaPng(png),
+      toast(t('Picture copied ({w} × {h} px) – paste it into Word, Outlook or Excel. The area stays marked: right-click it to print or save it (Esc unmarks it).', { w, h }), 'ok', {
+        label: t('Save as PNG…'), run: () => saveAreaPng(png),
       }, 8000);
     });
   }
 
   /** a stamp on a scanned page (or one placed as a markup): the area as shown, at about 400 dpi -> cleaned */
   async function grabStamp(d: PdfDoc, page: number, r: Rect) {
-    if (Math.max(r[2] - r[0], r[3] - r[1]) < 20) { toast('Drag a box round the whole stamp.', 'info'); return; }
-    const bmp = await busy('Taking the stamp…', async () => {
+    if (Math.max(r[2] - r[0], r[3] - r[1]) < 20) { toast(t('Drag a box round the whole stamp.'), 'info'); return; }
+    const bmp = await busy(t('Taking the stamp…'), async () => {
       const s = Math.min(400 / 72, 3300 / Math.max(1, r[2] - r[0], r[3] - r[1]));
       await d.drawReady();
       return { b: (await areaPicture(d, page, r, s)).transferToImageBitmap(), s };
@@ -1311,38 +1326,38 @@ export function App() {
   }
 
   async function copyTable(d: PdfDoc, page: number, r: Rect) {
-    const rows = await busy('Reading the table…', async (set) => {
+    const rows = await busy(t('Reading the table…'), async (set) => {
       await d.ensurePage(page);
       await d.drawReady();
       const chars = await rendererFor(d.id, page).call<{ c: string; b: number[] }[]>('charsIn', [d.id, page, r]);
       let words = charsToWords(chars);
       if (words.filter((w) => w.text.trim()).length < 2) {
-        set('No text in that area – reading it (OCR)…');
-        words = (await ocrPage(d.id, page, d.pages[page].w, d.pages[page].h, { lang: S.current.ocrLang || 'eng+ara', rect: r })).map((w) => ({ text: w.text, box: w.box }));
+        set(t('No text in that area – reading it (OCR)…'));
+        words = (await ocrPage(d.id, page, d.pages[page].w, d.pages[page].h, { lang: ocrLangOf(S.current.ocrLang), rect: r })).map((w) => ({ text: w.text, box: w.box }));
       }
       return wordsToTable(words);
     });
-    if (!rows || !rows.length) { if (rows) toast('No text found in that area.', 'info'); return; }
+    if (!rows || !rows.length) { if (rows) toast(t('No text found in that area.'), 'info'); return; }
     await gcc.copyText(toTsv(rows), toHtml(rows));
     // (another file came to the front while it was read - OCR takes seconds: copied, but the
     // dialog would offer to save the other file's area)
-    if (activeRef.current !== d.id || !docsRef.current.includes(d)) { toast(`Table from ${d.name}, page ${page + 1} copied – paste it into Excel.`, 'ok', undefined, 7000); return; }
+    if (activeRef.current !== d.id || !docsRef.current.includes(d)) { toast(t('Table from {name}, page {page} copied – paste it into Excel.', { name: d.name, page: page + 1 }), 'ok', undefined, 7000); return; }
     setDialog({ k: 'table', rows, page, rect: r, docId: d.id });
   }
 
   async function readArea(d: PdfDoc, page: number, r: Rect) {
-    const text = await busy('Reading…', async () => {
+    const text = await busy(t('Reading…'), async () => {
       await d.ensurePage(page);
       await d.drawReady();
       const chars = await rendererFor(d.id, page).call<{ c: string; b: number[] }[]>('charsIn', [d.id, page, r]);
       let words = charsToWords(chars);
-      if (words.length < 1) words = (await ocrPage(d.id, page, d.pages[page].w, d.pages[page].h, { lang: S.current.ocrLang || 'eng+ara', rect: r })).map((w) => ({ text: w.text, box: w.box }));
+      if (words.length < 1) words = (await ocrPage(d.id, page, d.pages[page].w, d.pages[page].h, { lang: ocrLangOf(S.current.ocrLang), rect: r })).map((w) => ({ text: w.text, box: w.box }));
       return wordsToTable(words).map((row) => row.filter(Boolean).join('  ')).join('\n');
     });
     if (text == null) return;
-    if (!text.trim()) { toast('No text found in that area.', 'info'); return; }
+    if (!text.trim()) { toast(t('No text found in that area.'), 'info'); return; }
     await gcc.copyText(text);
-    toast('Copied: ' + (text.length > 160 ? text.slice(0, 160) + '…' : text), 'ok', undefined, 7000);
+    toast(t('Copied: {text}', { text: text.length > 160 ? text.slice(0, 160) + '…' : text }), 'ok', undefined, 7000);
   }
 
   // ---------------------------------------------------------------- keys
@@ -1352,11 +1367,11 @@ export function App() {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (document.querySelector('.scrim')) return;
-      const key = e.key.toLowerCase();
+      const key = latinKey(e);
       // find a tool (Alt+Q)
       if (e.altKey && !e.ctrlKey && !e.shiftKey && key === 'q') { e.preventDefault(); (document.querySelector('.tsearch input') as HTMLInputElement | null)?.focus(); return; }
       // support: screen/layout facts to the clipboard (Ctrl+Alt+Shift+D)
-      if (e.ctrlKey && e.altKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+      if (e.ctrlKey && e.altKey && e.shiftKey && key === 'd') {
         e.preventDefault();
         const v = document.querySelector('.viewer') as HTMLElement | null;
         const pg = document.querySelector('.pg') as HTMLElement | null;
@@ -1439,13 +1454,13 @@ export function App() {
         try {
           if (onPage && target && info.doc !== target.id) {
             const at = (viewer.current?.page() ?? target.pages.length - 1) + 1;
-            await busy('Inserting pages…', async () => target.insertFrom(at, p));
-            toast(`Copied ${pagesLabel(info.pages)} here, after page ${at}.`, 'ok');
+            await busy(t('Inserting pages…'), async () => target.insertFrom(at, p));
+            toast(t('Copied {pages} here, after page {at}.', { pages: pagesLabel(info.pages), at }), 'ok');
           } else if (!(onPage && target && info.doc === target.id)) {
             await newFromFile(p, info.name, false);
           } else {
             // (its own pages let go on its own page - a drag out that came back: nothing changes, and that is said)
-            toast(`Those pages are already in ${target.name} – to move them, drag them in the Pages panel.`, 'info');
+            toast(t('Those pages are already in {name} – to move them, drag them in the Pages panel.', { name: target.name }), 'info');
           }
         } catch (er) { fail(er); }
       }
@@ -1573,7 +1588,7 @@ export function App() {
 
   // ---------------------------------------------------------------- render
 
-  if (fatal) return <div className="fatal"><h2>{APP_NAME} could not start</h2><p>{fatal}</p></div>;
+  if (fatal) return <div className="fatal"><h2>{t('{app} could not start', { app: APP_NAME })}</h2><p>{fatal}</p></div>;
 
   const snapOn = settings.snap ?? true;
   const curScale = doc?.scaleAt(pageNo) ?? null;
@@ -1581,29 +1596,28 @@ export function App() {
 
   // ---------------------------------------------------------------- find a tool
   const extraCmds: ExtraCmd[] = [
-    { label: 'Pages', where: 'Left panel', title: 'Thumbnails of the pages: select, drag to reorder, rotate, delete', icon: 'thumbs', disabled: !doc, run: () => setSide('pages') },
-    { label: 'Stamp from page', where: 'Comment > Stamp', title: 'Drag a box round a stamp on a scanned page: it is cleaned up (paper removed, straightened) and saved as one of your stamps', icon: 'stamp', disabled: !doc, run: () => setTool('stamp-grab') },
-    { label: 'Bookmarks', where: 'Left panel', title: "The file's bookmarks (table of contents)", icon: 'bookmark', disabled: !doc, run: () => setSide('bookmarks') },
-    { label: 'Comments list', where: 'Left panel', title: 'Every markup: group, filter, jump to it, replies, status, export to Excel', icon: 'comments', disabled: !doc, run: () => setSide('comments') },
-    { label: 'Search text', where: 'Left panel', title: 'Find words in this file (Ctrl+F)', icon: 'search', disabled: !doc, run: () => A.find() },
-    { label: 'Report a problem', where: 'File tab', title: 'Tell us what went wrong: saved to the reports folder for fixing', icon: 'report', run: () => void A.report() },
-    { label: "What's new", where: 'File tab', title: 'What changed in this version, in short', icon: 'info', run: () => A.whatsNew() },
-    { label: 'Undo', where: 'Title bar', title: 'Undo (Ctrl+Z)', icon: 'undo', disabled: !doc?.canUndo, run: () => void A.undo() },
-    { label: 'Redo', where: 'Title bar', title: 'Redo (Ctrl+Y)', icon: 'redo', disabled: !doc?.canRedo, run: () => void A.redo() },
-    { label: resolved === 'dark' ? 'Light theme' : 'Dark theme', where: 'Title bar', title: 'Light or dark colours', icon: resolved === 'dark' ? 'sun' : 'moon', run: () => { const m = resolved === 'dark' ? 'light' : 'dark'; setThemeMode(m); void saveSettings({ theme: m }); } },
+    { label: nt('Pages'), where: t('Left panel'), title: t('Thumbnails of the pages: select, drag to reorder, rotate, delete'), icon: 'thumbs', disabled: !doc, run: () => setSide('pages') },
+    { label: nt('Stamp from page'), where: t('Comment > Stamp'), title: t('Drag a box round a stamp on a scanned page: it is cleaned up (paper removed, straightened) and saved as one of your stamps'), icon: 'stamp', disabled: !doc, run: () => setTool('stamp-grab') },
+    { label: nt('Bookmarks'), where: t('Left panel'), title: t("The file's bookmarks (table of contents)"), icon: 'bookmark', disabled: !doc, run: () => setSide('bookmarks') },
+    { label: nt('Comments list'), where: t('Left panel'), title: t('Every markup: group, filter, jump to it, replies, status, export to Excel'), icon: 'comments', disabled: !doc, run: () => setSide('comments') },
+    { label: nt('Search text'), where: t('Left panel'), title: t('Find words in this file (Ctrl+F)'), icon: 'search', disabled: !doc, run: () => A.find() },
+    { label: nt('Report a problem'), where: t('File tab'), title: t('Tell us what went wrong: saved to the reports folder for fixing'), icon: 'report', run: () => void A.report() },
+    { label: nt("What's new"), where: t('File tab'), title: t('What changed in this version, in short'), icon: 'info', run: () => A.whatsNew() },
+    { label: nt('Undo'), where: t('Title bar'), title: t('Undo (Ctrl+Z)'), icon: 'undo', disabled: !doc?.canUndo, run: () => void A.undo() },
+    { label: nt('Redo'), where: t('Title bar'), title: t('Redo (Ctrl+Y)'), icon: 'redo', disabled: !doc?.canRedo, run: () => void A.redo() },
+    { label: resolved === 'dark' ? nt('Light theme') : nt('Dark theme'), where: t('Title bar'), title: t('Light or dark colours'), icon: resolved === 'dark' ? 'sun' : 'moon', run: () => { const m = resolved === 'dark' ? 'light' : 'dark'; setThemeMode(m); void saveSettings({ theme: m }); } },
   ];
   /** a tool picked in "Find a tool": its tab comes up, the button is pointed out, and it runs */
   const runFound = (c: FoundCmd) => {
     // (why it can't be used now: "open a file first" was said even with a file open)
-    const why = doc ? "can't be used right now (it needs something selected, or more pages, or there is nothing to do)" : 'open a file first';
-    if (c.kind === 'extra') { if (c.disabled) toast(`${c.label} – ${why}.`, 'info'); else c.run(); return; }
+    if (c.kind === 'extra') { if (c.disabled) toast(doc ? t("{label} – can't be used right now (it needs something selected, or more pages, or there is nothing to do).", { label: td(c.label) }) : t('{label} – open a file first.', { label: td(c.label) }), 'info'); else c.run(); return; }
     setRtab(c.tab);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const rib = document.querySelector('.ribbon');
       let el: HTMLElement | null = null;
       if (rib) {
         if (c.tool) el = rib.querySelector(`[data-tool="${c.tool}"]`);
-        else if (c.check) el = ([...rib.querySelectorAll('label.rchk')] as HTMLElement[]).find((l) => l.textContent?.trim() === c.label) || null;
+        else if (c.check) el = ([...rib.querySelectorAll('label.rchk')] as HTMLElement[]).find((l) => (l.querySelector('[data-en]')?.getAttribute('data-en') ?? l.textContent?.trim()) === c.label) || null;
         else el = rib.querySelector(`[data-cmd="${CSS.escape(c.label)}"]`);
       }
       if (el) {
@@ -1613,7 +1627,11 @@ export function App() {
         e2.classList.add('found');
         window.setTimeout(() => e2.classList.remove('found'), 1800);
       }
-      if (c.disabled) { toast(`${c.label.replace(/…$/, '')} is on ${TAB_NAMES[c.tab]}${c.group ? ' › ' + c.group : ''} – ${why}.`, 'info'); return; }
+      if (c.disabled) {
+        const name = td(c.label).replace(/…$/, ''), where = TAB_NAMES[c.tab] + (c.group ? ' › ' + td(c.group) : '');
+        toast(doc ? t("{name} is on {where} – can't be used right now (it needs something selected, or more pages, or there is nothing to do).", { name, where }) : t('{name} is on {where} – open a file first.', { name, where }), 'info');
+        return;
+      }
       if (c.tool) setTool(c.tool);
       else if (c.check) (el?.querySelector('input') as HTMLInputElement | null)?.click();
       else el?.click();
@@ -1626,22 +1644,22 @@ export function App() {
         <div className="topbar">
           <div className="brand"><img src="./gmark.svg" alt="" /><span className="word"><b>{WORD_LEAD}</b>{WORD_REST}</span></div>
           <div className="quick">
-            <button className="tb-btn" title="Open (Ctrl+O)" onClick={() => void A.open()}><Ico n="open" size={18} /></button>
-            <button className="tb-btn" title="Save (Ctrl+S)" disabled={!doc} onClick={() => void A.save()}><Ico n="save" size={18} /></button>
+            <button className="tb-btn" title={t('Open (Ctrl+O)')} onClick={() => void A.open()}><Ico n="open" size={18} /></button>
+            <button className="tb-btn" title={t('Save (Ctrl+S)')} disabled={!doc} onClick={() => void A.save()}><Ico n="save" size={18} /></button>
             {/* (Undo keeps the keyboard where it is: a text box being typed in is still open when the
                 click comes, so the Undo is the box's own - see PdfDoc.undoTyping) */}
-            <button className="tb-btn" title={doc?.canUndo ? 'Undo ' + doc.undoName.toLowerCase() + ' (Ctrl+Z)' : 'Undo (Ctrl+Z)'} disabled={!doc?.canUndo} onMouseDown={(e) => e.preventDefault()} onClick={() => void A.undo()}><Ico n="undo" size={18} /></button>
-            <button className="tb-btn" title={doc?.canRedo ? 'Redo ' + doc.redoName.toLowerCase() + ' (Ctrl+Y)' : 'Redo (Ctrl+Y)'} disabled={!doc?.canRedo} onClick={() => void A.redo()}><Ico n="redo" size={18} /></button>
+            <button className="tb-btn" title={doc?.canUndo ? t('Undo {what} (Ctrl+Z)', { what: td(doc.undoName).toLowerCase() }) : t('Undo (Ctrl+Z)')} disabled={!doc?.canUndo} onMouseDown={(e) => e.preventDefault()} onClick={() => void A.undo()}><Ico n="undo" size={18} /></button>
+            <button className="tb-btn" title={doc?.canRedo ? t('Redo {what} (Ctrl+Y)', { what: td(doc.redoName).toLowerCase() }) : t('Redo (Ctrl+Y)')} disabled={!doc?.canRedo} onClick={() => void A.redo()}><Ico n="redo" size={18} /></button>
           </div>
-          <div className="crumb">{doc && <span className="pname">{doc.name}{doc.dirty ? ' •' : ''}</span>}{doc?.readOnly && <span className="ro-badge">Read-only</span>}</div>
+          <div className="crumb">{doc && <span className="pname">{doc.name}{doc.dirty ? ' •' : ''}</span>}{doc?.readOnly && <span className="ro-badge">{t('Read-only')}</span>}</div>
           <div className="spacer" />
           <ToolSearch commands={ribbonCmds} extras={extraCmds} onRun={runFound} hasDoc={!!doc} />
-          <button className="tb-btn" title={resolved === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => { const m = resolved === 'dark' ? 'light' : 'dark'; setThemeMode(m); void saveSettings({ theme: m }); }}><Ico n={resolved === 'dark' ? 'sun' : 'moon'} size={18} /></button>
-          <button className="tb-btn" title="Settings" onClick={() => A.settings()}><Ico n="gear" size={18} /></button>
+          <button className="tb-btn" title={resolved === 'dark' ? t('Light theme') : t('Dark theme')} onClick={() => { const m = resolved === 'dark' ? 'light' : 'dark'; setThemeMode(m); void saveSettings({ theme: m }); }}><Ico n={resolved === 'dark' ? 'sun' : 'moon'} size={18} /></button>
+          <button className="tb-btn" title={t('Settings')} onClick={() => A.settings()}><Ico n="gear" size={18} /></button>
         </div>
         <div className="rtabs">
           {(['file', 'home', 'comment', 'measure', 'edit', 'organize', 'protect', 'ocr', 'ai', 'batch'] as RibbonTab[]).map((t) => (
-            <button key={t} className={'rtab' + (rtab === t ? ' on' : '') + (t === 'file' ? ' file' : '')} onClick={() => setRtab(t)}>{{ file: 'File', home: 'Home', comment: 'Comment', measure: 'Measure', edit: 'Edit', organize: 'Organize', protect: 'Protect', ocr: 'OCR', ai: 'AI', batch: 'Batch' }[t]}</button>
+            <button key={t} className={'rtab' + (rtab === t ? ' on' : '') + (t === 'file' ? ' file' : '')} onClick={() => setRtab(t)}>{TAB_NAMES[t]}</button>
           ))}
         </div>
       </div>
@@ -1652,7 +1670,7 @@ export function App() {
         commands={ribbonCmds}
       />
       <div className={'dtabs' + (dropHere ? ' drop-here' : '')} ref={tabsBox}>
-        <div className="dtabs-scroll" ref={stripRef} onWheel={(e) => { const el = stripRef.current; if (el && e.deltaY && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY; }}>
+        <div className="dtabs-scroll" ref={stripRef} onWheel={(e) => { const el = stripRef.current; if (el && e.deltaY && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY * (dir() === 'rtl' ? -1 : 1); }}>
         {docs.map((d) => (
           <div key={d.id} data-id={d.id} className={'dtab' + (d.id === activeId ? ' on' : '') + (dragTab === d.id ? ' dragover' : '') + (tabDrag?.id === d.id ? ' dragging' : '')} onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); void closeDoc(d); } else if (e.button === 0) setActiveId(d.id); }} title={d.path || d.name}
             onPointerDown={(e) => tabDown(e, d)} onPointerMove={tabMove} onPointerUp={(e) => void tabUp(e, d).catch(fail)} onPointerCancel={() => { tabPtr.current = null; setTabDrag(null); gcc.tabHover(null, null); }}
@@ -1683,21 +1701,21 @@ export function App() {
                   const last = own && info!.pages.every((pg, k) => pg === d.pages.length - info!.pages.length + k);
                   if (await dropPages(d, p, d.pages.length, (pg, to) => movePagesIn(d, pg, to))) {
                     const what = pagesLabel(info!.pages);
-                    toast(own ? (last ? `${what[0].toUpperCase() + what.slice(1)} ${info!.pages.length > 1 ? 'are' : 'is'} already at the end of ${d.name}.` : `Moved ${what} to the end of ${d.name}.`) : `Added ${what} at the end of ${d.name}.`, own && last ? 'info' : 'ok');
-                  } else await busy('Inserting…', () => d.insertFrom(d.pages.length, p));
+                    toast(own ? (last ? tn(info!.pages.length, '{pages} is already at the end of {name}.', '{pages} are already at the end of {name}.', { pages: what[0].toUpperCase() + what.slice(1), name: d.name }) : t('Moved {pages} to the end of {name}.', { pages: what, name: d.name })) : t('Added {pages} at the end of {name}.', { pages: what, name: d.name }), own && last ? 'info' : 'ok');
+                  } else await busy(t('Inserting…'),() => d.insertFrom(d.pages.length, p));
                 } catch (er) { fail(er); }
               }
             }}>
             <Ico n="file" size={15} className="dtab-ic" />
             <TabName name={d.name} skip={tabSkip} />
-            {d.dirty && <span className="dirty" title="Unsaved changes" />}
-            <button className="x" title="Close (Ctrl+W)" onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); void closeDoc(d).catch(fail); }}><Ico n="close" size={13} /></button>
+            {d.dirty && <span className="dirty" title={t('Unsaved changes')} />}
+            <button className="x" title={t('Close (Ctrl+W)')} onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); void closeDoc(d).catch(fail); }}><Ico n="close" size={13} /></button>
           </div>
         ))}
-        <button className="dtab-add" title="Open a PDF (Ctrl+O)" onClick={() => void A.open()}><Ico n="plus" size={15} /></button>
+        <button className="dtab-add" title={t('Open a PDF (Ctrl+O)')} onClick={() => void A.open()}><Ico n="plus" size={15} /></button>
         </div>
         {docs.length > 1 && (
-          <button className={'dtab-list' + (tabList ? ' on' : '')} title={`All open files (${docs.length})`} onPointerDown={(e) => e.stopPropagation()} onClick={() => setTabList((v) => !v)}>
+          <button className={'dtab-list' + (tabList ? ' on' : '')} title={t('All open files ({n})', { n: docs.length })} onPointerDown={(e) => e.stopPropagation()} onClick={() => setTabList((v) => !v)}>
             <Ico n="chev" size={14} />{tabsHidden > 0 && <span className="n">{docs.length}</span>}
           </button>
         )}
@@ -1706,22 +1724,23 @@ export function App() {
         <div className="cmenu tablist" ref={(el) => { el?.querySelector<HTMLElement>('button.on')?.scrollIntoView({ block: 'nearest' }); }} style={{ top: (tabsBox.current?.getBoundingClientRect().bottom ?? 120) + 2, right: 10 }} onPointerDown={(e) => e.stopPropagation()}>
           {docs.map((d) => (
             <button key={d.id} className={d.id === activeId ? 'on' : ''} title={d.path || d.name} onClick={() => { setActiveId(d.id); setTabList(false); }}>
-              <Ico n="file" size={14} /><span className="nm" dir="auto">{d.name}</span>{d.dirty && <span className="dirty" title="Unsaved changes" />}
+              <Ico n="file" size={14} /><span className="nm" dir="auto">{d.name}</span>{d.dirty && <span className="dirty" title={t('Unsaved changes')} />}
             </button>
           ))}
         </div>
       )}
       {tabDrag?.out && (() => {
         const d = docs.find((x) => x.id === tabDrag.id);
-        return d ? <div className="tab-ghost" style={{ left: tabDrag.x + 10, top: tabDrag.y + 12 }}><Ico n="file" size={14} /><div><div className="nm" dir="auto">{d.name}</div><div className="hint">{docs.length > 1 ? 'Let go: a window of its own – or onto another window\'s tabs' : 'Let go onto another window\'s tabs'}</div></div></div> : null;
+        return d ? <div className="tab-ghost" style={{ left: tabDrag.x + 10, top: tabDrag.y + 12 }}><Ico n="file" size={14} /><div><div className="nm" dir="auto">{d.name}</div><div className="hint">{docs.length > 1 ? t("Let go: a window of its own – or onto another window's tabs") : t("Let go onto another window's tabs")}</div></div></div> : null;
       })()}
+      {langAsk && doc && <LangChooser variant="bar" sysLang={info?.sysLang} hasDoc onDone={() => setLangAsk(false)} onAsk={() => A.requestLanguage()} />}
       <div className="work">
         <div className="sheet">
           {doc ? (
             <div className="workarea">
               <div className="rail">
-                {([['pages', 'thumbs', 'Pages'], ['bookmarks', 'bookmark', 'Bookmarks'], ['comments', 'comments', 'Comments list'], ['totals', 'count', 'Counts & totals'], ['layers', 'layers', 'Layers'], ['search', 'search', 'Search (Ctrl+F)']] as [SideKind, string, string][]).map(([k, ic, t]) => (
-                  <button key={k} className={'rail-btn' + (side === k ? ' on' : '')} title={t} onClick={() => setSide(side === k ? null : k)}><Ico n={ic} /></button>
+                {([['pages', 'thumbs', t('Pages')], ['bookmarks', 'bookmark', t('Bookmarks')], ['comments', 'comments', t('Comments list')], ['totals', 'count', t('Counts & totals')], ['layers', 'layers', t('Layers')], ['search', 'search', t('Search (Ctrl+F)')]] as [SideKind, string, string][]).map(([k, ic, ttl]) => (
+                  <button key={k} className={'rail-btn' + (side === k ? ' on' : '')} title={ttl} onClick={() => setSide(side === k ? null : k)}><Ico n={ic} /></button>
                 ))}
               </div>
               {side && (
@@ -1748,12 +1767,13 @@ export function App() {
                 <PropsPanel key={doc.id} how={settings.measureHow || 'points'} doc={doc} rev={ver} sel={sel} setSel={setSel} tool={tool} style={style} setToolStyle={(p) => setToolStyle(tool, p)} A={A as unknown as Actions} focusComment={commentFocus} onClose={() => saveSettings({ propsPanel: false })} toast={toast} author={settings.author || info?.user || ''} />
               )}
             </div>
-          ) : (
+          ) : (<>
+            {langAsk && <LangChooser variant="card" sysLang={info?.sysLang} hasDoc={false} onDone={() => setLangAsk(false)} onAsk={() => A.requestLanguage()} />}
             <Start ready={ready} recent={settings.recent || []} recovery={recovery} A={A as unknown as Actions} onRestore={async (r) => {
               // (a busy note while it opens; a second click doesn't restore it twice; a failure is said)
-              if (await busy('Restoring ' + r.name + '…', () => restoreRec(r), 'restore:' + r.key)) toast('Restored your unsaved work – save it to keep it.', 'ok');
+              if (await busy(t('Restoring {name}…', { name: r.name }), () => restoreRec(r), 'restore:' + r.key)) toast(t('Restored your unsaved work – save it to keep it.'), 'ok');
             }} onDiscard={async (r) => { await gcc.recoveryClear(r.key); setRecovery((x) => x.filter((y) => y.key !== r.key)); }} />
-          )}
+          </>)}
         </div>
       </div>
       <div className="statusbar">
@@ -1763,33 +1783,33 @@ export function App() {
               <PageBox page={pageNo} count={doc.pages.length} label={doc.pages[pageNo]?.label} labelOf={(i) => doc.pages[i]?.label} onGo={(p) => A.goTo(p)} />
             </span>
             <span className="s">
-              <button className="sb-btn" onClick={() => A.zoomOut()} title="Zoom out (Ctrl -)">−</button>
+              <button className="sb-btn" onClick={() => A.zoomOut()} title={t('Zoom out (Ctrl -)')}>−</button>
               <ZoomBox z={zoom} onSet={(z) => A.setZoom(z)} />
-              <button className="sb-btn" onClick={() => A.zoomIn()} title="Zoom in (Ctrl +)">+</button>
-              <button className="sb-btn" onClick={() => A.fit('width')} title="Fit width (Ctrl+2)"><Ico n="fitw" size={14} /></button>
-              <button className="sb-btn" onClick={() => A.fit('page')} title="Fit page (Ctrl+0)"><Ico n="fitp" size={14} /></button>
+              <button className="sb-btn" onClick={() => A.zoomIn()} title={t('Zoom in (Ctrl +)')}>+</button>
+              <button className="sb-btn" onClick={() => A.fit('width')} title={t('Fit width (Ctrl+2)')}><Ico n="fitw" size={14} /></button>
+              <button className="sb-btn" onClick={() => A.fit('page')} title={t('Fit page (Ctrl+0)')}><Ico n="fitp" size={14} /></button>
             </span>
-            <span className="s"><button className={'sb-btn' + (curScale ? ' set' : '')} title="Scale of this page – click to change" onClick={() => A.scale()}>Scale: {curScale ? scaleText(curScale) : 'not set'}</button></span>
-            <span className="s"><button className={'sb-btn' + (snapOn ? ' set' : '')} title="Snap to line ends, middles and markup corners (F9). Hold Ctrl to skip snapping for one click." onClick={() => A.toggleSnap()}><Ico n="magnet" size={14} /> Snap {snapOn ? 'on' : 'off'}</button></span>
-            <span className="s"><button className={'sb-btn' + (settings.ortho ? ' set' : '')} title="Ortho (F8): lines and corners go straight - 0, 45 or 90° - without holding Shift" onClick={() => A.toggleOrtho()}><Ico n="ortho" size={14} /> Ortho {settings.ortho ? 'on' : 'off'}</button></span>
-            <span className="s grow st">{status}</span>
-            {memLow && <span className="s"><button className="sb-btn" title="Click to restart the editing engine. Your changes are kept; undo starts again." onClick={askMemory}>Editing engine nearly out of memory</button></span>}
-            <span className="s">{doc.dirty ? 'Unsaved changes' : doc.path ? 'Saved' : ''}</span>
+            <span className="s"><button className={'sb-btn' + (curScale ? ' set' : '')} title={t('Scale of this page – click to change')} onClick={() => A.scale()}>{curScale ? t('Scale: {scale}', { scale: scaleText(curScale) }) : t('Scale: not set')}</button></span>
+            <span className="s"><button className={'sb-btn' + (snapOn ? ' set' : '')} title={t('Snap to line ends, middles and markup corners (F9). Hold Ctrl to skip snapping for one click.')} onClick={() => A.toggleSnap()}><Ico n="magnet" size={14} /> {snapOn ? t('Snap on') : t('Snap off')}</button></span>
+            <span className="s"><button className={'sb-btn' + (settings.ortho ? ' set' : '')} title={t('Ortho (F8): lines and corners go straight - 0, 45 or 90° - without holding Shift')} onClick={() => A.toggleOrtho()}><Ico n="ortho" size={14} /> {settings.ortho ? t('Ortho on') : t('Ortho off')}</button></span>
+            <span className="s grow st" title={status || undefined}>{status}</span>
+            {memLow && <span className="s"><button className="sb-btn" title={t('Click to restart the editing engine. Your changes are kept; undo starts again.')} onClick={askMemory}>{t('Editing engine nearly out of memory')}</button></span>}
+            <span className="s">{doc.dirty ? t('Unsaved changes') : doc.path ? t('Saved') : ''}</span>
           </>
         ) : (
           <span className="s">{APP_NAME} {info?.version}</span>
         )}
       </div>
       <div className="toasts">
-        {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + (t.kind || '')}>
-            <span className="bar" style={{ background: t.kind === 'err' ? 'var(--danger)' : t.kind === 'ok' ? 'var(--ok)' : 'var(--gold-300)' }} />
-            {t.kind === 'busy' && <span className="dot busy" />}
-            <span className="grow">{t.text}</span>
+        {toasts.map((tt) => (
+          <div key={tt.id} className={'toast ' + (tt.kind || '')}>
+            <span className="bar" style={{ background: tt.kind === 'err' ? 'var(--danger)' : tt.kind === 'ok' ? 'var(--ok)' : 'var(--gold-300)' }} />
+            {tt.kind === 'busy' && <span className="dot busy" />}
+            <span className="grow">{tt.text}</span>
             {/* (not while a dialog is open: "Set scale", "Open"… would replace it and what was typed in it) */}
-            {t.actions?.map((a) => <button key={a.label} className="tbtn" onClick={() => { a.run(); setToasts((x) => x.filter((y) => y.id !== t.id)); }}>{a.label}</button>)}
-            {t.action && <button className="tbtn" disabled={!!dialog} title={dialog ? 'Close the dialog first' : undefined} onClick={() => { t.action!.run(); setToasts((x) => x.filter((y) => y.id !== t.id)); }}>{t.action.label}</button>}
-            {t.kind !== 'busy' && <button className="tbtn" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>×</button>}
+            {tt.actions?.map((a) => <button key={a.label} className="tbtn" onClick={() => { a.run(); setToasts((x) => x.filter((y) => y.id !== tt.id)); }}>{a.label}</button>)}
+            {tt.action && <button className="tbtn" disabled={!!dialog} title={dialog ? t('Close the dialog first') : undefined} onClick={() => { tt.action!.run(); setToasts((x) => x.filter((y) => y.id !== tt.id)); }}>{tt.action.label}</button>}
+            {tt.kind !== 'busy' && <button className="tbtn" onClick={() => setToasts((x) => x.filter((y) => y.id !== tt.id))}>×</button>}
           </div>
         ))}
         <UpdateCard u={upd} updated={updated} onDone={() => setUpdated(null)} />
@@ -1802,23 +1822,23 @@ export function App() {
         const item = (label: string, run: () => unknown, dis = false) => <button disabled={dis} onClick={() => { setTabMenu(null); void run(); }}>{label}</button>;
         return (
           <div className="cmenu" style={{ left: Math.min(tabMenu.x, window.innerWidth - 230), top: tabMenu.y }} onPointerDown={(e) => e.stopPropagation()}>
-            {item('Close', () => closeDoc(d))}
-            {item('Close others', () => closeMany(ds.filter((x) => x !== d)), ds.length < 2)}
-            {item('Close tabs to the right', () => closeMany(ds.slice(i + 1)), i >= ds.length - 1)}
-            {item('Close all', () => closeMany([...ds]))}
+            {item(t('Close'), () => closeDoc(d))}
+            {item(t('Close others'), () => closeMany(ds.filter((x) => x !== d)), ds.length < 2)}
+            {item(t('Close tabs to the right'), () => closeMany(ds.slice(i + 1)), i >= ds.length - 1)}
+            {item(t('Close all'), () => closeMany([...ds]))}
             <div className="sep" />
-            {item('Move to a new window', () => moveTab(d, null, window.screenX + 60, window.screenY + 60), ds.length < 2)}
+            {item(t('Move to a new window'), () => moveTab(d, null, window.screenX + 60, window.screenY + 60), ds.length < 2)}
             <div className="sep" />
-            {item('Show in folder', async () => { if (d.path && !(await gcc.showInFolder(d.path))) toast('Not shown: open the file again from File > Open to show its folder.', 'err'); }, !d.path)}
-            {item('Copy file path', () => d.path && gcc.copyText(d.path).then(() => toast('Path copied.', 'ok')), !d.path)}
+            {item(t('Show in folder'), async () => { if (d.path && !(await gcc.showInFolder(d.path))) toast(t('Not shown: open the file again from File > Open to show its folder.'), 'err'); }, !d.path)}
+            {item(t('Copy file path'), () => d.path && gcc.copyText(d.path).then(() => toast(t('Path copied.'), 'ok')), !d.path)}
           </div>
         );
       })()}
       {menu && doc && <ContextMenu m={menu} doc={doc} sel={sel} A={A as unknown as Actions} close={() => setMenu(null)} setSel={setSel} viewer={viewer} toast={toast} setTool={setTool}
         area={marked && marked.docId === doc.id && marked.page === menu.page && menu.at[0] >= marked.rect[0] && menu.at[0] <= marked.rect[2] && menu.at[1] >= marked.rect[1] && menu.at[1] <= marked.rect[3] ? {
           print: () => setDialog({ k: 'print', page: marked.page, area: marked.rect }),
-          copy: () => busy('Copying picture…', async () => { const { png } = await areaPng(doc, marked.page, marked.rect); await gcc.copyImage(png); toast('Picture copied – paste it into Word, Outlook or Excel.', 'ok'); }),
-          save: async () => { const r = await busy('Making the picture…', () => areaPng(doc, marked.page, marked.rect)); if (r) await saveAreaPng(r.png); },
+          copy: () => busy(t('Copying picture…'), async () => { const { png } = await areaPng(doc, marked.page, marked.rect); await gcc.copyImage(png); toast(t('Picture copied – paste it into Word, Outlook or Excel.'), 'ok'); }),
+          save: async () => { const r = await busy(t('Making the picture…'), () => areaPng(doc, marked.page, marked.rect)); if (r) await saveAreaPng(r.png); },
           unmark: () => setMarked(null),
         } : null} />}
       {dialog && (
@@ -1866,10 +1886,11 @@ function PageBox({ page, count, label, labelOf, onGo }: { page: number; count: n
   const [edit, setEdit] = useState(false);
   const shown = label && label !== String(page + 1) ? label : String(page + 1);
   return (
-    <span className="pagebox" title={shown !== String(page + 1) ? `Page ${page + 1} of ${count} (labelled ${shown})` : undefined}>
-      Page
-      <input className="pb-in" value={edit ? v : shown} onFocus={(e) => { setEdit(true); setV(shown); requestAnimationFrame(() => e.target.select()); }} onBlur={() => setEdit(false)} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const n = pageFromTyped(v, count, labelOf); if (n != null) onGo(n); (e.target as HTMLInputElement).blur(); } }} />
-      of {count}
+    <span className="pagebox" title={shown !== String(page + 1) ? t('Page {n} of {count} (labelled {label})', { n: page + 1, count, label: shown }) : undefined}>
+      <T k="Page {box} of {count}" v={{
+        box: <input className="pb-in" value={edit ? v : shown} onFocus={(e) => { setEdit(true); setV(shown); requestAnimationFrame(() => e.target.select()); }} onBlur={() => setEdit(false)} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const n = pageFromTyped(v, count, labelOf); if (n != null) onGo(n); (e.target as HTMLInputElement).blur(); } }} />,
+        count,
+      }} />
     </span>
   );
 }
@@ -1878,7 +1899,7 @@ function ZoomBox({ z, onSet }: { z: number; onSet(z: number): void }) {
   const pct = Math.round((z * 72 / 96) * 100);
   const [v, setV] = useState('');
   const [edit, setEdit] = useState(false);
-  return <input className="zb-in" value={edit ? v : pct + '%'} onFocus={(e) => { setEdit(true); setV(String(pct)); requestAnimationFrame(() => e.target.select()); }} onBlur={() => setEdit(false)} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const n = parseFloat(v); if (n > 0) onSet((n / 100) * 96 / 72); (e.target as HTMLInputElement).blur(); } }} title="Zoom" />;
+  return <input className="zb-in" value={edit ? v : pct + '%'} onFocus={(e) => { setEdit(true); setV(String(pct)); requestAnimationFrame(() => e.target.select()); }} onBlur={() => setEdit(false)} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const n = parseFloat(v); if (n > 0) onSet((n / 100) * 96 / 72); (e.target as HTMLInputElement).blur(); } }} title={t('Zoom')} />;
 }
 
 function Start({ ready, recent, recovery, A, onRestore, onDiscard }: { ready: boolean; recent: string[]; recovery: Recovery[]; A: Record<string, any>; onRestore(r: Recovery): void; onDiscard(r: Recovery): void }) {
@@ -1889,32 +1910,32 @@ function Start({ ready, recent, recovery, A, onRestore, onDiscard }: { ready: bo
           <img src="./gmark.svg" alt="" />
           <div>
             <h1><b>{WORD_LEAD}</b>{WORD_REST}</h1>
-            <p>Open a PDF, or drop files here. Several files open side by side in tabs.</p>
+            <p>{t('Open a PDF, or drop files here. Several files open side by side in tabs.')}</p>
           </div>
         </div>
         {recovery.length > 0 && (
           <div className="recover">
-            <h3>Unsaved work from last time</h3>
+            <h3>{t('Unsaved work from last time')}</h3>
             {recovery.map((r) => (
               <div key={r.key} className="rec-row">
                 <Ico n="file" />
-                <span className="grow"><b>{r.name}</b><span className="faint"> · {new Date(r.time).toLocaleString('en-GB')}</span></span>
-                <button className="btn sm primary" onClick={() => onRestore(r)}>Restore</button>
-                <button className="btn sm ghost" onClick={() => onDiscard(r)}>Discard</button>
+                <span className="grow"><b>{iso(r.name)}</b><span className="faint"> · {fmtDateTime(new Date(r.time))}</span></span>
+                <button className="btn sm primary" onClick={() => onRestore(r)}>{t('Restore')}</button>
+                <button className="btn sm ghost" onClick={() => onDiscard(r)}>{t('Discard')}</button>
               </div>
             ))}
           </div>
         )}
         <div className="start-actions">
-          <button className="bigbtn" disabled={!ready} onClick={() => A.open()}><Ico n="open" size={26} /><span>Open PDF<small>Ctrl+O</small></span></button>
-          <button className="bigbtn" disabled={!ready} onClick={() => A.merge()}><Ico n="merge" size={26} /><span>Combine files<small>Merge several PDFs into one</small></span></button>
-          <button className="bigbtn" disabled={!ready} onClick={() => A.compress()}><Ico n="compress" size={26} /><span>Reduce file size<small>Shrink heavy PDFs</small></span></button>
-          <button className="bigbtn" disabled={!ready} onClick={() => A.marks(true)}><Ico n="stamp" size={26} /><span>Stamp & number files<small>Headers, page numbers, Bates, stamps</small></span></button>
-          <button className="bigbtn" disabled={!ready} onClick={() => A.batchOcr()}><Ico n="ocr" size={26} /><span>Make scans searchable<small>OCR, English + Arabic</small></span></button>
+          <button className="bigbtn" disabled={!ready} onClick={() => A.open()}><Ico n="open" size={26} /><span>{t('Open PDF')}<small>Ctrl+O</small></span></button>
+          <button className="bigbtn" disabled={!ready} onClick={() => A.merge()}><Ico n="merge" size={26} /><span>{t('Combine files')}<small>{t('Merge several PDFs into one')}</small></span></button>
+          <button className="bigbtn" disabled={!ready} onClick={() => A.compress()}><Ico n="compress" size={26} /><span>{t('Reduce file size')}<small>{t('Shrink heavy PDFs')}</small></span></button>
+          <button className="bigbtn" disabled={!ready} onClick={() => A.marks(true)}><Ico n="stamp" size={26} /><span>{t('Stamp & number files')}<small>{t('Headers, page numbers, Bates, stamps')}</small></span></button>
+          <button className="bigbtn" disabled={!ready} onClick={() => A.batchOcr()}><Ico n="ocr" size={26} /><span>{t('Make scans searchable')}<small>{t('OCR in four languages')}</small></span></button>
         </div>
         {recent.length > 0 && (
           <div className="recent">
-            <h3>Recent files</h3>
+            <h3>{t('Recent files')}</h3>
             {recent.map((p) => (
               <button key={p} className="rec-file" onClick={() => A.openPaths([p])} title={p}>
                 <Ico n="file" size={18} /><span className="nm">{baseName(p)}</span><span className="pt">{dirName(p)}</span>
@@ -1922,7 +1943,7 @@ function Start({ ready, recent, recovery, A, onRestore, onDiscard }: { ready: bo
             ))}
           </div>
         )}
-        {!ready && <p className="faint">Starting the PDF engines…</p>}
+        {!ready && <p className="faint">{t('Starting the PDF engines…')}</p>}
       </div>
     </div>
   );
@@ -1943,6 +1964,16 @@ function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, ar
   const item = (label: string, run: () => unknown, dis = false, key?: string) => <button disabled={dis} onClick={() => { close(); void Promise.resolve().then(run).catch((e) => toast(String((e as Error)?.message || e), 'err')); }}>{label}{key && <span className="k">{key}</span>}</button>;
   const rotatable = list.length === 1 && ['FreeText', 'Stamp', 'Square', 'Circle'].includes(list[0].type) && !list[0].callout?.length;
   const style: React.CSSProperties = { left: Math.min(m.x, window.innerWidth - 230), top: Math.min(m.y, window.innerHeight - 330) };
+  // (then kept inside the window by its real size: a longer language, a bigger scaling or the choices
+  // that come a moment later make it taller than the 330 px assumed - its last item was cut off)
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.top = Math.max(4, Math.min(m.y, window.innerHeight - r.height - 4)) + 'px';
+    el.style.left = Math.max(4, Math.min(m.x, window.innerWidth - r.width - 4)) + 'px';
+  });
   // Escape closes it (before the page's own Escape: that would also drop the selection)
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
@@ -1950,17 +1981,17 @@ function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, ar
     return () => window.removeEventListener('keydown', k, true);
   }, []);
   return (
-    <div className="cmenu" style={style} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="cmenu" ref={box} style={style} onPointerDown={(e) => e.stopPropagation()}>
       {area && <>
-        {item('Print this area…', area.print)}
-        {item('Copy as picture', area.copy)}
-        {item('Save as picture…', area.save)}
-        {item('Unmark the area', area.unmark, false, 'Esc')}
+        {item(t('Print this area…'), area.print)}
+        {item(t('Copy as picture'), area.copy)}
+        {item(t('Save as picture…'), area.save)}
+        {item(t('Unmark the area'), area.unmark, false, 'Esc')}
         <div className="sep" />
       </>}
       {m.text && <>
-        {item('Copy text', () => gcc.copyText(m.text!), false, 'Ctrl+C')}
-        {item('Highlight', () => setTool('highlight'))}
+        {item(t('Copy text'), () => gcc.copyText(m.text!), false, 'Ctrl+C')}
+        {item(t('Highlight'), () => setTool('highlight'))}
         <div className="sep" />
       </>}
       {sel.length > 0 ? <>
@@ -1969,39 +2000,39 @@ function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, ar
           const c = viewer.current?.corners(m.page, list[0].id, m.at);
           if (!c || !c.editable) return null;
           return <>
-            {c.corner >= 0 ? item('Delete this corner', () => viewer.current?.deleteCorner(m.page, list[0].id, c.corner), !c.canDelete, 'Alt+click') : item('Add a corner here', () => viewer.current?.addCorner(m.page, list[0].id, m.at))}
-            {c.open && item('Continue this line', () => viewer.current?.continueLine(m.page, list[0].id, m.at))}
-            {c.corner >= 0 && c.canContinueFrom && item('Continue from this corner', () => viewer.current?.continueLine(m.page, list[0].id, m.at, c.corner))}
+            {c.corner >= 0 ? item(t('Delete this corner'), () => viewer.current?.deleteCorner(m.page, list[0].id, c.corner), !c.canDelete, t('Alt+click')) : item(t('Add a corner here'), () => viewer.current?.addCorner(m.page, list[0].id, m.at))}
+            {c.open && item(t('Continue this line'), () => viewer.current?.continueLine(m.page, list[0].id, m.at))}
+            {c.corner >= 0 && c.canContinueFrom && item(t('Continue from this corner'), () => viewer.current?.continueLine(m.page, list[0].id, m.at, c.corner))}
             <div className="sep" />
           </>;
         })()}
-        {item('Copy', () => viewer.current?.copyMarkups(false), false, 'Ctrl+C')}
-        {item('Cut', () => viewer.current?.copyMarkups(true), locked, 'Ctrl+X')}
-        {item('Duplicate', () => viewer.current?.duplicate(), false, 'Ctrl+D')}
-        {doc.pages.length > 1 && item('Copy to other pages…', () => A.copyToPages())}
+        {item(t('Copy'), () => viewer.current?.copyMarkups(false), false, 'Ctrl+C')}
+        {item(t('Cut'), () => viewer.current?.copyMarkups(true), locked, 'Ctrl+X')}
+        {item(t('Duplicate'), () => viewer.current?.duplicate(), false, 'Ctrl+D')}
+        {doc.pages.length > 1 && item(t('Copy to other pages…'), () => A.copyToPages())}
         <div className="sep" />
-        {item(locked ? 'Unlock' : 'Lock', () => doc.update(sel.map((s) => ({ ...s, patch: { locked: !locked } })), locked ? 'Unlock' : 'Lock'))}
-        {rotatable && item('Rotate 90° right', () => doc.update([{ ...sel[0], patch: { angle: ((list[0].angle || 0) + 90) % 360 } }], 'Rotate'))}
-        {rotatable && item('Rotate 90° left', () => doc.update([{ ...sel[0], patch: { angle: ((list[0].angle || 0) + 270) % 360 } }], 'Rotate'))}
-        {list.length === 1 && list[0].type === 'FreeText' && item('Edit text', () => viewer.current?.editAnnot(list[0].page, list[0].id), locked)}
-        {item('Flatten', () => A.flatten('selected'))}
+        {item(locked ? t('Unlock') : t('Lock'), () => doc.update(sel.map((s) => ({ ...s, patch: { locked: !locked } })), locked ? t('Unlock') : t('Lock')))}
+        {rotatable && item(t('Rotate 90° right'), () => doc.update([{ ...sel[0], patch: { angle: ((list[0].angle || 0) + 90) % 360 } }], t('Rotate')))}
+        {rotatable && item(t('Rotate 90° left'), () => doc.update([{ ...sel[0], patch: { angle: ((list[0].angle || 0) + 270) % 360 } }], t('Rotate')))}
+        {list.length === 1 && list[0].type === 'FreeText' && item(t('Edit text'), () => viewer.current?.editAnnot(list[0].page, list[0].id), locked)}
+        {item(t('Flatten'), () => A.flatten('selected'))}
         <div className="sep" />
-        {item('Delete', async () => { const n = await doc.remove(sel); if (n < sel.length) toast('Locked markups were not deleted.', 'info'); setSel([]); }, locked, 'Del')}
+        {item(t('Delete'), async () => { const n = await doc.remove(sel); if (n < sel.length) toast(t('Locked markups were not deleted.'), 'info'); setSel([]); }, locked, 'Del')}
       </> : <>
-        {markClip.cur && item('Paste markups here', () => viewer.current?.pasteMarkups({ page: m.page, p: m.at }))}
-        {item('Paste picture', async () => {
+        {markClip.cur && item(t('Paste markups here'), () => viewer.current?.pasteMarkups({ page: m.page, p: m.at }))}
+        {item(t('Paste picture'), async () => {
           const png = await gcc.pasteImage();
-          if (!png) { toast('There is no picture on the clipboard.', 'info'); return; }
+          if (!png) { toast(t('There is no picture on the clipboard.'), 'info'); return; }
           const bmp = await createImageBitmap(new Blob([png as unknown as BlobPart]));
           const k = Math.min(1, 300 / Math.max(bmp.width, bmp.height));
           const w = bmp.width * k * 0.75, h = bmp.height * k * 0.75;
           await doc.create(m.page, { type: 'Stamp', image: png, rect: [m.at[0], m.at[1], m.at[0] + w, m.at[1] + h], kind: 'image', subject: 'Picture' });
         })}
-        {item('Add comment here', async () => { const a = await doc.create(m.page, { type: 'Text', rect: [m.at[0], m.at[1], m.at[0] + 20, m.at[1] + 20], icon: 'Comment', color: [1, 0.9, 0.15], contents: '' }); setSel([{ page: m.page, id: a.id }]); })}
+        {item(t('Add comment here'), async () => { const a = await doc.create(m.page, { type: 'Text', rect: [m.at[0], m.at[1], m.at[0] + 20, m.at[1] + 20], icon: 'Comment', color: [1, 0.9, 0.15], contents: '' }); setSel([{ page: m.page, id: a.id }]); })}
         <div className="sep" />
-        {item('Rotate page right', () => doc.rotate([m.page], 90))}
-        {item('Rotate page left', () => doc.rotate([m.page], 270))}
-        {item('Zoom to fit page', () => viewer.current?.fit('page'))}
+        {item(t('Rotate page right'), () => doc.rotate([m.page], 90))}
+        {item(t('Rotate page left'), () => doc.rotate([m.page], 270))}
+        {item(t('Zoom to fit page'), () => viewer.current?.fit('page'))}
       </>}
     </div>
   );
@@ -2034,22 +2065,34 @@ export function sharedStart(names: string[]): number {
   return n;
 }
 
+/** the nearest place at or before `i` where a letter group (letter + its vowel signs / accents) starts:
+ *  a name is never cut inside one (Malayalam, Arabic with marks, Russian with an accent) */
+function graphemeFloor(s: string, i: number): number {
+  if (i <= 0 || i >= s.length) return Math.max(0, Math.min(i, s.length));
+  try {
+    let at = 0;
+    for (const g of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) { if (g.index > i) break; at = g.index; }
+    return at;
+  } catch { return i; }
+}
+
 function TabName({ name, skip = 0 }: { name: string; skip?: number }) {
-  if (skip > 0 && name.length > skip) name = '…' + name.slice(skip);
+  if (skip > 0 && name.length > skip) name = '…' + name.slice(graphemeFloor(name, skip));
   if (name.length <= 16) return <span className="nm" dir="auto">{name}</span>;
   const k = /\.pdf$/i.test(name) ? 8 : 6;
-  return <span className="nm split" dir="auto"><span className="h">{name.slice(0, -k)}</span><span className="t">{name.slice(-k)}</span></span>;
+  const at = graphemeFloor(name, name.length - k);
+  return <span className="nm split" dir="auto"><span className="h">{name.slice(0, at)}</span><span className="t">{name.slice(at)}</span></span>;
 }
 
 /** Area / Perimeter: how the shape is drawn - a strip at the foot of the page (as in the
  *  Estimation app's take-off). Keys P, R, O. */
 function HowBar({ how, set }: { how: MeasureHow; set(h: MeasureHow): void }) {
-  const items: [MeasureHow, string, string, string][] = [['points', 'Corners', 'P', 'Click each corner'], ['rect', 'Rectangle', 'R', 'Two opposite corners (Shift: a square)'], ['circle', 'Circle', 'O', 'The middle, then the edge']];
+  const items: [MeasureHow, string, string, string][] = [['points', t('Corners'), 'P', t('Click each corner')], ['rect', t('Rectangle'), 'R', t('Two opposite corners (Shift: a square)')], ['circle', t('Circle'), 'O', t('The middle, then the edge')]];
   return (
-    <div className="howbar" role="radiogroup" aria-label="How the shape is drawn" onMouseDown={(e) => e.preventDefault()}>
-      <span className="howbar-l">Draw as</span>
+    <div className="howbar" role="radiogroup" aria-label={t('How the shape is drawn')} onMouseDown={(e) => e.preventDefault()}>
+      <span className="howbar-l">{t('Draw as')}</span>
       {items.map(([h, label, key, title]) => (
-        <button key={h} type="button" role="radio" aria-checked={how === h} className={how === h ? 'on' : ''} title={`${title} (${key})`} onClick={() => set(h)}>
+        <button key={h} type="button" role="radio" aria-checked={how === h} className={how === h ? 'on' : ''} title={t('{name} ({key})', { name: title, key })} onClick={() => set(h)}>
           <Ico n={h === 'points' ? 'polygon' : h === 'rect' ? 'rect' : 'ellipse'} size={14} /> {label} <kbd>{key}</kbd>
         </button>
       ))}

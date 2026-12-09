@@ -75,7 +75,15 @@ export function readingOrder(r: { words: Word[]; rtl: boolean }): Word[] {
     if (ws[k].rtl || !/[A-Za-z0-9]/.test(ws[k].text)) { out.push(ws[k++]); continue; }
     let e = k;
     while (e < ws.length && !ws[e].rtl && /[A-Za-z0-9]/.test(ws[e].text)) e++;
-    out.push(...ws.slice(k, e).reverse());
+    // (a run written as one piece keeps its words' order; the pieces read from right to left:
+    // "2024/15" and "PDF" written apart read 2024/15 PDF, written together PDF 2024/15)
+    const grp = ws.slice(k, e);
+    for (let a = 0; a < grp.length;) {
+      let b = a + 1;
+      while (b < grp.length && grp[b].run === grp[a].run) b++;
+      out.push(...grp.slice(a, b).reverse());
+      a = b;
+    }
     k = e;
   }
   // a full stop the page shows at the right end of a right-to-left line (in a left-to-right

@@ -59,7 +59,8 @@ function create({ version, readSettings, writeSettings, log, logFile, source, ap
     // (the public build sends a JPEG - see smaller())
     const ext = png && png.length > 2 && png[0] === 0xff && png[1] === 0xd8 ? '.jpg' : '.png';
     if (png && png.length) await fsp.writeFile(path.join(dir, name + ext), png);
-    const rep = { kind, ...base(), ...body, screenshot: png && png.length ? name + ext : null, log: logTail() };
+    // (a language request carries no log: the person asked for a language, not about a problem)
+    const rep = { kind, ...base(), ...body, screenshot: png && png.length ? name + ext : null, ...(body && body.request === 'language' ? {} : { log: logTail() }) };
     await fsp.writeFile(path.join(dir, name + '.json.part'), JSON.stringify(rep, null, 2));
     await fsp.rename(path.join(dir, name + '.json.part'), path.join(dir, name + '.json'));
     // keep the queue bounded (a PC that never reaches the share)

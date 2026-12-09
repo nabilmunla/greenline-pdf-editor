@@ -463,8 +463,12 @@ function colStats(trows: TR[], colOf: (w: Word) => number, nc: number): ColStats
   let desc: number | undefined;
   let best = 0;
   for (let c = 0; c < nc; c++) if (chars[c] > best) { best = chars[c]; desc = c; }
+  // the item-number column is the first one to read from: the right-hand one in a right-to-left table
+  const words = trows.flatMap((r) => r.words).filter((w) => /\p{L}/u.test(w.text));
+  const rtlTable = words.filter((w) => w.rtl).length > words.length / 2;
   let key: number | undefined;
-  for (let c = 0; c < Math.min(2, nc); c++) {
+  for (let k = 0; k < Math.min(2, nc); k++) {
+    const c = rtlTable ? nc - 1 - k : k;
     if (c === desc) continue;
     if (filled[c] >= 2 && refs[c] >= filled[c] * 0.6 && chars[c] / filled[c] <= 9) { key = c; break; }
   }
@@ -483,7 +487,7 @@ function groupRows(lines: TR[], colOf: (w: Word) => number, st: ColStats, o: Opt
       desc: st.desc !== undefined && cols.has(st.desc),
       only: cols.size === 1 && st.desc !== undefined && cols.has(st.desc),
       bold: l.words.length > 0 && l.words.every((w) => w.g.every((g) => g.bold || g.ul || g.c === ' ') ) ,
-      caps: l.words.map((w) => w.text).join(' ').replace(/[^A-Za-z]/g, '').length > 3 && l.words.map((w) => w.text).join(' ') === l.words.map((w) => w.text).join(' ').toUpperCase(),
+      caps: l.words.map((w) => w.text).join(' ').replace(/[^A-Za-zЀ-ӿ]/g, '').length > 3 && l.words.map((w) => w.text).join(' ') === l.words.map((w) => w.text).join(' ').toUpperCase(),
     };
   });
   const gaps: number[] = [];
@@ -557,7 +561,7 @@ function markRows(t: Table, hs: Ruling[], tol: number) {
     const cs = (byRow.get(r) || []).filter((c) => c.words.length);
     if (!cs.length) continue;
     const nums = cs.filter((c) => isNumberish(text(c)) && !/^\d{1,2}$/.test(text(c))).length;
-    const allBoldOrCaps = cs.every((c) => c.words.every((w) => w.g.every((g) => g.bold || !/[a-z]/.test(g.c))));
+    const allBoldOrCaps = cs.every((c) => c.words.every((w) => w.g.every((g) => g.bold || !/[a-zа-џ]/.test(g.c))));
     // the words column headings use (read loosely: OCR)
     const named = cs.filter((c) => headWord(text(c))).length;
     if (nums || (!allBoldOrCaps && named < 2)) break;
@@ -573,7 +577,7 @@ function markRows(t: Table, hs: Ruling[], tol: number) {
     if (!cs.length) continue;
     const s = cs.map(text).join(' ');
     if (/\b(total|sub-?total|carried|brought|collection|summary|grand)\b/i.test(s) && cs.length <= 3) t.rows[r].kind = 'total';
-    else if (cs.length === 1 && t.desc !== undefined && cs[0].c === t.desc && cs[0].words.every((w) => w.g.every((g) => g.bold || g.ul || !/[a-z]/.test(g.c)))) t.rows[r].kind = 'heading';
+    else if (cs.length === 1 && t.desc !== undefined && cs[0].c === t.desc && cs[0].words.every((w) => w.g.every((g) => g.bold || g.ul || !/[a-zа-џ]/.test(g.c)))) t.rows[r].kind = 'heading';
   }
 }
 

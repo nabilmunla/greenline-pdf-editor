@@ -62,5 +62,22 @@ await run(async (app, win) => {
     const s = await state(win);
     ok(s.page === pg && s.fit === mode, `fit ${mode} and a jump to page ${pg + 1} at once: on page ${s.page + 1}, fit ${s.fit}`);
   }
+  // a zoom right after a fit (within two frames of it: a file just opened, a panel just shown): what was in
+  // the middle stays there - the fit's late re-centring used to move the page to its left edge
+  for (const at of [0, 1, 2]) {
+    await win.evaluate(() => window.__gcc.viewer().fit('page'));
+    await sleep(500);
+    const r = await win.evaluate(async (frames) => {
+      const v = window.__gcc.viewer(), el = document.querySelector('.pg').closest('.viewer') || document.querySelector('.viewer');
+      const sc = [el, ...el.querySelectorAll('*')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.clientWidth > 300);
+      v.fit('width');
+      for (let i = 0; i < frames; i++) await new Promise((f) => requestAnimationFrame(f));
+      v.setZoom(3);
+      await new Promise((f) => setTimeout(f, 500));
+      const p = [...document.querySelectorAll('.pg')].find((g) => g.getBoundingClientRect().bottom > sc.getBoundingClientRect().top + 50).getBoundingClientRect(), b = sc.getBoundingClientRect();
+      return { mid: Math.round((b.left + sc.clientWidth / 2 - p.left) / p.width * 100), wide: p.width > sc.clientWidth * 1.3 };
+    }, at);
+    ok(r.wide && Math.abs(r.mid - 50) <= 2, `fit, then a zoom ${at} frames later: the middle of the page stays in the middle (${r.mid} %)`);
+  }
 });
 process.exit(fails ? 1 : 0);

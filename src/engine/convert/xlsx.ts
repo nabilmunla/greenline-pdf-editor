@@ -28,6 +28,8 @@ export interface XSheet {
   titles?: [number, number];
   landscape?: boolean;
   paper?: number;
+  /** a right-to-left sheet: column A at the right edge */
+  rtl?: boolean;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '');
@@ -102,7 +104,7 @@ export function writeWorkbook(sheets: XSheet[], defaultFont: XFont): Uint8Array 
     const nrows = Math.max(1, sh.rows.length);
     out.push(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`);
     out.push(`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${colName(ncols - 1)}${nrows}"/>`);
-    out.push(`<sheetViews><sheetView workbookViewId="0"${si === 0 ? ' tabSelected="1"' : ''}>${sh.freeze ? `<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${sh.freeze + 1}" sqref="A${sh.freeze + 1}"/>` : ''}</sheetView></sheetViews>`);
+    out.push(`<sheetViews><sheetView${sh.rtl ? ' rightToLeft="1"' : ''} workbookViewId="0"${si === 0 ? ' tabSelected="1"' : ''}>${sh.freeze ? `<pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${sh.freeze + 1}" sqref="A${sh.freeze + 1}"/>` : ''}</sheetView></sheetViews>`);
     out.push(`<sheetFormatPr defaultRowHeight="12.75"/>`);
     if (sh.widths.length) out.push('<cols>' + sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(1, Math.min(255, Math.round(w * 100) / 100))}" customWidth="1"/>`).join('') + '</cols>');
     out.push('<sheetData>');

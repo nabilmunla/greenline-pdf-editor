@@ -69,12 +69,23 @@ const run = async (opts = {}) => {
   await until(() => dlg().count(), 5000, 'dialog');
   const boxes = await dlg().locator('input[type=checkbox]').evaluateAll((l) => l.map((x) => x.checked));
   if (opts.untick != null) await dlg().locator('label.check', { hasText: opts.untick }).locator('input').click();
+  // (clicked in the window the moment that page is read: 320 sheets take 0.4 s on a quick PC, and a click sent
+  // from here came when it was writing already - every check after this one was never run)
+  if (opts.cancelAfter) await E((n) => {
+    window.__cancelled = false;
+    const ob = new MutationObserver(() => {
+      const p = Number((/page ([\d,]+)/.exec(document.querySelector('[data-sheets-progress]')?.textContent || '')?.[1] || '0').replace(/,/g, ''));
+      const b = [...document.querySelectorAll('.modal button')].find((x) => x.textContent === 'Cancel' && !x.disabled);
+      if (p >= n && b) { ob.disconnect(); window.__cancelled = true; b.click(); }
+    });
+    ob.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, opts.cancelAfter);
   const t0 = Date.now();
   await dlg().locator('button.primary', { hasText: 'Start' }).click();
   const progress = () => E(() => document.querySelector('[data-sheets-progress]')?.textContent || '');
   // (a one-page file is done before a progress line shows: waiting 8 s for one let its message go by)
   const sawProgress = await until(async () => { const t = await progress(); if (/^Reading page [\d,]+ of [\d,]+…$/.test(t)) return t; return (await dlg().count()) ? null : 'done first'; }, 8000, 'progress').catch(() => null);
-  if (opts.cancelAfter) { await until(() => progress().then((t) => Number((t.match(/page ([\d,]+)/)?.[1] || '0').replace(/,/g, '')) >= opts.cancelAfter), 20000, 'cancel point'); await dlg().locator('button', { hasText: 'Cancel' }).click(); }
+  if (opts.cancelAfter) ok(await until(() => E(() => window.__cancelled), 20000, 'cancel point'), 'Cancel clicked while it reads');
   await until(async () => !(await dlg().count()), 120000, 'dialog closed');
   const ms = Date.now() - t0;
   const toast = await until(async () => (await toastText()).find((t) => /link|bookmark|sheet number|Stopped|could not be read|No references|Nothing to link/.test(t)), 5000, 'toast').catch(async (e) => { throw new Error(e.message + ' (toasts: ' + JSON.stringify(await toastText()) + ')'); });

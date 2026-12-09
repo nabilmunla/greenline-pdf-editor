@@ -203,10 +203,12 @@ async function list(env, url) {
   const want = Object.prototype.hasOwnProperty.call(APPS, url.searchParams.get('app')) ? url.searchParams.get('app') : '';   // '' = all apps
   // (one app: further pages are read until 200 of its reports are in hand, 5 lists at most - the
   // filter was applied to one page of 200, which could show none of them with "Older" under it)
-  const ofApp = (k) => !want || ((k.metadata || {}).app || DEFAULT_APP) === want;
+  // (?lang=1: only the language requests - their text starts with this fixed line, PLAN-I18N 2.6)
+  const langOnly = url.searchParams.get('lang') === '1';
+  const ofApp = (k) => (!want || ((k.metadata || {}).app || DEFAULT_APP) === want) && (!langOnly || /^Language request:/.test((k.metadata || {}).title || ''));
   let res = await env.REPORTS.list({ prefix: 'r:', limit: 200, cursor: url.searchParams.get('more') || undefined });
   const keys = res.keys.filter(ofApp);
-  for (let n = 1; want && keys.length < 200 && !res.list_complete && n < 5; n++) {
+  for (let n = 1; (want || langOnly) && keys.length < 200 && !res.list_complete && n < 5; n++) {
     res = await env.REPORTS.list({ prefix: 'r:', limit: 200, cursor: res.cursor });
     keys.push(...res.keys.filter(ofApp));
   }
@@ -215,10 +217,10 @@ async function list(env, url) {
     const id = k.name.slice(2);
     return `<tr><td>${esc((m.time || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(APPS[m.app || DEFAULT_APP] || m.app)}</td><td class="${m.kind === 'problem' ? 'p' : 'c'}">${esc(m.kind || '')}</td><td>${esc(m.version || '')}</td><td><a href="/r/${id}">${esc(m.title || '(no text)')}</a>${m.shot ? ' 🖼' : ''}</td></tr>`;
   }).join('');
-  const q = want ? '&app=' + want : '';
+  const q = (want ? '&app=' + want : '') + (langOnly ? '&lang=1' : '');
   const more = res.list_complete ? '' : `<p><a href="/?more=${encodeURIComponent(res.cursor)}${q}">Older…</a></p>`;
-  const tab = (a, label) => (a === want ? `<b>${label}</b>` : `<a href="${a ? '/?app=' + a : '/'}">${label}</a>`);
-  const filter = `<p>Show: ${tab('', 'All')} · ${Object.entries(APPS).map(([a, n]) => tab(a, esc(n))).join(' · ')}</p>`;
+  const tab = (a, label) => (a === want && !langOnly ? `<b>${label}</b>` : `<a href="${a ? '/?app=' + a : '/'}">${label}</a>`);
+  const filter = `<p>Show: ${tab('', 'All')} · ${Object.entries(APPS).map(([a, n]) => tab(a, esc(n))).join(' · ')} · ${langOnly ? '<b>Language requests</b>' : '<a href="/?lang=1">Language requests</a>'}</p>`;
   return html('Reports', `<h1>Reports</h1><p><a href="/counts">User counts</a></p>${filter}<p class="dim">Newest first. Each is kept ${KEEP_DAYS} days.</p><table><tr><th>Received (UTC)</th><th>App</th><th>Kind</th><th>Version</th><th>What</th></tr>${rows || '<tr><td colspan="5">None yet.</td></tr>'}</table>${more}`);
 }
 async function counts(env, url) {

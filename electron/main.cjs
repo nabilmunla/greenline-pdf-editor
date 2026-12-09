@@ -13,6 +13,7 @@ const { spellMenu, labelsOf } = require('./spellmenu.cjs');
 const { gather, nameCompare, flatFiles } = require('./gather.cjs');
 const { stackForLog } = require('./hangstack.cjs');
 const { existsFor } = require('./existsguard.cjs');
+const i18n = require('./i18n.cjs');
 // (the call stack of a hung window can be read - with the page's Document-Policy header, 14.7)
 app.commandLine.appendSwitch('enable-features', 'DocumentPolicyIncludeJSCallStacksInCrashReports');
 
@@ -186,11 +187,11 @@ function writeSettings(s) {
     const madeOn = settingsGood;
     readSettings(); // (once more: it may be free again)
     // never written over blind: what was built from "no settings" would replace all of them
-    if (settingsBad === 'locked' && !settingsGood) throw new Error('The settings file is in use by another program - try again in a moment.');
+    if (settingsBad === 'locked' && !settingsGood) throw new Error(i18n.t('The settings file is in use by another program - try again in a moment.'));
     // free again, and not what this change was made on (nothing, or the older backup copy stood in
     // for it): written, it put back "no settings" or the older copy - this change is refused once,
     // the next one reads the file as it is
-    if (!settingsBad && settingsGood !== madeOn) throw new Error('The settings file was in use by another program - try again.');
+    if (!settingsBad && settingsGood !== madeOn) throw new Error(i18n.t('The settings file was in use by another program - try again.'));
     if (settingsBad === 'damaged') {
       try { fs.copyFileSync(f, path.join(dataDir(), 'settings.damaged-' + Date.now() + '.json')); } catch (e) { log('damaged settings not kept: ' + e.message); }
       settingsBad = '';
@@ -234,6 +235,10 @@ function log(line) {
   } catch (_) { /* never let logging break the app */ }
 }
 let reports = null; // crash / problem reports (below)
+// the interface language of this run (PLAN-I18N 2.1): fixed until the app starts again
+// (PDFED_I18N_DIR: tests point it at a folder whose i18n/<code>.json is damaged)
+i18n.init(process.argv, readSettings(), process.env.PDFED_I18N_DIR || path.join(__dirname, '..', 'dist'));
+if (i18n.problem()) log(i18n.problem());
 process.on('uncaughtException', (e) => { log('main uncaught: ' + (e && e.stack ? e.stack : e)); if (reports) reports.crash('main', e); });
 process.on('unhandledRejection', (e) => { log('main rejection: ' + (e && e.stack ? e.stack : e)); if (reports) reports.crash('main (promise)', e); });
 
@@ -268,6 +273,31 @@ const TITLEBAR = {
   dark: { color: '#020d0c', symbolColor: '#e8eeec', height: 40 },
 };
 
+/** Spell check follows the interface language (B13): Arabic / Russian / Malayalam add that language's
+ *  dictionary to the ones already set (never removing any), on Windows and only when it is one of the
+ *  languages Windows has: then the dictionary is the system's. A language Windows lacks - and any on
+ *  another system - Electron fetches from the internet by itself, and this app fetches nothing unasked.
+ *  (The list of "available" languages is what Chromium knows, not what this PC has.) */
+function spellFollowsInterface() {
+  // (a language Windows lists but has no speller of its own for: Chromium would fetch its dictionary
+  // from the internet the moment it is set - it is told to look in a place that is not there, C3)
+  if (process.platform === 'win32') try { require('electron').session.defaultSession.setSpellCheckerDictionaryDownloadURL('file:///nowhere/'); } catch (e) { log('spell dictionaries: ' + (e && e.message || e)); }
+  try {
+    const want = { ar: 'ar', ru: 'ru', ml: 'ml' }[i18n.lang()];
+    if (!want) return;
+    const ses = require('electron').session.defaultSession;
+    const cur = ses.getSpellCheckerLanguages();
+    const code = (l) => String(l).toLowerCase().split('-')[0];
+    if (cur.some((l) => code(l) === want)) return;
+    if (process.platform !== 'win32') return;
+    // (PDFED_SYSTEM_LANGS: tests)
+    const sys = process.env.PDFED_SYSTEM_LANGS ? process.env.PDFED_SYSTEM_LANGS.split(',') : app.getPreferredSystemLanguages();
+    if (!sys.some((l) => code(l) === want)) return;
+    const found = ses.availableSpellCheckerLanguages.find((l) => code(l) === want);
+    if (found) ses.setSpellCheckerLanguages([...cur, found]);
+  } catch (e) { log('spell language: ' + (e && e.message || e)); }
+}
+
 function createWindow(opts = {}) {
   const s = readSettings();
   const win = new BrowserWindow({
@@ -291,7 +321,8 @@ function createWindow(opts = {}) {
       sandbox: true,
       spellcheck: true,
       // (tests: --renderers=N runs N drawing engines whatever the PC)
-      additionalArguments: (arg('renderers') || process.env.GCC_RENDERERS) ? ['--gcc-renderers=' + (arg('renderers') || process.env.GCC_RENDERERS)] : [],
+      // (and the interface language of this run: known before the window's first screen)
+      additionalArguments: [...((arg('renderers') || process.env.GCC_RENDERERS) ? ['--gcc-renderers=' + (arg('renderers') || process.env.GCC_RENDERERS)] : []), '--gcc-lang=' + i18n.lang()],
     },
   });
   const W = { win, id: win.id, wcId: win.webContents.id, allowClose: false, closeAskedAt: 0, hung: false, ready: false, adopt: [], strip: null, paths: new Set() };
@@ -340,7 +371,7 @@ function createWindow(opts = {}) {
     // the window is blank now: start it again (unsaved work is offered back from the automatic
     // copies), or close
     const w = win;
-    void dialog.showMessageBox(w, { type: 'error', message: 'The ' + DISPLAY + ' window stopped working', detail: 'Reason: ' + d.reason + '. Start it again: unsaved work from the last automatic copy (made every 45 seconds, every 2 minutes for very big files) is offered back.', buttons: ['Start again', 'Close'], defaultId: 0, noLink: true })
+    void dialog.showMessageBox(w, { type: 'error', message: i18n.t('The {app} window stopped working', { app: DISPLAY }), detail: i18n.t('Reason: {reason}. Start it again: unsaved work from the last automatic copy (made every 45 seconds, every 2 minutes for very big files) is offered back.', { reason: d.reason }), buttons: [i18n.t('Start again'), i18n.t('Close')], defaultId: 0, noLink: true })
       .then((r) => { if (w.isDestroyed()) return; if (r.response === 0) w.webContents.reload(); else { W.allowClose = true; w.close(); } })
       .catch(() => {});
   });
@@ -372,7 +403,7 @@ function createWindow(opts = {}) {
     const waited = W.closeAskedAt ? Date.now() - W.closeAskedAt : 0;
     if (W.hung || waited > 20000) {
       const w = win;
-      const r = dialog.showMessageBoxSync(w, { type: 'warning', message: DISPLAY + ' is not responding', detail: 'Close it anyway? Changes since the last automatic copy (made every 45 seconds, every 2 minutes for very big files) may be lost - the rest is offered back next time.', buttons: ['Close anyway', 'Wait'], defaultId: 1, cancelId: 1, noLink: true });
+      const r = dialog.showMessageBoxSync(w, { type: 'warning', message: i18n.t('{app} is not responding', { app: DISPLAY }), detail: i18n.t('Close it anyway? Changes since the last automatic copy (made every 45 seconds, every 2 minutes for very big files) may be lost - the rest is offered back next time.'), buttons: [i18n.t('Close anyway'), i18n.t('Wait')], defaultId: 1, cancelId: 1, noLink: true });
       if (r === 0) { W.allowClose = true; w.destroy(); }
       return;
     }
@@ -452,7 +483,7 @@ async function overwriteInPlace(tmp, file, orig) {
     if (now && now.size === before.size && now.mtimeMs === before.mtimeMs) { if (own) await fsp.unlink(own).catch(() => {}); throw e; }
     try { await retrying(() => fsp.copyFile(orig, file)); } catch (e2) {
       log('could not put back ' + file + ' from ' + orig + ': ' + e2.message);
-      const err = new Error(`"${path.basename(file)}" couldn't be saved, and its previous version couldn't be put back in its place. A copy of the previous version is "${orig}".`);
+      const err = new Error(i18n.t('"{name}" couldn\'t be saved, and its previous version couldn\'t be put back in its place. A copy of the previous version is "{copy}".', { name: path.basename(file), copy: orig }));
       err.code = 'EIO';
       throw err;
     }
@@ -523,7 +554,7 @@ async function commitFile(src, file, keepBackup) {
           await retrying(() => fsp.rename(old, file)).catch((e3) => { back = e3; log('could not put back ' + file + ': ' + e3.message + ' (the original stays as ' + old + ')'); });
           // (the original is then only under the hidden name: said, with where it is. It is not put on
           // the delete-later list - it is the one copy of the person's file)
-          if (back) throw Object.assign(new Error(`"${path.basename(file)}" couldn't be saved, and its previous version couldn't be put back in its place. It is kept, hidden, as "${old}" in the same folder: rename it to get it back.`), { code: 'EIO' });
+          if (back) throw Object.assign(new Error(i18n.t('"{name}" couldn\'t be saved, and its previous version couldn\'t be put back in its place. It is kept, hidden, as "{copy}" in the same folder: rename it to get it back.', { name: path.basename(file), copy: old })), { code: 'EIO' });
           throw e2;
         }
         oldFiles.push(old);
@@ -591,7 +622,7 @@ const COMMIT_OK = /\.(pdf|docx|xlsx|png|jpe?g)$/i;
 const RUNNABLE = /\.(exe|com|bat|cmd|ps1|psm1|psd1|vbs|vbe|js|jse|mjs|cjs|wsf|wsh|msi|msp|mst|scr|pif|lnk|url|cpl|hta|jar|reg|dll|sys|drv|ocx|inf|msc|scf|application|appref-ms|settingcontent-ms|library-ms|search-ms|gadget|xll|asar|node)$/i;
 ipcMain.handle('file:commit', async (_e, src, file, opts) => {
   if (!inWork(src) && !(isPart(src) && path.dirname(path.resolve(src)) === path.dirname(path.resolve(file)))) throw new Error('not an engine file');
-  if (typeof file !== 'string' || !file || (!COMMIT_OK.test(file) && (RUNNABLE.test(file) || !chosenPlace(file)))) { log('commit refused: ' + file); throw new Error('That kind of file can\'t be saved here.'); }
+  if (typeof file !== 'string' || !file || (!COMMIT_OK.test(file) && (RUNNABLE.test(file) || !chosenPlace(file)))) { log('commit refused: ' + file); throw new Error(i18n.t('That kind of file can\'t be saved here.')); }
   try { return await commitFile(src, file, !(opts && opts.noBackup)); } catch (e) { log('commit ' + file + ': ' + e.message); throw lockedError(e, file); }
 });
 ipcMain.handle('file:dropTemp', async (_e, paths) => {
@@ -623,7 +654,7 @@ ipcMain.on('docs:closed', () => { if (oldFiles.length) setTimeout(cleanOld, 500)
 
 ipcMain.handle('file:read', async (_e, p) => {
   // (only a file the person picked, or one the engines made: the window can't read the PC at will)
-  if (typeof p !== 'string' || !(inWork(p) || chosenFiles.has(fullKey(p)))) { log('read refused (not chosen): ' + p); throw new Error('That file was not chosen here.'); }
+  if (typeof p !== 'string' || !(inWork(p) || chosenFiles.has(fullKey(p)))) { log('read refused (not chosen): ' + p); throw new Error(i18n.t('That file was not chosen here.')); }
   const b = await fsp.readFile(p);
   return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 });
@@ -653,28 +684,28 @@ ipcMain.handle('file:stat', async (_e, p) => {
 /** Windows refused to replace a file another program has open (Excel, a PDF reader...): said so */
 function lockedError(e, file) {
   if (e && e.code === 'ENOENT' && !fs.existsSync(path.dirname(file))) {
-    const err = new Error(`The folder "${path.dirname(file)}" doesn't exist any more (moved, renamed, or a drive not connected). Pick another place.`);
+    const err = new Error(i18n.t('The folder "{folder}" doesn\'t exist any more (moved, renamed, or a drive not connected). Pick another place.', { folder: path.dirname(file) }));
     err.code = e.code;
     return err;
   }
   if (e && e.code === 'ENOSPC') {
-    const err = new Error(`There is no room left on the drive of "${path.dirname(file)}". Make some room there, or save somewhere else.`);
+    const err = new Error(i18n.t('There is no room left on the drive of "{folder}". Make some room there, or save somewhere else.', { folder: path.dirname(file) }));
     err.code = e.code;
     return err;
   }
   if (e && e.code === 'ENAMETOOLONG') {
-    const err = new Error(`The name or folder path is too long for Windows ("${path.basename(file).slice(0, 40)}…"). Choose a shorter name or a folder nearer the top of the drive.`);
+    const err = new Error(i18n.t('The name or folder path is too long for Windows ("{name}…"). Choose a shorter name or a folder nearer the top of the drive.', { name: path.basename(file).slice(0, 40) }));
     err.code = e.code;
     return err;
   }
   if (!e || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) return e;
   // a new file that can't be made: the folder doesn't let us write, nothing is "open" anywhere
   if ((e.code === 'EACCES' || e.code === 'EPERM') && !fs.existsSync(file)) {
-    const err = new Error(`Can't save into "${path.dirname(file)}": that folder is read-only for you. Pick another folder.`);
+    const err = new Error(i18n.t('Can\'t save into "{folder}": that folder is read-only for you. Pick another folder.', { folder: path.dirname(file) }));
     err.code = e.code;
     return err;
   }
-  const err = new Error(`"${path.basename(file)}" is open in another program (Excel, a PDF reader...) or read-only. Close it there, then try again.`);
+  const err = new Error(i18n.t('"{name}" is open in another program (Excel, a PDF reader...) or read-only. Close it there, then try again.', { name: path.basename(file) }));
   err.code = e.code;
   return err;
 }
@@ -710,7 +741,7 @@ function chosenPlace(s) {
 // (files Windows handed over when the app started: chosen by the person in Explorer)
 noteChosen(pdfArgs(process.argv));
 ipcMain.handle('file:write', async (_e, p, data, opts) => {
-  if (!chosenSaves.has(pathKey(p))) { log('write refused (not chosen in a Save dialog): ' + p); throw new Error('Choose where to save it first (Save as).'); }
+  if (!chosenSaves.has(pathKey(p))) { log('write refused (not chosen in a Save dialog): ' + p); throw new Error(i18n.t('Choose where to save it first (Save as).')); }
   try { return await writeSafe(p, Buffer.from(data), !(opts && opts.noBackup)); } catch (e) { log('write ' + p + ': ' + e.message); throw lockedError(e, p); }
 });
 ipcMain.handle('file:exists', (_e, p) => {
@@ -841,7 +872,10 @@ ipcMain.handle('cache:put', async (_e, k, data) => {
 const recDir = () => path.join(localDir(), 'recovery');
 /** whose copy each one is (window's webContents id): one window doesn't offer another's live work back */
 const recOwner = new Map();
-const recKey = (key) => String(key).replace(/[^\w-]/g, '_');
+// (a letter that is not a-z, 0-9, _ or - becomes "_<code>_", not "_": keys that differ only in Arabic,
+// Russian or Malayalam letters must not share a copy. Safe to apply twice - the list hands back the
+// made key and the page gives it again - and no "." or slash gets through)
+const recKey = (key) => String(key).replace(/[^\w-]/gu, (c) => '_' + c.codePointAt(0).toString(16) + '_');
 /** a small file written whole or not at all (a power cut or a crash mid-write leaves the old one,
  *  never half a .json that the recovery list then skips): written beside, then renamed over */
 async function writeAtomic(file, text) {
@@ -861,7 +895,7 @@ ipcMain.handle('recovery:write', async (_e, key, data, meta) => {
 ipcMain.handle('recovery:path', async (_e, key) => {
   recOwner.set(recKey(key), _e.sender.id);
   await fsp.mkdir(recDir(), { recursive: true });
-  return path.join(recDir(), String(key).replace(/[^\w-]/g, '_') + '.pdf');
+  return path.join(recDir(), recKey(key) + '.pdf');
 });
 ipcMain.handle('recovery:meta', async (_e, key, meta) => {
   recOwner.set(recKey(key), _e.sender.id);
@@ -924,10 +958,10 @@ ipcMain.handle('recovery:list', async (_e) => {
 ipcMain.handle('dialog:open', async (_e, opts) => {
   const s = readSettings();
   const r = await dialog.showOpenDialog(winOf(_e), {
-    title: (opts && opts.title) || 'Open PDF',
+    title: (opts && opts.title) || i18n.t('Open PDF'),
     defaultPath: (opts && opts.dir) || s.lastOpenDir || undefined,
     properties: ['openFile', ...(opts && opts.single ? [] : ['multiSelections'])],
-    filters: (opts && opts.filters) || [{ name: 'PDF files', extensions: ['pdf'] }, { name: 'All files', extensions: ['*'] }],
+    filters: (opts && opts.filters) || [{ name: i18n.t('PDF files'), extensions: ['pdf'] }, { name: i18n.t('All files'), extensions: ['*'] }],
   });
   if (r.canceled || !r.filePaths.length) return [];
   noteChosen(r.filePaths);
@@ -938,9 +972,10 @@ ipcMain.handle('dialog:open', async (_e, opts) => {
 ipcMain.handle('dialog:save', async (_e, opts) => {
   const s = readSettings();
   const r = await dialog.showSaveDialog(winOf(_e), {
-    title: (opts && opts.title) || 'Save as',
-    defaultPath: (opts && opts.path) || path.join(s.lastSaveDir || app.getPath('documents'), (opts && opts.name) || 'document.pdf'),
-    filters: (opts && opts.filters) || [{ name: 'PDF files', extensions: ['pdf'] }],
+    title: (opts && opts.title) || i18n.t('Save as'),
+    // (a name made from a right-to-left sentence: its direction marks are not part of the file name)
+    defaultPath: (opts && opts.path) || path.join(s.lastSaveDir || app.getPath('documents'), i18n.plain((opts && opts.name) || 'document.pdf')),
+    filters: (opts && opts.filters) || [{ name: i18n.t('PDF files'), extensions: ['pdf'] }],
   });
   if (r.canceled || !r.filePath) return null;
   chosenSaves.add(pathKey(r.filePath));
@@ -949,7 +984,7 @@ ipcMain.handle('dialog:save', async (_e, opts) => {
   return r.filePath;
 });
 ipcMain.handle('dialog:dir', async (_e, opts) => {
-  const r = await dialog.showOpenDialog(winOf(_e), { title: (opts && opts.title) || 'Choose a folder', defaultPath: (opts && opts.dir) || undefined, properties: ['openDirectory', 'createDirectory'] });
+  const r = await dialog.showOpenDialog(winOf(_e), { title: (opts && opts.title) || i18n.t('Choose a folder'), defaultPath: (opts && opts.dir) || undefined, properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths.length) return null;
   noteChosen([], [r.filePaths[0]]);
   return r.filePaths[0];
@@ -965,7 +1000,9 @@ ipcMain.handle('dialog:confirm', async (_e, o) => {
 // (free memory of the PC, bytes: the window pins heavy pages to one drawing engine when it is short - PLAN 7.3)
 ipcMain.handle('app:freemem', () => os.freemem());
 // (PDFED_OFF / PDFED_ON=giveway,pin: switches for the 7.5 / 7.3 rules - the engines read them themselves, the window asks here)
-ipcMain.handle('app:off', () => ({ off: String(process.env.PDFED_OFF || ''), on: String(process.env.PDFED_ON || '') }));
+// the window's catalog, asked for once as its preload runs (before the first screen is drawn)
+ipcMain.on('i18n:catalog', (e) => { e.returnValue = i18n.catalog(); });
+ipcMain.handle('app:off', () =>({ off: String(process.env.PDFED_OFF || ''), on: String(process.env.PDFED_ON || '') }));
 ipcMain.handle('app:user', () => readSettings().author || os.userInfo().username);
 ipcMain.handle('app:info', () => {
   const s = readSettings();
@@ -978,6 +1015,10 @@ ipcMain.handle('app:info', () => {
     localDir: localDir(),
     theme: s.theme || 'system',
     open: pendingOpen.splice(0),
+    // the interface language (PLAN-I18N 2.6): this run's, whether to offer the chooser, and Windows' own
+    lang: i18n.lang(),
+    langAsk: langAsk(s),
+    sysLang: app.getLocale(),
   };
 });
 // (stale: the file couldn't be read just now and a stand-in copy came back - the window reads again
@@ -1062,7 +1103,9 @@ ipcMain.handle('clip:image', async (_e, png) => {
   return true;
 });
 ipcMain.handle('clip:text', async (_e, t, html) => {
-  const text = String(t ?? '');
+  // (direction marks of the window's sentences are not copied)
+  const text = i18n.plain(t);
+  if (html) html = i18n.plain(html);
   if (typeof ClipboardItem !== 'function') { clipboard.write(html ? { text, html: String(html) } : { text }); return true; }
   await clipboard.write([new ClipboardItem(html ? { 'text/plain': text, 'text/html': String(html) } : { 'text/plain': text })]);
   return true;
@@ -1146,7 +1189,7 @@ ipcMain.handle('app:print', async (_e, data, name) => {
     if (!inWork(data)) throw new Error('not an engine file');
     try { await fsp.rename(data, f); } catch (_) { await fsp.copyFile(data, f); }
   } else await fsp.writeFile(f, Buffer.from(data));
-  const pw = new BrowserWindow({ width: 1100, height: 850, title: 'Print – ' + (name || ''), parent: winOf(_e), autoHideMenuBar: true, webPreferences: { plugins: true, sandbox: true } });
+  const pw = new BrowserWindow({ width: 1100, height: 850, title: i18n.t('Print – {name}', { name: name || '' }), parent: winOf(_e), autoHideMenuBar: true, webPreferences: { plugins: true, sandbox: true } });
   pw.loadURL(pathToFileURL(f).href);
   pw.on('closed', () => fsp.unlink(f).catch(() => {}));
   return true;
@@ -1221,7 +1264,7 @@ ipcMain.handle('print:run', async (_e, file, o) => {
     if (!res) {
       late = answer;
       log('print: no answer from the printer in ' + Math.round(limit / 1000) + ' s');
-      return { ok: false, reason: "the printer hasn't confirmed the job - look at its print queue in Windows before printing again" };
+      return { ok: false, reason: i18n.t("the printer hasn't confirmed the job - look at its print queue in Windows before printing again") };
     }
     if (!res.ok) log('print: ' + res.reason);
     // (how long Windows and the printer took to take the job: "some files take ages" can be
@@ -1241,6 +1284,17 @@ ipcMain.handle('print:run', async (_e, file, o) => {
 /** register in Windows "Open with" (per user, no admin). PDFs get their own icon: a page with a
  *  red PDF label and the app's G as a badge (the app's own icon alone didn't say "PDF"). */
 const fileIcon = () => path.join(__dirname, '..', 'dist', 'pdf-file.ico');
+/** the texts Windows and the Linux menu keep for us (the file type's name, the Explorer entries, the menu
+ *  entry's comment) are written in the language of the app: ar, ml or ru; anything else - English and the
+ *  build tests' pseudo-languages - in plain English. No direction isolates in them: Explorer and the menu
+ *  draw what they are given (the catalogs' {name} values carry them in the app's own windows). */
+const REG_LANGS = ['ar', 'ml', 'ru'];
+const regOn = () => REG_LANGS.includes(i18n.lang());
+const regLang = () => (regOn() ? i18n.lang() : 'en');
+const noIso = (s) => s.replace(/[⁦-⁩]/g, '');
+const typeName = () => (regOn() ? noIso(i18n.t('PDF document')) : 'PDF document');
+const combineLabel = () => (regOn() ? noIso(i18n.t('Combine with {name}', { name: DISPLAY })) : 'Combine with ' + DISPLAY);
+const combineFolderLabel = () => (regOn() ? noIso(i18n.t('Combine PDFs with {name}', { name: DISPLAY })) : 'Combine PDFs with ' + DISPLAY);
 async function registerOpenWith() {
   if (process.platform === 'linux') return linuxDefaultApp();
   if (process.platform !== 'win32') return { ok: false, msg: 'Windows only' };
@@ -1250,7 +1304,7 @@ async function registerOpenWith() {
   const base = 'HKCU\\Software\\Classes';
   const icon = fs.existsSync(fileIcon()) ? '"' + fileIcon() + '",0' : '"' + exe + '",0';
   const ok = [
-    await reg('add', base + '\\PDFEditor.Document', '/ve', '/d', 'PDF document', '/f'),
+    await reg('add', base + '\\PDFEditor.Document', '/ve', '/d', typeName(), '/f'),
     await reg('add', base + '\\PDFEditor.Document\\DefaultIcon', '/ve', '/d', icon, '/f'),
     await reg('add', base + '\\PDFEditor.Document\\shell\\open\\command', '/ve', '/d', '"' + exe + '" "%1"', '/f'),
     await reg('add', base + '\\.pdf\\OpenWithProgids', '/v', 'PDFEditor.Document', '/t', 'REG_NONE', '/f'),
@@ -1270,6 +1324,8 @@ async function registerOpenWith() {
 const COMBINE_KEY = '\\SystemFileAssociations\\.pdf\\shell\\PDFEditor.Combine';
 /** a folder's right-click: "Combine PDFs with ..." - every PDF under it, as a tree (14.12) */
 const COMBINE_FOLDER_KEY = '\\Directory\\shell\\PDFEditor.CombineFolder';
+/** a value of COMBINE_KEY (the setup writes it too): the language of the texts written there */
+const COMBINE_LANG = 'PdfedLang';
 /** the small program Explorer runs per file (see the top of this file); only when it runs here (an
  *  antivirus could block a program it doesn't know) - else the app itself, as up to 0.8.5 */
 const combineExe = () => path.join(__dirname, '..', 'bin', 'PDF Editor Combine.exe');
@@ -1287,11 +1343,14 @@ function combineCommand(exe) {
 async function registerCombine(reg, base, exe) {
   const cmd = await combineCommand(exe);
   return [
-    await reg('add', base + COMBINE_KEY, '/ve', '/d', 'Combine with ' + DISPLAY, '/f'),
+    await reg('add', base + COMBINE_KEY, '/ve', '/d', combineLabel(), '/f'),
+    // (the language of these texts, read at the next start: refreshRegistration writes them again when the
+    // app's language is another)
+    await reg('add', base + COMBINE_KEY, '/v', COMBINE_LANG, '/d', regLang(), '/f'),
     await reg('add', base + COMBINE_KEY, '/v', 'Icon', '/d', '"' + exe + '",0', '/f'),
     await reg('add', base + COMBINE_KEY, '/v', 'MultiSelectModel', '/d', 'Player', '/f'),
     await reg('add', base + COMBINE_KEY + '\\command', '/ve', '/d', cmd, '/f'),
-    await reg('add', base + COMBINE_FOLDER_KEY, '/ve', '/d', 'Combine PDFs with ' + DISPLAY, '/f'),
+    await reg('add', base + COMBINE_FOLDER_KEY, '/ve', '/d', combineFolderLabel(), '/f'),
     await reg('add', base + COMBINE_FOLDER_KEY, '/v', 'Icon', '/d', '"' + exe + '",0', '/f'),
     await reg('add', base + COMBINE_FOLDER_KEY, '/v', 'MultiSelectModel', '/d', 'Player', '/f'),
     await reg('add', base + COMBINE_FOLDER_KEY + '\\command', '/ve', '/d', cmd, '/f'),
@@ -1315,8 +1374,11 @@ function linuxMenuEntry() {
   // (Exec: the path quoted as the desktop-entry rules say - \ " ` $ escaped inside the quotes, then
   // every \ doubled, % doubled)
   const exec = '"' + img.replace(/[\\"`$]/g, (c) => '\\' + c).replace(/\\/g, '\\\\').replace(/%/g, '%%') + '" %F';
+  // (the comment also in the app's language, the standard way: Comment[ar]=; the entry is written again at the
+  // next start when the language is another - below, `old !== text`)
+  const localComment = regOn() ? ['Comment[' + i18n.lang() + ']=' + noIso(i18n.t('View, mark up, measure, edit and print PDF files'))] : [];
   const text = ['[Desktop Entry]', 'Type=Application', 'Name=' + DISPLAY, 'GenericName=PDF Editor',
-    'Comment=View, mark up, measure, edit and print PDF files', 'Exec=' + exec, 'Icon=' + icon, 'Terminal=false',
+    'Comment=View, mark up, measure, edit and print PDF files', ...localComment, 'Exec=' + exec, 'Icon=' + icon, 'Terminal=false',
     'Categories=Office;Graphics;Viewer;', 'MimeType=application/pdf;', 'StartupWMClass=' + slug, 'StartupNotify=true',
     'X-AppImage-Version=' + VERSION, ''].join('\n');
   try {
@@ -1340,8 +1402,8 @@ function linuxMenuEntry() {
 /** Settings > "Open PDFs with": on Linux an app may make itself the default (xdg-mime) */
 async function linuxDefaultApp() {
   const id = linuxDesktopId();
-  if (!id) return { ok: false, msg: 'this copy was not installed from the AppImage or the .deb' };
-  if (process.env.APPIMAGE && !linuxMenuEntry()) return { ok: false, msg: 'its menu entry could not be written' };
+  if (!id) return { ok: false, msg: i18n.t('this copy was not installed from the AppImage or the .deb') };
+  if (process.env.APPIMAGE && !linuxMenuEntry()) return { ok: false, msg: i18n.t('its menu entry could not be written') };
   const r = await new Promise((res) => require('child_process').execFile('xdg-mime', ['default', id, 'application/pdf'], { timeout: 10000 }, (err, _o, se) => res(err ? String(se || err.message || err).trim() : '')));
   if (r) log('linux: xdg-mime: ' + r);
   return r ? { ok: false, msg: 'xdg-mime: ' + r } : { ok: true };
@@ -1357,18 +1419,30 @@ async function refreshRegistration() {
   const combFolder = (await query('HKCU\\Software\\Classes' + COMBINE_FOLDER_KEY + '\\command')) || (await query('HKLM\\Software\\Classes' + COMBINE_FOLDER_KEY + '\\command'));
   // (both entries: a copy installed before 0.14 has only the one for files - 14.12)
   const combineHere = comb.toLowerCase().includes((await combineCommand(process.execPath)).toLowerCase()) && !!combFolder;
+  // the texts written there (the Combine entries, the file type's name) are in the language they were written in
+  // (PdfedLang, a value of the Combine key: the setup writes it too; none = an older version, or the entries are
+  // not there): another than the app's now -> written again. A language given on the command line (--lang=,
+  // GCC_LANG: tests) is for that run only and writes nothing - the registry keeps what it has.
+  const langQuery = (hive) => new Promise((res) => execFile('reg', ['query', hive + '\\Software\\Classes' + COMBINE_KEY, '/v', COMBINE_LANG], { windowsHide: true }, (err, so) => res(err ? '' : String(so))));
+  const wrote = /PdfedLang\s+REG_SZ\s+(\S+)/.exec((await langQuery('HKCU')) || (await langQuery('HKLM')) || '');
+  const langOverride = process.argv.some((a) => a.startsWith('--lang=')) || !!process.env.GCC_LANG;
+  const langHere = langOverride || (!!wrote && wrote[1] === regLang());
+  const installed = updater.snapshot().installed;
+  const out = await query('HKCU\\Software\\Classes\\PDFEditor.Document\\DefaultIcon');
+  // the file association (set in Settings, or by the setup) is brought up to date as a whole: its icon, the
+  // Combine entries and the texts (an installed copy keeps all of it, never mind the icon, as before)
+  if (out && !(out.includes(fileIcon()) && out.toLowerCase().includes('pdf-file.ico') && (combineHere || installed) && langHere)) {
+    const r = await registerOpenWith();
+    log('file association refreshed: ' + JSON.stringify(r));
+    return;
+  }
   // an installed copy gets Explorer's "Combine with PDF Editor" (per user, no admin) - updated
   // from 0.5.0 by the app update alone, the setup that adds it never ran
-  if (updater.snapshot().installed && !combineHere) {
+  if (installed && (!combineHere || !langHere)) {
     const reg = (...a) => new Promise((res) => execFile('reg', a, { windowsHide: true }, (err) => res(!err)));
     const ok = (await registerCombine(reg, 'HKCU\\Software\\Classes', process.execPath)).every(Boolean);
     log('Explorer combine entry added: ' + ok);
   }
-  const out = await query('HKCU\\Software\\Classes\\PDFEditor.Document\\DefaultIcon');
-  if (!out) return; // never registered: that stays the person's choice
-  if (out.includes(fileIcon()) && out.toLowerCase().includes('pdf-file.ico') && (combineHere || updater.snapshot().installed)) return;
-  const r = await registerOpenWith();
-  log('file association refreshed: ' + JSON.stringify(r));
 }
 
 // ---------------------------------------------------------------- AI assistant (Claude / ChatGPT / DeepSeek)
@@ -1404,14 +1478,14 @@ ipcMain.handle('ai:setKey', async (_e, provider, key, check) => {
   if (key && check) {
     let res;
     try { res = await net.fetch(aiModelsUrl(provider, 1), { headers: aiHeaders(provider, String(key).trim()), signal: AbortSignal.timeout(20000) }); }
-    catch (err) { throw new Error('Could not reach ' + AI[provider].name + ' to check the key (' + (err && err.message ? err.message : err) + '). The saved key was not changed.'); }
+    catch (err) { throw new Error(i18n.t('Could not reach {name} to check the key ({why}). The saved key was not changed.', { name: AI[provider].name, why: err && err.message ? err.message : err })); }
     if (!res.ok) throw new Error(await aiError(res, provider));
   }
   const s = readSettings();
   const keys = { ...(s.aiKeys || {}) };
   if (!key) delete keys[provider];
   else {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows key protection is not available on this PC, so the key can\'t be stored safely.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error(i18n.t('Windows key protection is not available on this PC, so the key can\'t be stored safely.'));
     keys[provider] = safeStorage.encryptString(String(key).trim()).toString('base64');
   }
   writeSettings({ ...s, aiKeys: keys });
@@ -1427,10 +1501,10 @@ async function aiError(res, provider) {
   let msg = '';
   try { const j = await res.json(); msg = (j.error && (j.error.message || j.error.type)) || j.message || ''; } catch (_) { /* not JSON */ }
   const name = AI[provider].name;
-  if (res.status === 401 || res.status === 403) return `${name} refused the API key (${res.status}). Check it under AI settings.` + (msg ? ' – ' + msg : '');
-  if (res.status === 429) return `${name} is busy or your account's limit was reached (429). Try again in a minute.` + (msg ? ' – ' + msg : '');
-  if (res.status === 413) return `That is too much to send at once (413). Choose fewer pages.`;
-  return `${name} answered with an error (${res.status})` + (msg ? ': ' + msg : '');
+  if (res.status === 401 || res.status === 403) return i18n.t('{name} refused the API key ({status}). Check it under AI settings.', { name, status: res.status }) + (msg ? ' – ' + msg : '');
+  if (res.status === 429) return i18n.t('{name} is busy or your account\'s limit was reached (429). Try again in a minute.', { name }) + (msg ? ' – ' + msg : '');
+  if (res.status === 413) return i18n.t('That is too much to send at once (413). Choose fewer pages.');
+  return i18n.t('{name} answered with an error ({status})', { name, status: res.status }) + (msg ? ': ' + msg : '');
 }
 ipcMain.handle('ai:models', async (_e, provider) => {
   const key = aiKey(provider);
@@ -1485,7 +1559,7 @@ function aiBody(provider, r) {
 const aiRuns = new Map(); // id -> AbortController
 ipcMain.handle('ai:send', async (e, id, provider, r) => {
   const key = aiKey(provider);
-  if (!key) throw new Error('No API key for ' + AI[provider].name + ' yet.');
+  if (!key) throw new Error(i18n.t('No API key for {name} yet.', { name: AI[provider].name }));
   const ac = new AbortController();
   aiRuns.set(id, ac);
   const send = (ev) => { if (!e.sender.isDestroyed()) e.sender.send('ai:event', id, ev); };
@@ -1534,7 +1608,7 @@ ipcMain.handle('ai:send', async (e, id, provider, r) => {
       send({ type: 'done', usage, stop });
     } catch (err) {
       if (ac.signal.aborted) send({ type: 'done', usage: null, stop: 'stopped' });
-      else send({ type: 'error', message: 'Could not reach ' + AI[provider].name + ': ' + (err && err.message ? err.message : err) });
+      else send({ type: 'error', message: i18n.t('Could not reach {name}: {why}', { name: AI[provider].name, why: err && err.message ? err.message : err }) });
     } finally { aiRuns.delete(id); }
   })();
   return true;
@@ -1589,7 +1663,7 @@ function spawnEngine(wc, name, role, restarted, code) {
   const key = wc.id + ':' + name;
   const now0 = Date.now();
   const recent = (planned.get(key) || []).filter((t) => now0 - t < 600000);
-  const env = role === 'render' ? { ...process.env, PDFED_RENDERERS: String(renderersPerWindow()), PDFED_RECYCLES: String(recent.length) } : process.env;
+  const env = role === 'render' ? { ...process.env, PDFED_RENDERERS: String(renderersPerWindow()), PDFED_RECYCLES: String(recent.length), PDFED_LANG: i18n.lang() } : { ...process.env, PDFED_LANG: i18n.lang() };
   const proc = utilityProcess.fork(path.join(engineDir(), role + '.mjs'), [resDir()], { serviceName: APP + ' ' + name, stdio: 'pipe', env });
   const e = { role, proc, gen: (engines.get(key)?.gen ?? 0) + 1, born: Date.now(), wc, name };
   engines.set(key, e);
@@ -1736,6 +1810,14 @@ const updater = require('./updater.cjs').create({
   // (a copy that moved to the web: reports queued for the company's folder are dropped - PLAN 11.1)
   onMoved: () => { if (reports) reports.dropQueue(); },
 });
+/** the language chooser shows while settings.uiLang does not exist yet (a fresh install, the first
+ *  start after updating from a version without it); test profiles only with --lang-ask; never for a
+ *  run with --lang= (it wins and writes nothing) or one started to combine files from Explorer */
+const langAsk = (s) => !('uiLang' in s) && (profile === 'default' || process.argv.includes('--lang-ask')) && !arg('lang') && !process.env.GCC_LANG && !isCombine(process.argv);
+/** a new interface language applies at the next start: the app closes like an update restart (save
+ *  questions; the open files are listed to come back) and starts again. (PDFED_NO_RELAUNCH: tests start it themselves) */
+let relaunchAfterQuit = false;
+ipcMain.handle('app:restartForLanguage', () => { relaunchAfterQuit = true; closeForRestart(); return true; });
 /** close like the windows' close buttons (save prompts), then quit: the update runs after */
 function closeForRestart() {
   const all = byUse();
@@ -1801,7 +1883,7 @@ ipcMain.handle('report:capture', async (_e) => {
   return img.resize({ width: 520 }).toDataURL();
 });
 ipcMain.handle('report:problem', async (_e, text, withShot, extra) => {
-  const r = await reports.problem(text, withShot ? reportShot : null, extra && typeof extra === 'object' ? extra : {});
+  const r = await reports.problem(i18n.plain(text), withShot ? reportShot : null, extra && typeof extra === 'object' ? extra : {});
   reportShot = null;
   return r;
 });
@@ -1836,6 +1918,7 @@ ipcMain.on('app:closeCancelled', (e) => {
   if (W) W.closeAskedAt = 0;
   const wasRestart = restarting;
   restarting = false;
+  relaunchAfterQuit = false;
   updater.closeCancelled();
   // a restart cancelled at a "Save changes?" question: the windows that had already closed for it
   // come back here, and nothing is left to reopen at some later start
@@ -1845,7 +1928,12 @@ ipcMain.on('app:closeCancelled', (e) => {
     if (list.length) { try { writeSettings({ ...cur, reopenAfterRestart: null }); } catch (err) { log('restart cancelled: ' + err); } reopenIn(live(W) ? W : mainW(), list); }
   }
 });
-app.on('will-quit', () => { updater.stop(); updater.applyAtQuit(); });
+app.on('will-quit', () => {
+  updater.stop(); updater.applyAtQuit();
+  // (the same switches - profile, test flags - but not the files of the first start, nor a --lang= that
+  // would hide the choice just made: the files to reopen are in the settings)
+  if (relaunchAfterQuit && !process.env.PDFED_NO_RELAUNCH) app.relaunch({ args: [...(app.isPackaged ? [] : [process.argv[1]]), ...process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => a.startsWith('--') && !a.startsWith('--lang=') && !a.startsWith('--combine'))] });
+});
 
 ipcMain.on('app:closed', (e) => {
   const W = W_of(e);
@@ -2013,6 +2101,7 @@ async function moveFromRoaming() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  spellFollowsInterface();
   void cleanDragDir();
   // engine temp files of earlier sessions (one app instance at a time)
   fsp.rm(workDir(), { recursive: true, force: true }).catch(() => {});

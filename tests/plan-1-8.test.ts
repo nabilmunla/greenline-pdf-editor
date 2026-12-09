@@ -57,8 +57,8 @@ test('1.8 B10: a failed commit keeps the engine file for a retry; a good one rem
   ].join('\n');
   const root = mkdtempSync(path.join(os.tmpdir(), 'plan18-'));
   const fakeOs = { tmpdir: () => root };
-  const commitFile = new Function('path', 'os', 'fs', 'fsp', 'APP', 'backup', 'log', 'retrying', 'overwriteInPlace', 'oldFiles', 'cleanOld', 'sweepStaging', code)(
-    path, fakeOs, fs, fs.promises, 'PDF Editor', async () => '', () => {}, (f: () => unknown) => f(), async () => {}, [], () => {}, () => {}) as (src: string, file: string, keepBackup: boolean) => Promise<{ size: number }>;
+  const commitFile = new Function('path', 'os', 'fs', 'fsp', 'APP', 'backup', 'log', 'retrying', 'overwriteInPlace', 'oldFiles', 'cleanOld', 'sweepStaging', 'i18n', code)(
+    path, fakeOs, fs, fs.promises, 'PDF Editor', async () => '', () => {}, (f: () => unknown) => f(), async () => {}, [], () => {}, () => {}, { t: (s: string, v?: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_m: string, k: string) => String(v?.[k] ?? '')), tn: (n: number, a: string, b: string, v?: Record<string, unknown>) => (n === 1 ? a : b).replace(/\{(\w+)\}/g, (_m: string, k: string) => String(({ ...v, n } as Record<string, unknown>)[k] ?? '')) }) as (src: string, file: string, keepBackup: boolean) => Promise<{ size: number }>;
   try {
     const work = path.join(root, 'PDF Editor', 'work', 'job1');
     mkdirSync(work, { recursive: true });

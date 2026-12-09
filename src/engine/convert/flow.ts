@@ -316,10 +316,10 @@ export function markHeadings(all: Para[][], fonts: FontInfo[]) {
   for (const ps of all) ps.forEach((p, i) => {
     const t = text(p);
     if (p.lines.length > 3 || t.length > 160 || t.length < 2 || /[.,;]$/.test(t) || p.align === 'both') return;
-    if (!/[A-Za-z؀-ۿ]/.test(t)) return;
+    if (!/[A-Za-zЀ-ӿ؀-ۿ]/.test(t)) return;
     const bold = isBold(p);
     const big = p.size >= body * 1.17;
-    const caps = t === t.toUpperCase() && /[A-Z]{3}/.test(t);
+    const caps = t === t.toUpperCase() && /[A-ZА-ЯЁ]{3}/.test(t);
     const next = ps[i + 1];
     const leads = !next || next.size < p.size - 0.5 || !isBold(next) || next.lines.length > p.lines.length;
     // headings set in colour (a blue heading over black text), or short capitals

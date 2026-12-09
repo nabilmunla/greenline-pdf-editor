@@ -165,7 +165,7 @@ func uninstallUI(dir, scope string) int {
 	if ii, err := readInstall(dir); err == nil {
 		ver = ii.Version
 	}
-	st := UIState{Mode: "uninstall", Version: ver, Existing: &Existing{Version: ver, Dir: dir, Scope: scope}}
+	st := UIState{Mode: "uninstall", Version: ver, Existing: &Existing{Version: ver, Dir: dir, Scope: scope}, Lang: uiLang}
 	if plainUI || !webview2Available() {
 		return fallbackUninstall(dir, scope)
 	}
@@ -202,7 +202,7 @@ func (u *ui) run() bool {
 	var wa rect
 	procSystemParametersInfoW.Call(0x0030 /*SPI_GETWORKAREA*/, 0, uintptr(unsafe.Pointer(&wa)), 0)
 	x, y := wa.left+(wa.right-wa.left-w)/2, wa.top+(wa.bottom-wa.top-h)/2
-	title, _ := windows.UTF16PtrFromString(displayName + " Setup")
+	title, _ := windows.UTF16PtrFromString(T("{name} Setup", "name", displayName))
 	const style = 0x80000000 /*POPUP*/ | 0x00C00000 /*CAPTION*/ | 0x00080000 /*SYSMENU*/ | 0x00020000 /*MINIMIZEBOX*/
 	hwnd, _, _ := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(cn)), uintptr(unsafe.Pointer(title)), style, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, hinst, 0)
 	if hwnd == 0 {
@@ -472,9 +472,9 @@ func (u *ui) onMessage(msg string) {
 	case "browse":
 		kind, cur := r.str(0), r.str(1)
 		u.dispatch(func() {
-			title := "Choose where to install " + displayName
+			title := T("Choose where to install {name}", "name", displayName)
 			if kind == "source" {
-				title = "Choose the folder where new versions are published"
+				title = T("Choose the folder where new versions are published")
 			}
 			p := pickFolder(u.hwnd, title, cur)
 			if p != "" && kind == "dir" && !looksInstalled(p) && !strings.EqualFold(filepath.Base(p), appName) {
@@ -547,9 +547,9 @@ func (u *ui) onMessage(msg string) {
 
 func fallbackInstall(p *Payload, st UIState) int {
 	o := st.Opts
-	what := "Install " + displayName + " " + st.Version + " for you (no admin rights needed)?\n\nFolder: " + o.Dir
+	what := T("Install {name} {version} for you (no admin rights needed)?\n\nFolder: {dir}", "name", displayName, "version", st.Version, "dir", o.Dir)
 	if st.Existing != nil {
-		what = "Update " + displayName + " " + st.Existing.Version + " to " + st.Version + "?\nYour settings stay.\n\nFolder: " + o.Dir
+		what = T("Update {name} {old} to {version}?\nYour settings stay.\n\nFolder: {dir}", "name", displayName, "old", st.Existing.Version, "version", st.Version, "dir", o.Dir)
 	}
 	if messageBox(what, mbYesNo|mbInfo) != idYes {
 		return 1
@@ -558,40 +558,40 @@ func fallbackInstall(p *Payload, st UIState) int {
 		err := runAs(p, Job{Kind: "install", Opts: o}, needsElevation(o.Dir, o.Scope), func(float64, string) {})
 		if err == errRunning {
 			// (no one to answer - an automated run - would mean asking for ever: it stops)
-			if !noDialogs() && messageBox(displayName+" is open. Close it, then press Yes to continue.", mbYesNo|mbWarn) == idYes {
+			if !noDialogs() && messageBox(T("{name} is open. Close it, then press Yes to continue.", "name", displayName), mbYesNo|mbWarn) == idYes {
 				continue
 			}
 			logf("install: PDF Editor is open")
 			return 1
 		}
 		if err != nil {
-			messageBox(displayName+" couldn't be installed:\n\n"+err.Error(), mbError)
+			messageBox(T("{name} couldn't be installed:\n\n{err}", "name", displayName, "err", err.Error()), mbError)
 			return 1
 		}
 		break
 	}
-	if messageBox(displayName+" is installed. Open it now?", mbYesNo|mbInfo) == idYes {
+	if messageBox(T("{name} is installed. Open it now?", "name", displayName), mbYesNo|mbInfo) == idYes {
 		_ = launchApp(filepath.Join(o.Dir, exeName))
 	}
 	return 0
 }
 
 func fallbackUninstall(dir, scope string) int {
-	if messageBox("Remove "+displayName+" from this PC?\n\n"+dir, mbYesNo|mbWarn) != idYes {
+	if messageBox(T("Remove {name} from this PC?\n\n{dir}", "name", displayName, "dir", dir), mbYesNo|mbWarn) != idYes {
 		return 1
 	}
-	removeData := messageBox("Also remove your "+displayName+" settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work?", mbYesNo|mbInfo) == idYes
+	removeData := messageBox(T("Also remove your {name} settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work?", "name", displayName), mbYesNo|mbInfo) == idYes
 	for {
 		err := runAs(nil, Job{Kind: "uninstall", Dir: dir}, needsElevation(dir, scope), func(float64, string) {})
 		if err == errRunning {
-			if !noDialogs() && messageBox(displayName+" is open. Close it, then press Yes to continue.", mbYesNo|mbWarn) == idYes {
+			if !noDialogs() && messageBox(T("{name} is open. Close it, then press Yes to continue.", "name", displayName), mbYesNo|mbWarn) == idYes {
 				continue
 			}
 			logf("uninstall: PDF Editor is open")
 			return 1
 		}
 		if err != nil {
-			messageBox(displayName+" couldn't be removed completely:\n\n"+err.Error(), mbError)
+			messageBox(T("{name} couldn't be removed completely:\n\n{err}", "name", displayName, "err", err.Error()), mbError)
 			return 1
 		}
 		break
@@ -599,6 +599,6 @@ func fallbackUninstall(dir, scope string) int {
 	if removeData {
 		removeUserData()
 	}
-	messageBox(displayName+" has been removed.", mbInfo)
+	messageBox(T("{name} has been removed.", "name", displayName), mbInfo)
 	return 0
 }

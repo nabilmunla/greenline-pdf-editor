@@ -7,6 +7,7 @@ import { analyzePage, dropStampText, markRunning, type PageLayout } from './anal
 import { toExcel } from './toExcel';
 import { toWord } from './toWord';
 import { ocrPage, type OcrIn } from './scan';
+import { t } from '../../i18n';
 
 export class ExportJob {
   fonts = new FontTable();
@@ -171,7 +172,7 @@ export function exportBegin(id: string, doc: mupdf.Document, opts: ExportOpts, r
   jobs.set(id, j);
   return { pages: j.count() };
 }
-const J = (id: string) => { const j = jobs.get(id); if (!j) throw new Error('The export was stopped.'); return j; };
+const J = (id: string) => { const j = jobs.get(id); if (!j) throw new Error(t('The export was stopped.')); return j; };
 export const exportRead = (id: string, i: number) => J(id).read(i);
 export const exportOcr = (id: string, i: number, ocr: OcrIn) => J(id).addOcr(i, ocr);
 export const exportPicture = (id: string, i: number) => J(id).picture(i);

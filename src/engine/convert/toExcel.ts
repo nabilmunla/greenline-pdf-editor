@@ -10,6 +10,7 @@ import type { Row } from './rows';
 import { readingOrder } from './rows';
 import { fixOcrNumber, linesText, lookOf, parseNumber, plainWord, usesDecimalComma } from './text';
 import { writeWorkbook, type XCell, type XSheet, type XStyle } from './xlsx';
+import { t } from '../../i18n';
 
 const PT_PER_CHAR = 5.6;
 
@@ -57,7 +58,7 @@ export function toExcel(pages: PageLayout[], fonts: FontInfo[], o: ExportOpts): 
     else if (bill && !cur.bill) { cur.bill = bill; if (!cur.rows.length || cur.name === (o.title || 'Sheet1')) cur.name = sheetName(bill); }
     const sh = cur;
     if (pm.kind === 'drawing' || (pm.kind === 'scan' && !pm.words.length)) {
-      if (!joined) addRow(sh, [{ v: pm.kind === 'drawing' ? 'This page is a drawing: there is no table or text to take out.' : 'This page is a scan that was not read.', st: { font: { ...defFont, i: true, color: 0x666666 } } }]);
+      if (!joined) addRow(sh, [{ v: pm.kind === 'drawing' ? t('This page is a drawing: there is no table or text to take out.') : t('This page is a scan that was not read.'), st: { font: { ...defFont, i: true, color: 0x666666 } } }]);
       continue;
     }
     // what goes on the sheet, top to bottom
@@ -76,9 +77,43 @@ export function toExcel(pages: PageLayout[], fonts: FontInfo[], o: ExportOpts): 
       else if (el.r) writeText(sh, el.r, main && sh.tpl ? { ...main, xs: sh.tpl } : main, fonts, defFont, pm.ocr);
     }
   }
-  if (!sheets.length) sheets.push({ name: 'Sheet1', rows: [[{ v: 'No text was found in this file.', st: { font: { ...defFont, i: true } } }]], heights: [], widths: [], merges: [], bill: '', last: null, frozen: false });
+  if (!sheets.length) sheets.push({ name: 'Sheet1', rows: [[{ v: t('No text was found in this file.'), st: { font: { ...defFont, i: true } } }]], heights: [], widths: [], merges: [], bill: '', last: null, frozen: false });
   for (const s of sheets) if (!s.widths.length) s.widths = [Math.max(12, Math.min(100, maxOf(s.rows, (r) => String(r[0]?.v ?? '').length * 0.9)))];
+  for (const s of sheets) if (mostlyRtl(s)) mirrorSheet(s);
   return writeWorkbook(sheets, defFont);
+}
+
+/** Are most of the sheet's text cells Arabic (or Hebrew)? Then the sheet reads right to left. */
+function mostlyRtl(s: XSheet): boolean {
+  let rtl = 0, all = 0;
+  for (const r of s.rows) for (const c of r) {
+    if (!c || typeof c.v !== 'string') continue;
+    const letters = c.v.match(/\p{L}/gu)?.length ?? 0;
+    if (!letters) continue;
+    all++;
+    if ((c.v.match(/[֐-ࣿיִ-﷿ﹰ-ﻼ]/g)?.length ?? 0) > letters / 2) rtl++;
+  }
+  return rtl > 0 && rtl > all / 2;
+}
+
+/** a right-to-left sheet: the page's right-hand column is column A (which Excel then shows at the
+ *  right edge), so columns, widths, merges and left / right borders are turned around */
+function mirrorSheet(s: XSheet) {
+  const n = Math.max(s.widths.length, ...s.rows.map((r) => r.length));
+  s.rtl = true;
+  s.rows = s.rows.map((r) => {
+    const out: (XCell | null)[] = new Array(n).fill(null);
+    r.forEach((c, i) => {
+      if (!c) return;
+      const bd = c.st.bd;
+      out[n - 1 - i] = bd ? { ...c, st: { ...c.st, bd: [bd[0], bd[3], bd[2], bd[1]] } } : c;
+    });
+    return out;
+  });
+  const w = s.widths.slice();
+  while (w.length < n) w.push(10);
+  s.widths = w.reverse();
+  s.merges = s.merges.map(([r0, c0, r1, c1]) => [r0, n - 1 - c1, r1, n - 1 - c0]);
 }
 
 function topFamily(pages: PageLayout[], fonts: FontInfo[]): string {
@@ -89,7 +124,7 @@ function topFamily(pages: PageLayout[], fonts: FontInfo[]): string {
   return best;
 }
 const paperOf = (w: number, h: number) => { const a = Math.max(w, h), b = Math.min(w, h); if (Math.abs(a - 842) < 20 && Math.abs(b - 595) < 20) return 9; if (Math.abs(a - 1191) < 25 && Math.abs(b - 842) < 25) return 8; if (Math.abs(a - 792) < 15 && Math.abs(b - 612) < 15) return 1; if (Math.abs(a - 1008) < 15) return 5; return undefined; };
-const normKey = (s: string) => s.toLowerCase().replace(/\d+/g, '#').replace(/[^a-z#؀-ۿ]+/g, '');
+const normKey = (s: string) => s.toLowerCase().replace(/\d+/g, '#').replace(/[^a-z#Ѐ-ӿ؀-ۿ]+/g, '');
 export const sheetName = (s: string) => s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Sheet';
 /** the same bill on the next page? On a scan the bill's number is where OCR slips ("NO.09" read as
  *  "NO.0S", "10.09"): there the title after it decides */
@@ -135,7 +170,7 @@ function styleOf(ws: Word[], fonts: FontInfo[], def: { name: string; size: numbe
   return { font: { name: lk.family || def.name, size: lk.size || def.size, b: lk.bold || undefined, i: lk.italic || undefined, u: lk.ul || undefined, s: lk.strike || undefined, color: lk.color || undefined } };
 }
 
-const headKey = (t: Table) => t.cells.filter((c) => t.rows[c.r]?.head).map((c) => c.words.map((w) => w.text).join(' ')).join('|').toLowerCase().replace(/[^a-z0-9|]/g, '');
+const headKey = (t: Table) => t.cells.filter((c) => t.rows[c.r]?.head).map((c) => c.words.map((w) => w.text).join(' ')).join('|').toLowerCase().replace(/[^a-z0-9Ѐ-ӿ؀-ۿ|]/g, '');
 
 /** same columns (within a little) - a table carrying on from the last page */
 function sameColumns(a: Table, b: Table, tol: number): boolean {
@@ -168,7 +203,7 @@ function mapColumns(tpl: number[], xs: number[]): { map: number[]; quality: numb
   return { map, quality: Math.min(good / Math.max(1, n), hit / Math.max(1, m)) };
 }
 
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z\u0600-\u06ff]+/g, '');
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z\u0400-\u04ff\u0600-\u06ff]+/g, '');
 const rowLetters = (t: Table, r: number) => letters(t.cells.filter((c) => c.r === r).map((c) => c.words.map((w) => w.text).join(' ')).join(' '));
 
 function writeTable(sh: SheetState, t: Table, pl: PageLayout, fonts: FontInfo[], def: { name: string; size: number }, joined: boolean) {

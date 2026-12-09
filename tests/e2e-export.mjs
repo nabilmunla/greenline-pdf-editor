@@ -169,7 +169,7 @@ await waitToast(/Saved bill\.docx/);
 await open(join(TMP, 'scan.pdf'), 1);
 await fileTabButton('Export to Excel');
 await until(() => win.locator('.modal h2', { hasText: 'Export to Excel' }).count(), 5000, 'dialog 3');
-await win.locator('.modal select').selectOption('eng');
+for (const l of ['ara', 'mal', 'rus']) await win.locator(`.modal [data-ocr-langs] input[value="${l}"]`).setChecked(false);
 const sx = join(TMP, 'scan.xlsx');
 await queueSave(sx);
 await win.locator('.modal .btn.primary', { hasText: 'Export' }).click();

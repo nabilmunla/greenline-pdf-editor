@@ -31,7 +31,8 @@ How: pages are read from disk only as they're needed, never the whole file at on
 - **Markups:** clouds, callouts, arrows and text boxes formatted like a word processor; stamps, including your own company seal from a scan.
 - **Pages:** merge, extract, insert, reorder and rotate thousands of pages; combine files straight from Windows Explorer's right-click menu.
 - **Drawing sets:** "Link the sheets" links every "see A-301" to that sheet and adds a Sheets bookmark group; a Layers panel turns CAD layers on and off, on screen, in print and in exports.
-- **Scans:** OCR in English and Arabic, fully offline.
+- **Scans:** OCR in English, Arabic, Malayalam and Russian, fully offline.
+- **Languages:** menus and messages in English, Arabic (beta, right to left), Malayalam (beta) and Russian (beta). Text in all four can be typed, found and printed. Missing yours? Ask for it in Settings › Language.
 - **Export:** BOQs and schedules to Excel, documents to Word.
 - **Print:** A0 sheets fitted onto A3 or A4, or at actual size for drawings to scale, with a preview of every sheet; or just a marked part of a sheet, enlarged to the paper.
 - **Optional:** an AI assistant (Claude, ChatGPT or DeepSeek, with your own key) and an offline translator.
@@ -50,7 +51,7 @@ Your files never leave your PC. The only things that go online are update checks
 
 **AI assistant.** It does nothing until you add a key of your own for Claude, ChatGPT or DeepSeek. Nothing of your files goes out in the background: only the pages the panel lists, with your question or for a translation, when you press Send or Translate. They go to the service you chose (Anthropic for Claude, OpenAI for ChatGPT, DeepSeek for DeepSeek), and that service bills your own account. DeepSeek's servers are in China, by DeepSeek's privacy policy. Apart from that, the app only checks a key with its service when you save it and asks the service for its list of models; neither carries anything from a file. What a service does with what it receives is set by its own terms, not by this app. Translating on this PC needs no key and sends none of your pages.
 
-**Spelling check on Linux.** The first time it is needed, the app downloads the dictionary for your language from Google's servers. This is how the browser engine inside the app gets its dictionaries, and Google sees your internet address and the language asked for, as with any download. The words you type are checked on your PC and are not sent anywhere. On Windows the app uses Windows' own spelling checker; a dictionary is downloaded the same way only if Windows has none for your language.
+**Spelling check on Linux.** The first time it is needed, the app downloads the dictionary for your language from Google's servers. This is how the browser engine inside the app gets its dictionaries, and Google sees your internet address and the language asked for, as with any download. The words you type are checked on your PC and are not sent anywhere. On Windows the app uses only Windows' own spelling checker and downloads nothing.
 
 ## Counting users
 

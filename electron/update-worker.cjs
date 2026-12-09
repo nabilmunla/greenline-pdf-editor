@@ -50,7 +50,7 @@ function check(dir) {
     latest.signedPresent = present;
     send({ ok: true, latest });
   } catch (e) {
-    send({ ok: false, reach: 'bad', err: 'latest.json is not valid: ' + (e.message || e) });
+    send({ ok: false, reach: 'bad', err: 'latest.json is not valid: ' + (e.message || e), detail: String(e.message || e) });
   }
 }
 
@@ -119,7 +119,7 @@ async function checkWeb(src) {
     if (txt.length > 1 << 20) throw new Error('too long');
     send({ ok: true, latest: JSON.parse(txt.replace(/^\uFEFF/, '')) });
   } catch (e) {
-    send({ ok: false, reach: 'bad', err: 'latest.json is not valid: ' + (e.message || e) });
+    send({ ok: false, reach: 'bad', err: 'latest.json is not valid: ' + (e.message || e), detail: String(e.message || e) });
   }
 }
 async function copyWeb(url, dst, size) {

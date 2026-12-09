@@ -10,4 +10,6 @@ copyFileSync('node_modules/tesseract.js/dist/worker.min.js', join(pub, 'ocr', 'w
 for (const f of readdirSync('node_modules/tesseract.js-core')) if (f.endsWith('.wasm.js')) copyFileSync(join('node_modules/tesseract.js-core', f), join(pub, 'ocr', 'core', f));
 copyFileSync('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', join(pub, 'ocr', 'lang', 'eng.traineddata.gz'));
 copyFileSync('node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz', join(pub, 'ocr', 'lang', 'ara.traineddata.gz'));
+// Malayalam and Russian: Tesseract's own data (assets/ocr/SOURCES.txt)
+for (const l of ['mal', 'rus']) copyFileSync(`assets/ocr/${l}.traineddata.gz`, join(pub, 'ocr', 'lang', `${l}.traineddata.gz`));
 console.log('assets copied');

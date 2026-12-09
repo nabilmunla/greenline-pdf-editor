@@ -8,6 +8,9 @@ import type { WrappedPdfiumModule } from '@embedpdf/pdfium';
 // (the package's JavaScript patched to use 4 GB: scripts/patch-pdfium.mjs)
 import { init } from './vendor/pdfium-4gb.js';
 import type { Reader } from './files';
+import { FOLDED, findFolded, indicDigits } from './fold';
+import { t } from '../i18n';
+import { withId } from './errtag';
 
 let P: WrappedPdfiumModule | null = null;
 
@@ -126,7 +129,7 @@ export function openDoc(id: string, src: Uint8Array | Reader, password = ''): Op
     M().HEAPU8.set(src, mem);
     doc = q.FPDF_LoadMemDocument(mem, src.length, pw);
   } else {
-    if (src.size > 0xffffffff) throw new Error('Files over 4 GB are not supported');
+    if (src.size > 0xffffffff) throw new Error(t('Files over 4 GB are not supported'));
     slot = slotSeq++;
     readers.set(slot, src);
     fa = malloc(12);
@@ -140,7 +143,7 @@ export function openDoc(id: string, src: Uint8Array | Reader, password = ''): Op
     if (mem) free(mem);
     if (fa) free(fa);
     if (slot) readers.delete(slot);
-    throw new Error('PDFium could not open this file (error ' + err + ')');
+    throw new Error(t('PDFium could not open this file (error {code})', { code: err }));
   }
   const d: Doc = { mem, fa, slot, reader: src instanceof Uint8Array ? null : src, doc, pages: new Map(), order: [], snaps: new Map() };
   const pages: { w: number; h: number }[] = [];
@@ -280,7 +283,7 @@ function loadPage(d: Doc, i: number): PageCache {
   const t0 = performance.now();
   const heap0 = heapBytes();
   const ptr = q.FPDF_LoadPage(d.doc, i);
-  if (!ptr) throw new Error('Could not read page ' + (i + 1));
+  if (!ptr) throw new Error(t('Could not read page {n}', { n: i + 1 }));
   const w = q.FPDF_GetPageWidthF(ptr), h = q.FPDF_GetPageHeightF(ptr);
   const aff = affine(ptr, w, h);
   const slow = performance.now() - t0 > HEAVY_MS;
@@ -481,7 +484,7 @@ export async function renderGivingWay(id: string, pg: number, scale: number, x: 
   if (!progressiveStats.on || p.slabby || progressive || !Number.isInteger(x) || !Number.isInteger(y)) return render(id, pg, scale, x, y, w, h);
   const q = Q();
   const bmp = q.FPDFBitmap_Create(w, h, 1);
-  if (!bmp) throw new Error('Out of memory for a ' + w + '×' + h + ' render');
+  if (!bmp) throw withId(t('Out of memory for a {w}×{h} render', { w, h }), 'Out of memory');
   const me = { d, pg, ptr: p.ptr, closed: false };
   progressive = me;
   try {
@@ -515,7 +518,7 @@ export async function renderGivingWay(id: string, pg: number, scale: number, x: 
 function drawArea(p: PageCache, scale: number, x: number, y: number, w: number, h: number, annots = false): Uint8ClampedArray {
   const q = Q();
   const bmp = q.FPDFBitmap_Create(w, h, 1);
-  if (!bmp) throw new Error('Out of memory for a ' + w + '×' + h + ' render');
+  if (!bmp) throw withId(t('Out of memory for a {w}×{h} render', { w, h }), 'Out of memory');
   try {
     q.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xffffffff);
     // 0x10 = RGBA byte order (straight into ImageData); 0x01 = annotations (only for thumbnails of other files)
@@ -656,6 +659,10 @@ function charsOf(p: PageCache): CharInfo {
   return (p.chars = { text, box });
 }
 
+/** two marks on one Arabic letter (shadda and a vowel) come from PDFium the wrong way round: in the
+ *  standard order, the same number of units (0.15 B4) */
+const markOrder = (t: string) => t.replace(/[\u064B-\u0652\u0670]{2,}/g, (m) => m.normalize('NFD'));
+
 /**
  * The text of chars [start, start + n) with exactly one UTF-16 unit per char index (text[i] is the
  * character whose box is box[i]). GetText leaves out characters it treats as control codes (a
@@ -673,7 +680,7 @@ function textAt(tp: number, start: number, n: number): string {
       const u16 = new Uint16Array(M().HEAPU8.buffer, tb, n);
       let text = '';
       for (let i = 0; i < n; i += 4096) text += String.fromCharCode(...u16.subarray(i, Math.min(n, i + 4096)));
-      return text;
+      return markOrder(text);
     }
   } finally { free(tb); }
   const out: string[] = new Array(n);
@@ -708,7 +715,8 @@ function rectsOf(p: PageCache, start: number, count: number): number[][] {
 
 export interface Hit { page: number; start: number; count: number; rects: number[][]; /** the words around it (search list) */ snip?: string }
 
-/** find text on pages [from, to); case-insensitive unless matchCase */
+/** find text on pages [from, to); case-insensitive unless matchCase; Arabic without marks, tatweel and alef
+ *  forms, Malayalam in either spelling; ё as е, ى as ي, Arabic-Indic digits as 0-9 */
 export function find(id: string, needle: string, from: number, to: number, matchCase = false, wholeWord = false, max = 5000): Hit[] {
   const d = mustDoc(id);
   const q = Q();
@@ -723,9 +731,19 @@ export function find(id: string, needle: string, from: number, to: number, match
       withPage(d, i, (p) => {
         const tp = textPage(p);
         if (!tp) return;
+        const total = q.FPDFText_CountChars(tp);
+        // (Russian, Arabic, Malayalam: our own comparison, on the same text - see fold.ts)
+        const digits = !matchCase && /[0-9]/.test(needle);
+        const text = FOLDED.test(needle) || digits ? textAt(tp, 0, Math.min(CHARS_MAX, total)) : '';
+        if (text && (!digits || FOLDED.test(needle) || indicDigits(text))) {
+          for (const [s, e] of findFolded(text, needle, matchCase, wholeWord)) {
+            if (hits.length >= max) break;
+            hits.push({ page: i, start: s, count: e - s, rects: rectsOf(p, s, e - s), snip: snippet(tp, s, e - s, total) });
+          }
+          return;
+        }
         const h = q.FPDFText_FindStart(tp, n16, flags, 0);
         if (!h) return;
-        const total = q.FPDFText_CountChars(tp);
         while (q.FPDFText_FindNext(h) && hits.length < max) {
           const s = q.FPDFText_GetSchResultIndex(h), c = q.FPDFText_GetSchCount(h);
           hits.push({ page: i, start: s, count: c, rects: rectsOf(p, s, c), snip: snippet(tp, s, c, total) });
@@ -1094,7 +1112,7 @@ export function pageText(id: string, pg: number): string {
     let text = '';
     for (let i = 0; i < got; i += 4096) text += String.fromCharCode(...u16.subarray(i, Math.min(got, i + 4096)));
     free(tb);
-    return text;
+    return markOrder(text);
   });
 }
 

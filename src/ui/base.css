@@ -1,5 +1,21 @@
 @import '@fontsource-variable/inter';
 
+/* Arabic and Malayalam interface text (PLAN-I18N 2.4): Noto Sans, bundled (SIL OFL 1.1), used for
+   their own letters only - Latin stays Inter, and the PC's fonts are not needed */
+@font-face { font-family: 'Noto Sans Arabic UI'; src: url('../../assets/fonts/NotoSansArabic-Regular.ttf') format('truetype'); font-weight: 100 549; font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-089F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+2E41; }
+@font-face { font-family: 'Noto Sans Arabic UI'; src: url('../../assets/fonts/NotoSansArabic-Bold.ttf') format('truetype'); font-weight: 550 900; font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-089F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F, U+2E41; }
+@font-face { font-family: 'Noto Sans Malayalam UI'; src: url('../../assets/fonts/NotoSansMalayalam-Regular.ttf') format('truetype'); font-weight: 100 549; font-display: swap;
+  unicode-range: U+0D00-0D7F, U+200C-200D, U+25CC; }
+@font-face { font-family: 'Noto Sans Malayalam UI'; src: url('../../assets/fonts/NotoSansMalayalam-Bold.ttf') format('truetype'); font-weight: 550 900; font-display: swap;
+  unicode-range: U+0D00-0D7F, U+200C-200D, U+25CC; }
+/* the same files by their own names: picked as a text box's font they draw their digits too */
+@font-face { font-family: 'Noto Sans Arabic'; src: url('../../assets/fonts/NotoSansArabic-Regular.ttf') format('truetype'); font-weight: 100 549; font-display: swap; }
+@font-face { font-family: 'Noto Sans Arabic'; src: url('../../assets/fonts/NotoSansArabic-Bold.ttf') format('truetype'); font-weight: 550 900; font-display: swap; }
+@font-face { font-family: 'Noto Sans Malayalam'; src: url('../../assets/fonts/NotoSansMalayalam-Regular.ttf') format('truetype'); font-weight: 100 549; font-display: swap; }
+@font-face { font-family: 'Noto Sans Malayalam'; src: url('../../assets/fonts/NotoSansMalayalam-Bold.ttf') format('truetype'); font-weight: 550 900; font-display: swap; }
+
 /*
   Layout idea: a dark teal FRAME (title bar, sheet tabs, status bar) holds a light
   working SHEET. The active tab is cut from the same paper as the sheet, so it reads as
@@ -20,8 +36,8 @@
   --copper-700: #924a22;
   --brand-gradient: linear-gradient(100deg, #f8e189 0%, #d6af67 35%, #b07741 70%, #924a22 100%);
 
-  --font-ui: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-brand: 'Bahnschrift', 'DIN Alternate', 'Barlow Semi Condensed', 'Inter Variable', sans-serif;
+  --font-ui: 'Inter Variable', 'Noto Sans Arabic UI', 'Noto Sans Malayalam UI', 'Segoe UI', system-ui, sans-serif;
+  --font-brand: 'Bahnschrift', 'DIN Alternate', 'Barlow Semi Condensed', 'Inter Variable', 'Noto Sans Arabic UI', 'Noto Sans Malayalam UI', sans-serif;
 
   --row-h: 32px;
   --pkg-mep: #2f6fd1;
@@ -243,10 +259,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .avatars { display: flex; align-items: center; }
 .avatar {
   width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;
-  font-size: 11px; font-weight: 650; color: #fff; border: 2px solid var(--frame); margin-left: -6px; letter-spacing: 0.02em;
+  font-size: 11px; font-weight: 650; color: #fff; border: 2px solid var(--frame); margin-inline-start: -6px; letter-spacing: 0.02em;
 }
 .avatar.me { outline: 1.5px solid var(--gold-300); outline-offset: 1px; }
-.avatars .avatar:first-child { margin-left: 0; }
+.avatars .avatar:first-child { margin-inline-start: 0; }
 .sheet .avatar, .modal .avatar { border-color: var(--paper); }
 
 /* ---------- Buttons & inputs ---------- */
@@ -277,20 +293,21 @@ button, input, textarea, select { font: inherit; color: inherit; }
 select.input { appearance: auto; }
 .input.sm { height: 28px; padding: 0 6px; font-size: 12.5px; width: 140px; }
 .input.code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.15em; text-transform: uppercase; font-size: 16px; }
-.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; background: var(--surface); flex: none; }
-.seg button { border: 0; background: transparent; height: 28px; min-width: 30px; padding: 0 10px; cursor: pointer; color: var(--text-2); font-weight: 550; font-size: 12px; }
-.seg button + button { border-left: 1px solid var(--border); }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; background: var(--surface); flex: none; max-width: 100%; }
+/* (longer languages: a segment's words wrap and the button grows, never cut - PLAN-I18N 2.7) */
+.seg button { border: 0; background: transparent; min-height: 28px; line-height: 1.2; min-width: 30px; padding: 0 10px; cursor: pointer; color: var(--text-2); font-weight: 550; font-size: 12px; }
+.seg button + button { border-inline-start: 1px solid var(--border); }
 .seg button:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
 .seg button.on { background: var(--accent-soft); color: var(--accent-strong); }
 .seg button:disabled { opacity: 0.4; cursor: default; }
 .seg.full { display: flex; width: 100%; }
-.seg.full button { flex: 1 1 auto; padding: 0 6px; white-space: nowrap; }
+.seg.full button { flex: 1 1 auto; padding: 3px 6px; }
 .seg button.pm.on { background: color-mix(in srgb, var(--pkg-mep) 15%, transparent); color: var(--pkg-mep); }
 .seg button.pa.on { background: color-mix(in srgb, var(--pkg-ag) 18%, transparent); color: color-mix(in srgb, var(--pkg-ag) 80%, var(--text)); }
 kbd { font-family: var(--font-ui); font-size: 11px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-2); background: var(--surface-2); }
 .check { display: flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; }
 .check input { accent-color: var(--accent); width: 15px; height: 15px; }
-.linkbtn { background: none; border: 0; padding: 0; color: var(--accent-strong); cursor: pointer; font-weight: 600; text-align: left; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent-strong); cursor: pointer; font-weight: 600; text-align: start; }
 .linkbtn:hover { text-decoration: underline; }
 .linkbtn:disabled { color: var(--text-2); cursor: default; text-decoration: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
@@ -321,7 +338,7 @@ kbd { font-family: var(--font-ui); font-size: 11px; border: 1px solid var(--bord
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* toasts */
-.toasts { position: fixed; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 60; max-width: 420px; }
+.toasts { position: fixed; inset-inline-end: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 8px; z-index: 60; max-width: 420px; }
 .toast {
   background: var(--teal-900); color: #fff; border-radius: 10px; padding: 11px 12px 11px 14px; box-shadow: var(--shadow-lg);
   display: flex; gap: 10px; align-items: center; animation: slide 0.18s ease-out; font-size: 12.5px; line-height: 1.4;

@@ -10,11 +10,13 @@ import { gcc } from './api';
 import { editor, mu, muFile, muBatch, muBatchCancel } from './engines';
 import { fileArg, type FileRef } from '../engine/rpc';
 import type { FileSpec, PdfDoc } from './doc';
+import { t, tn, tc } from '../i18n';
+import { T } from '../i18n/T';
 
 /** the printer driver's own preferences window exists only on Windows */
 const WINDOWS = /Windows/i.test(navigator.userAgent);
 import { PAPERS, paperName, sheetLayout, PRINT_BIG, printShare, type PrintOpts } from '../engine/printlayout';
-import { toRanges, paperSheets, copyTargetRefused, pickPages } from './dlgutil';
+import { toRanges, paperSheets, copyTargetRefused, pickPages, rangeNote } from './dlgutil';
 import { PagePick } from './PagePick';
 
 export interface PrintSettings {
@@ -81,6 +83,8 @@ export function PrintDlg(p: Props) {
   const [send, setSend] = useState<NonNullable<PrintSettings['send']>>(S.send || 'auto');
   /** Cancel pressed while the pictures are being made (or a big print file is) */
   const stop = useRef(false);
+  /** the busy note shown now is a step Cancel can stop (the notes are translated: they can't be told by their words) */
+  const stoppable = useRef(false);
   /** the batch engine's print job under way (a big selection): Cancel stops it there */
   const bigJob = useRef<string | null>(null);
   /** when the current step started (the busy note counts the seconds: a long hand-over to the
@@ -105,6 +109,8 @@ export function PrintDlg(p: Props) {
     const l = pickPages({ which, range, subset, n, current: p.page, selected: p.pageSel });
     return reverse ? l.slice().reverse() : l;
   }, [which, range, subset, reverse, n]);
+  // (a typed list with a part that can't be used: named under the box, and nothing printed until it is put right - D6)
+  const listBad = which === 'range' && !!rangeNote(range, n);
 
   const paperDef = PAPERS.find((x) => x.name === paper) || null;
   const opts: PrintOpts = {
@@ -176,7 +182,7 @@ export function PrintDlg(p: Props) {
     return () => window.clearTimeout(t);
   }, [key]);
 
-  const step = (t: string) => { setBusy(t); setSince(Date.now()); };
+  const step = (text: string, canStop = false) => { stoppable.current = canStop; setBusy(text); setSince(Date.now()); };
   /**
    * The print file: made by the editing engine from the open document - or, when the pages'
    * share of the file is big, by the batch engine from a copy of it (PLAN 10.12: the print file
@@ -196,11 +202,11 @@ export function PrintDlg(p: Props) {
       catch (e) {
         if (!doc.password || !/malloc|realloc|out of memory|memory/i.test(String(e))) throw e;
         const most = Math.max(1, Math.floor((limit / Math.max(1, doc.size)) * n));
-        throw new Error(`This file is protected with a password, and ${o.pages.length} of its pages are too much to print at once. Print it in parts of up to ${most} page${most === 1 ? '' : 's'}.`);
+        throw new Error(tn(most, 'This file is protected with a password, and {pages} of its pages are too much to print at once. Print it in parts of up to {n} page.', 'This file is protected with a password, and {pages} of its pages are too much to print at once. Print it in parts of up to {n} pages.', { pages: o.pages.length }));
       }
     }
     const job = 'print-' + Math.random().toString(36).slice(2);
-    step(`Making ${o.pages.length} sheet${o.pages.length === 1 ? '' : 's'} for a big print…`);
+    step(tn(o.pages.length, 'Making {n} sheet for a big print…', 'Making {n} sheets for a big print…'), true);
     const src = await mu<FileSpec>('drawSnapshot', doc.id, false);
     const snap = src.delta || src.path;
     bigJob.current = job;
@@ -241,11 +247,13 @@ export function PrintDlg(p: Props) {
     try {
       for (let i = 0; i < r.pictures.length; i++) {
         if (stop.current) return null;
-        setBusy(`Making sheet ${i + 1} of ${r.pictures.length} into a picture…`);
+        stoppable.current = true;
+        setBusy(t('Making sheet {k} of {n} into a picture…', { k: i + 1, n: r.pictures.length }));
         await muBatch('printPicSheet', job, r.pictures[i], !color);
       }
       if (stop.current) return null;
-      setBusy('Putting the sheets together…');
+      stoppable.current = true;
+      setBusy(t('Putting the sheets together…'));
       const f = (await muBatch<FileRef>('printPicFinish', job)).$file;
       // (Cancel while it was being written: nothing goes to the printer)
       if (stop.current) { void gcc.dropTemp([f.path]).catch(() => {}); return null; }
@@ -258,15 +266,16 @@ export function PrintDlg(p: Props) {
     }
   };
   const go = async (dialog = false) => {
-    if (!pages.length) { p.toast('No pages to print – check the page numbers.', 'info'); return; }
+    if (listBad) return;
+    if (!pages.length) { p.toast(t('No pages to print – check the page numbers.'), 'info'); return; }
     p.save(keep());
     stop.current = false;
     try {
-      step(`Preparing ${pages.length} page${pages.length === 1 ? '' : 's'}…`);
+      step(tn(pages.length, 'Preparing {n} page…', 'Preparing {n} pages…'));
       const m = await make();
-      if (!m) { setBusy(null); if (stop.current) p.toast('The print was stopped.', 'info'); return; }
+      if (!m) { setBusy(null); if (stop.current) p.toast(t('The print was stopped.'), 'info'); return; }
       const f = m.path;
-      step(dialog ? 'Opening the Windows print dialog…' : 'Sending to the printer…');
+      step(dialog ? t('Opening the Windows print dialog…') : t('Sending to the printer…'));
       const t0 = Date.now();
       // (the job's paper and orientation: the first sheet's - also with "Same as each page",
       // where it is that page's own size: a print job given no paper size is refused)
@@ -277,42 +286,45 @@ export function PrintDlg(p: Props) {
       if (!r.ok) {
         setBusy(null);
         if (/cancel/i.test(r.reason)) return;
-        p.toast(`Printing failed${r.reason ? ': ' + r.reason : ''}.`, 'err');
+        p.toast(r.reason ? t('Printing failed: {reason}.', { reason: r.reason }) : t('Printing failed.'), 'err');
         return;
       }
       p.close();
       const pr = printers?.find((x) => x.name === printer);
-      const asPic = m.pictures ? ` (${m.pictures === pages.length ? (pages.length === 1 ? 'as a picture' : 'as pictures') : `${m.pictures} as pictures`})` : '';
-      p.toast(dialog ? 'Sent to the printer.' : `${pages.length} page${pages.length === 1 ? '' : 's'}${copies > 1 ? ` × ${copies}` : ''} sent to ${pr?.displayName || printer || 'the printer'}${asPic}.`, 'ok');
+      const how = m.pictures ? (m.pictures === pages.length ? (pages.length === 1 ? t('as a picture') : t('as pictures')) : t('{n} as pictures', { n: m.pictures })) : '';
+      const what = copies > 1 ? t('{pages} × {copies}', { pages: tn(pages.length, '{n} page', '{n} pages'), copies }) : tn(pages.length, '{n} page', '{n} pages');
+      const where = pr?.displayName || printer || t('the printer');
+      p.toast(dialog ? t('Sent to the printer.') : how ? t('{what} sent to {where} ({how}).', { what, where, how }) : t('{what} sent to {where}.', { what, where }), 'ok');
     } catch (e) { setBusy(null); p.fail(e); }
   };
   /** the picked printer's own preferences (tray, quality, finishing) - then Print here; where that
    *  window can't open, Windows' print dialog as before */
   const prefs = async () => {
     if (!printer) return;
-    setBusy(`Preferences of ${pr?.displayName || printer} are open in their own window…`);
+    stoppable.current = false;
+    setBusy(t('Preferences of {name} are open in their own window…', { name: pr?.displayName || printer }));
     let r: { ok: boolean; reason?: string } = { ok: false };
     try { r = await gcc.printPrefs(printer); } catch { r = { ok: false }; }
     setBusy(null);
-    if (r.ok) p.toast(`What you OK in the preferences of ${pr?.displayName || printer} applies when you print. Paper, copies, sides and colour are set here.`, 'info');
+    if (r.ok) p.toast(t('What you OK in the preferences of {name} applies when you print. Paper, copies, sides and colour are set here.', { name: pr?.displayName || printer }), 'info');
     else await go(true);
   };
   const savePdf = async () => {
-    if (!pages.length) return;
+    if (!pages.length || listBad) return;
     p.save(keep());
-    const to = await gcc.saveDialog({ title: 'Save as PDF (as it would print)', name: doc.name.replace(/\.pdf$/i, '') + ' (print).pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    const to = await gcc.saveDialog({ title: t('Save as PDF (as it would print)'), name: doc.name.replace(/\.pdf$/i, '') + ' (print).pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (!to) return;
     // (the open PDF itself: replaced by its print version while its tab still held the old one - F16)
     const no = copyTargetRefused(to, doc.path, p.openPaths);
     if (no) { p.toast(no, 'err'); return; }
     stop.current = false;
     try {
-      step('Making the PDF…');
+      step(t('Making the PDF…'));
       const m = await make(true);
-      if (!m) { setBusy(null); if (stop.current) p.toast('Saving the PDF was stopped.', 'info'); return; }
+      if (!m) { setBusy(null); if (stop.current) p.toast(t('Saving the PDF was stopped.'), 'info'); return; }
       await gcc.commit(m.path, to);
       p.close();
-      p.toast('Saved.', 'ok', { label: 'Show', run: () => void gcc.showInFolder(to).catch(p.fail) });
+      p.toast(t('Saved.'), 'ok', { label: t('Show'), run: () => void gcc.showInFolder(to).catch(p.fail) });
     } catch (e) { setBusy(null); p.fail(e); }
   };
 
@@ -322,82 +334,82 @@ export function PrintDlg(p: Props) {
   const pr = printers?.find((x) => x.name === printer);
 
   return (
-    <Modal title="Print" wide="xl" className="printdlg" onClose={() => { if (!busy) p.close(); }}
+    <Modal title={t('Print')} wide="xl" className="printdlg" onClose={() => { if (!busy) p.close(); }}
       actions={<>
-        <button className="btn" disabled={!!busy} onClick={() => void savePdf().catch(p.fail)} title="Save these sheets as a PDF file instead of printing"><Ico n="save" size={14} /> Save as PDF…</button>
+        <button className="btn" disabled={!!busy || listBad} onClick={() => void savePdf().catch(p.fail)} title={t('Save these sheets as a PDF file instead of printing')}><Ico n="save" size={14} /> {t('Save as PDF…')}</button>
         {/* (Windows only: the driver's own window - on Linux CUPS has none to open from here) */}
-        {WINDOWS && <button className="btn" disabled={!!busy || !printers?.length || !printer} onClick={() => void prefs()} title={`The preferences of ${pr?.displayName || 'the printer picked'}: tray, quality, stapling… (kept for that printer). Paper, copies, sides and colour are set here.`}>Printer preferences…</button>}
+        {WINDOWS && <button className="btn" disabled={!!busy || !printers?.length || !printer} onClick={() => void prefs()} title={t('The preferences of {name}: tray, quality, stapling… (kept for that printer). Paper, copies, sides and colour are set here.', { name: pr?.displayName || t('the printer picked') })}>{t('Printer preferences…')}</button>}
         <span className="grow" />
-        <button className="btn" disabled={!!busy && !/into a picture|Putting the sheets|for a big print/.test(busy)} onClick={() => { if (busy) { stop.current = true; setBusy('Stopping…'); if (bigJob.current) muBatchCancel(bigJob.current); return; } p.close(); }}>Cancel</button>
-        <button className="btn primary" disabled={!!busy || !pages.length || !printers?.length} onClick={() => void go(false)}><Ico n="print" size={14} /> Print</button>
+        <button className="btn" disabled={!!busy && !stoppable.current} onClick={() => { if (busy) { stop.current = true; stoppable.current = false; setBusy(t('Stopping…')); if (bigJob.current) muBatchCancel(bigJob.current); return; } p.close(); }}>{t('Cancel')}</button>
+        <button className="btn primary" disabled={!!busy || !pages.length || !printers?.length || listBad} onClick={() => void go(false)}><Ico n="print" size={14} /> {t('Print')}</button>
       </>}>
       <div className="pd">
         <div className="pd-set">
           <section>
-            <h4>Printer</h4>
+            <h4>{t('Printer')}</h4>
             <select className="input" value={printer} disabled={!printers?.length} onChange={(e) => setPrinter(e.target.value)}>
-              {printers === null && <option>Looking for printers…</option>}
-              {printers?.length === 0 && <option>No printers found</option>}
-              {printers?.map((x) => <option key={x.name} value={x.name}>{x.displayName}{x.isDefault ? '  (default)' : ''}</option>)}
+              {printers === null && <option>{t('Looking for printers…')}</option>}
+              {printers?.length === 0 && <option>{t('No printers found')}</option>}
+              {printers?.map((x) => <option key={x.name} value={x.name}>{x.isDefault ? t('{name}  (default)', { name: x.displayName }) : x.displayName}</option>)}
             </select>
             {pr?.description && <div className="faint small">{pr.description}</div>}
             <div className="pd-row">
-              <label>Copies</label>
+              <label>{t('Copies')}</label>
               <NumIn className="input num" min={1} max={999} int value={copies} onChange={setCopies} />
-              {copies > 1 && <label className="check"><input type="checkbox" checked={collate} onChange={(e) => setCollate(e.target.checked)} /> Collate</label>}
+              {copies > 1 && <label className="check"><input type="checkbox" checked={collate} onChange={(e) => setCollate(e.target.checked)} /> {t('Collate')}</label>}
             </div>
           </section>
 
           <section>
-            <h4>Pages</h4>
+            <h4>{t('Pages')}</h4>
             <PagePick which={which} onWhich={setWhich} range={range} onRange={setRange} subset={subset} onSubset={setSubset}
               n={n} current={p.page} selectedCount={p.pageSel.length}
               extra={[
-                ['view', 'What\'s in view', 'Only the part of this page on screen, enlarged to the paper'],
-                ...(p.area ? [['area', 'The marked area', 'Only the area marked with the Snapshot tool, enlarged to the paper'] as [Which, string, string]] : []),
+                ['view', t('What\'s in view'), t('Only the part of this page on screen, enlarged to the paper')],
+                ...(p.area ? [['area', t('The marked area'), t('Only the area marked with the Snapshot tool, enlarged to the paper')] as [Which, string, string]] : []),
               ]}
-              note={which === 'view' && !view && <div className="warn small">This page isn't on screen – scroll to it first.</div>}
-              rowEnd={<label className="check"><input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Reverse order</label>} />
+              note={which === 'view' && !view && <div className="warn small">{t("This page isn't on screen – scroll to it first.")}</div>}
+              rowEnd={<label className="check"><input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> {t('Reverse order')}</label>} />
             <div className="pd-row">
-              <label>Print</label>
-              {seg<'y' | 'n'>(markups ? 'y' : 'n', (v) => setMarkups(v === 'y'), [['y', 'Document and markups'], ['n', 'Document only', 'Leaves comments and markups out (form fields still print)']])}
+              <label>{t('Print')}</label>
+              {seg<'y' | 'n'>(markups ? 'y' : 'n', (v) => setMarkups(v === 'y'), [['y', t('Document and markups')], ['n', t('Document only'), t('Leaves comments and markups out (form fields still print)')]])}
             </div>
           </section>
 
           <section>
-            <h4>Paper and size</h4>
+            <h4>{t('Paper and size')}</h4>
             <div className="pd-row">
-              <label>Paper</label>
+              <label>{t('Paper')}</label>
               <select className="input" value={paper} onChange={(e) => setPaper(e.target.value)}>
                 {PAPERS.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-                <option value="page">Same as each page{pageSize ? ` (${pageSize})` : ''}</option>
+                <option value="page">{pageSize ? t('Same as each page ({size})', { size: pageSize }) : t('Same as each page')}</option>
               </select>
             </div>
             {paper !== 'page' && (
               <>
-                <div className="pd-row"><label>Orientation</label>{seg(orient, setOrient, [['auto', 'Auto', 'Turns the paper to suit each page'], ['portrait', 'Portrait'], ['landscape', 'Landscape']])}</div>
-                <div className="pd-row"><label>Size</label>{seg(scale, setScale, [['fit', 'Fit', 'Fills the paper (inside the margin)'], ['actual', 'Actual size', '100 % - drawings stay to scale; may run off the paper'], ['shrink', 'Shrink large', 'Only pages bigger than the paper are made smaller'], ['custom', '%']])}</div>
-                {scale === 'custom' && <div className="pd-row"><label>Scale</label><NumIn className="input num" min={1} max={1000} value={pct} onChange={setPct} /> %</div>}
-                {(scale === 'fit' || scale === 'shrink') && <div className="pd-row"><label>Margin</label><NumIn className="input num" min={0} max={50} step={1} value={marginMm} onChange={setMarginMm} /> mm</div>}
+                <div className="pd-row"><label>{t('Orientation')}</label>{seg(orient, setOrient, [['auto', t('Auto'), t('Turns the paper to suit each page')], ['portrait', t('Portrait')], ['landscape', t('Landscape')]])}</div>
+                <div className="pd-row"><label>{t('Size')}</label>{seg(scale, setScale, [['fit', t('Fit'), t('Fills the paper (inside the margin)')], ['actual', t('Actual size'), t('100 % - drawings stay to scale; may run off the paper')], ['shrink', t('Shrink large'), t('Only pages bigger than the paper are made smaller')], ['custom', '%']])}</div>
+                {scale === 'custom' && <div className="pd-row"><label>{t('Scale')}</label><NumIn className="input num" min={1} max={1000} value={pct} onChange={setPct} /> %</div>}
+                {(scale === 'fit' || scale === 'shrink') && <div className="pd-row"><label>{t('Margin')}</label><NumIn className="input num" min={0} max={50} step={1} value={marginMm} onChange={setMarginMm} /> mm</div>}
               </>
             )}
           </section>
 
           <section>
-            <h4>Output</h4>
-            <div className="pd-row"><label>Send as</label>{seg(send, setSend, [
-              ['auto', 'Auto', 'Sheets heavy for a printer - big scans, dense drawings - go as one picture each (much quicker to print); the rest exactly as they are'],
-              ['vector', 'As they are', 'Every sheet exactly as it is: sharpest, but big scans and dense drawings can take a long time to print'],
-              ['picture', 'Pictures', 'Every sheet as one picture (300 dpi): quickest for printers, text a touch less sharp (Save as PDF too)'],
+            <h4>{t('Output')}</h4>
+            <div className="pd-row"><label>{t('Send as')}</label>{seg(send, setSend, [
+              ['auto', t('Auto'), t('Sheets heavy for a printer - big scans, dense drawings - go as one picture each (much quicker to print); the rest exactly as they are')],
+              ['vector', t('As they are'), t('Every sheet exactly as it is: sharpest, but big scans and dense drawings can take a long time to print')],
+              ['picture', t('Pictures'), t('Every sheet as one picture (300 dpi): quickest for printers, text a touch less sharp (Save as PDF too)')],
             ])}</div>
-            <div className="pd-row"><label>Colour</label>{seg<'c' | 'g'>(color ? 'c' : 'g', (v) => setColor(v === 'c'), [['c', 'Colour'], ['g', 'Black & white']])}</div>
+            <div className="pd-row"><label>{t('Colour')}</label>{seg<'c' | 'g'>(color ? 'c' : 'g', (v) => setColor(v === 'c'), [['c', tc('print choice', 'Colour')], ['g', t('Black & white')]])}</div>
             {/* (black & white is the printer's: the preview shows it, a PDF saved here keeps its colours
                 - only sheets sent as pictures are made grey) */}
-            {!color && <div className="pd-row"><label /><span className="faint small">{send === 'picture' ? 'Save as PDF makes grey pictures of the sheets too.' : 'The printer prints in black & white; Save as PDF keeps the colours.'}</span></div>}
+            {!color && <div className="pd-row"><label /><span className="faint small">{send === 'picture' ? t('Save as PDF makes grey pictures of the sheets too.') : t('The printer prints in black & white; Save as PDF keeps the colours.')}</span></div>}
             <div className="pd-row">
-              <label>Sides</label>
+              <label>{t('Sides')}</label>
               <select className="input" value={duplex} onChange={(e) => setDuplex(e.target.value as typeof duplex)}>
-                <option value="simplex">One-sided</option><option value="longEdge">Two-sided, flip on long edge</option><option value="shortEdge">Two-sided, flip on short edge</option>
+                <option value="simplex">{t('One-sided')}</option><option value="longEdge">{t('Two-sided, flip on long edge')}</option><option value="shortEdge">{t('Two-sided, flip on short edge')}</option>
               </select>
             </div>
           </section>
@@ -406,21 +418,28 @@ export function PrintDlg(p: Props) {
         <div className="pd-prev">
           <div className="pd-stage" ref={box}>
             {busy ? <div className="prog"><span className="dot busy" /> {busy}{since && Date.now() - since > 2500 ? <span className="faint"> {secs(Date.now() - since)}</span> : null}</div>
-              : pages.length ? <canvas ref={cv} className="pd-sheet" style={{ width: pv.w, height: pv.h }} /> : <div className="faint">No pages to print.</div>}
+              : pages.length ? <canvas ref={cv} className="pd-sheet" style={{ width: pv.w, height: pv.h }} /> : <div className="faint">{t('No pages to print.')}</div>}
           </div>
           <div className="pd-nav">
-            <button className="btn sm icon" disabled={sheet <= 0} onClick={() => setSheet(sheet - 1)} title="Previous sheet"><span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Ico n="chevr" size={14} /></span></button>
-            <span>{pages.length ? `Sheet ${sheet + 1} of ${pages.length}` : '–'}{cur != null ? ` · page ${cur + 1}` : ''}</span>
-            <button className="btn sm icon" disabled={sheet >= pages.length - 1} onClick={() => setSheet(sheet + 1)} title="Next sheet"><Ico n="chevr" size={14} /></button>
+            <button className="btn sm icon" disabled={sheet <= 0} onClick={() => setSheet(sheet - 1)} title={t('Previous sheet')}><span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Ico n="chevr" size={14} /></span></button>
+            <span>{pages.length ? (cur != null ? t('Sheet {k} of {n} · page {page}', { k: sheet + 1, n: pages.length, page: cur + 1 }) : t('Sheet {k} of {n}', { k: sheet + 1, n: pages.length })) : '–'}</span>
+            <button className="btn sm icon" disabled={sheet >= pages.length - 1} onClick={() => setSheet(sheet + 1)} title={t('Next sheet')}><Ico n="chevr" size={14} /></button>
           </div>
           {L && <div className="pd-info">
-            {pageSize || `${Math.round(doc.pages[cur!].w / MM)} × ${Math.round(doc.pages[cur!].h / MM)} mm`} page on {sheetName}{L.W > L.H ? ' landscape' : ''} at <b>{Math.round(L.k * 100)} %</b>
-            {clipped && <span className="warn"> – larger than the paper: the edges are cut off</span>}
-            {Math.abs(L.k - 1) > 0.005 && <span className="faint"> · drawn scales no longer apply</span>}
+            {L.W > L.H
+              ? <T k="{size} page on {sheet} landscape at <1>{pct} %</1>" v={{ size: pageSize || `${Math.round(doc.pages[cur!].w / MM)} × ${Math.round(doc.pages[cur!].h / MM)} mm`, sheet: sheetName, pct: Math.round(L.k * 100) }} tags={{ 1: (s) => <b>{s}</b> }} />
+              : <T k="{size} page on {sheet} at <1>{pct} %</1>" v={{ size: pageSize || `${Math.round(doc.pages[cur!].w / MM)} × ${Math.round(doc.pages[cur!].h / MM)} mm`, sheet: sheetName, pct: Math.round(L.k * 100) }} tags={{ 1: (s) => <b>{s}</b> }} />}
+            {clipped && <span className="warn"> {t('– larger than the paper: the edges are cut off')}</span>}
+            {Math.abs(L.k - 1) > 0.005 && <span className="faint"> {t('· drawn scales no longer apply')}</span>}
           </div>}
-          {copies > 1 && pages.length > 0 && <div className="faint small">{copies} copies{collate ? ', collated' : ''} – {paperSheets(pages.length, copies, collate, duplex !== 'simplex')} sheets of paper{duplex !== 'simplex' ? ' (two-sided)' : ''}</div>}
-          {!pages.length && which === 'range' && <div className="warn small">Type the pages to print, e.g. 1-5, 8.</div>}
-          <div className="faint small">Range: {pages.length ? toRanges([...pages].sort((a, b) => a - b)) : '–'}</div>
+          {copies > 1 && pages.length > 0 && <div className="faint small">{(() => {
+            const sheets = paperSheets(pages.length, copies, collate, duplex !== 'simplex');
+            return collate
+              ? (duplex !== 'simplex' ? t('{copies} copies, collated – {n} sheets of paper (two-sided)', { copies, n: sheets }) : t('{copies} copies, collated – {n} sheets of paper', { copies, n: sheets }))
+              : (duplex !== 'simplex' ? t('{copies} copies – {n} sheets of paper (two-sided)', { copies, n: sheets }) : t('{copies} copies – {n} sheets of paper', { copies, n: sheets }));
+          })()}</div>}
+          {!pages.length && which === 'range' && <div className="warn small">{t('Type the pages to print, e.g. 1-5, 8.')}</div>}
+          <div className="faint small">{t('Range: {range}', { range: pages.length ? toRanges([...pages].sort((a, b) => a - b)) : '–' })}</div>
         </div>
       </div>
     </Modal>

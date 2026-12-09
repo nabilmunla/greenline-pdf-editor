@@ -5,6 +5,7 @@
 // from the text box, and the boxes finish typing when they lose it.
 
 const MAX_SUGGESTIONS = 5;
+const i18n = require('./i18n.cjs');
 
 /**
  * @param {{ isEditable?: boolean, selectionText?: string, misspelledWord?: string, dictionarySuggestions?: string[],
@@ -16,21 +17,21 @@ function spellMenu(params, act) {
   if (!params) return null;
   // (text selected where it can't be typed in - a label, a panel, a message: Copy alone. The page
   // itself never asks: the viewer keeps its own right-click menus - 14.4)
-  if (!params.isEditable) return params.selectionText && String(params.selectionText).trim() ? [{ label: 'Copy', role: 'copy' }] : null;
+  if (!params.isEditable) return params.selectionText && String(params.selectionText).trim() ? [{ label: i18n.t('Copy'), role: 'copy' }] : null;
   const flags = params.editFlags || {};
   const items = [];
   const word = params.misspelledWord || '';
   if (word) {
     const list = (params.dictionarySuggestions || []).filter((s) => typeof s === 'string' && s).slice(0, MAX_SUGGESTIONS);
     if (list.length) for (const s of list) items.push({ label: s, click: () => act.replace(s) });
-    else items.push({ label: 'No suggestions', enabled: false });
-    items.push({ label: 'Add to dictionary', click: () => act.addWord(word) });
+    else items.push({ label: i18n.t('No suggestions'), enabled: false });
+    items.push({ label: i18n.t('Add to dictionary'), click: () => act.addWord(word) });
     items.push({ type: 'separator' });
   }
-  items.push({ label: 'Cut', role: 'cut', enabled: !!flags.canCut });
-  items.push({ label: 'Copy', role: 'copy', enabled: !!flags.canCopy });
-  items.push({ label: 'Paste', role: 'paste', enabled: !!flags.canPaste });
-  items.push({ label: 'Select all', role: 'selectAll', enabled: !!flags.canSelectAll });
+  items.push({ label: i18n.t('Cut'), role: 'cut', enabled: !!flags.canCut });
+  items.push({ label: i18n.t('Copy'), role: 'copy', enabled: !!flags.canCopy });
+  items.push({ label: i18n.t('Paste'), role: 'paste', enabled: !!flags.canPaste });
+  items.push({ label: i18n.t('Select all'), role: 'selectAll', enabled: !!flags.canSelectAll });
   return items;
 }
 

@@ -1,0 +1,507 @@
+{
+ "PDF Editor Setup": {
+  "t": "Установщик PDF Editor",
+  "b": "PDF Editor Installer"
+ },
+ "Minimise": {
+  "t": "Свернуть",
+  "b": "Minimize"
+ },
+ "Close": {
+  "t": "Закрыть",
+  "b": "Close"
+ },
+ "Install PDF Editor": {
+  "t": "Установка PDF Editor",
+  "b": "Installing PDF Editor"
+ },
+ "View, mark up, measure and edit PDFs: drawings, specifications and scans.": {
+  "t": "Просмотр, пометка, измерение и редактирование файлов PDF: чертежей, спецификаций и сканов.",
+  "b": "Viewing, marking up, measuring and editing PDF files: drawings, specifications and scans."
+ },
+ "Options": {
+  "t": "Параметры",
+  "b": "Options"
+ },
+ "Open PDF Editor": {
+  "t": "Открыть PDF Editor",
+  "b": "Open PDF Editor"
+ },
+ "Install": {
+  "t": "Установить",
+  "b": "Install"
+ },
+ "Install for": {
+  "t": "Установить для",
+  "b": "Install for"
+ },
+ "Just me": {
+  "t": "Только я",
+  "b": "Only me"
+ },
+ "No admin rights needed": {
+  "t": "Права администратора не нужны",
+  "b": "Administrator rights not needed"
+ },
+ "Everyone on this PC": {
+  "t": "Все пользователи этого компьютера",
+  "b": "All users of this computer"
+ },
+ "Asks for admin rights": {
+  "t": "Запросит права администратора",
+  "b": "Will ask for administrator rights"
+ },
+ "Folder": {
+  "t": "Папка",
+  "b": "Folder"
+ },
+ "Browse…": {
+  "t": "Обзор…",
+  "b": "Browse…"
+ },
+ "Also": {
+  "t": "Также",
+  "b": "Also"
+ },
+ "Desktop shortcut": {
+  "t": "Ярлык на рабочем столе",
+  "b": "Desktop shortcut"
+ },
+ "Open PDFs with PDF Editor": {
+  "t": "Открывать файлы PDF в PDF Editor",
+  "b": "Open PDF files in PDF Editor"
+ },
+ "Updates from": {
+  "t": "Обновления из",
+  "b": "Updates from"
+ },
+ "No automatic updates": {
+  "t": "Без автоматических обновлений",
+  "b": "No automatic updates"
+ },
+ "Default": {
+  "t": "По умолчанию",
+  "b": "Default"
+ },
+ "The download page this app comes from": {
+  "t": "Страница загрузки, откуда получено это приложение",
+  "b": "The download page from which this application was obtained"
+ },
+ "Where new versions are published (a shared folder or a web address). Empty: no automatic updates.": {
+  "t": "Где публикуются новые версии (общая папка или веб-адрес). Пусто: без автоматических обновлений.",
+  "b": "Where new versions are published (shared folder or web address). Empty: no automatic updates."
+ },
+ "Back": {
+  "t": "Назад",
+  "b": "Back"
+ },
+ "Installing PDF Editor…": {
+  "t": "Установка PDF Editor…",
+  "b": "Installing PDF Editor…"
+ },
+ "Copying the app to your PC.": {
+  "t": "Копирование приложения на компьютер.",
+  "b": "Copying the application to the computer."
+ },
+ "Starting": {
+  "t": "Запуск",
+  "b": "Launch"
+ },
+ "PDF Editor is ready": {
+  "t": "PDF Editor готов к работе",
+  "b": "PDF Editor is ready to use"
+ },
+ "To open every PDF with PDF Editor, choose it once in Windows' settings.": {
+  "t": "Чтобы открывать все файлы PDF в PDF Editor, выберите его один раз в параметрах Windows.",
+  "b": "To open all PDF files in PDF Editor, select it once in the Windows settings."
+ },
+ "Set as default…": {
+  "t": "Назначить по умолчанию…",
+  "b": "Set as default…"
+ },
+ "Couldn't install": {
+  "t": "Не удалось установить",
+  "b": "Installation failed"
+ },
+ "Try again": {
+  "t": "Повторить попытку",
+  "b": "Try again"
+ },
+ "Remove PDF Editor": {
+  "t": "Удаление PDF Editor",
+  "b": "Removing PDF Editor"
+ },
+ "PDF Editor, its shortcuts and its link to PDF files": {
+  "t": "PDF Editor, его ярлыки и связь с файлами PDF",
+  "b": "PDF Editor, its shortcuts and its association with PDF files"
+ },
+ "Also remove my settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work": {
+  "t": "Также удалить мои параметры, список недавних файлов, сохранённые ключи ИИ, резервные копии сохранённых файлов и копии для восстановления несохранённой работы",
+  "b": "Also remove my settings, the list of recent files, saved AI keys, backup copies of saved files and copies for recovering unsaved work"
+ },
+ "Cancel": {
+  "t": "Отмена",
+  "b": "Cancel"
+ },
+ "Remove": {
+  "t": "Удалить",
+  "b": "Remove"
+ },
+ "Asks for admin rights once": {
+  "t": "Один раз запросит права администратора",
+  "b": "Will ask for administrator rights once"
+ },
+ "Just for you": {
+  "t": "Только для вас",
+  "b": "For you only"
+ },
+ "Shortcuts: Start menu": {
+  "t": "Ярлыки: меню «Пуск»",
+  "b": "Shortcuts: Start menu"
+ },
+ "Shortcuts: Start menu and desktop": {
+  "t": "Ярлыки: меню «Пуск» и рабочий стол",
+  "b": "Shortcuts: Start menu and desktop"
+ },
+ "Listed in \"Open with\" for PDF files": {
+  "t": "Указан в списке «Открыть с помощью» для файлов PDF",
+  "b": "Listed in the \"Open with\" list for PDF files"
+ },
+ "Not linked to PDF files": {
+  "t": "Не связан с файлами PDF",
+  "b": "Not associated with PDF files"
+ },
+ "Updates from the download page": {
+  "t": "Обновления со страницы загрузки",
+  "b": "Updates from the download page"
+ },
+ "Updates from the shared folder": {
+  "t": "Обновления из общей папки",
+  "b": "Updates from a shared folder"
+ },
+ "Choose a folder under Options to get new versions automatically": {
+  "t": "Выберите папку в разделе «Параметры», чтобы получать новые версии автоматически",
+  "b": "Choose a folder in \"Options\" to receive new versions automatically"
+ },
+ "PDF Editor {version} is installed": {
+  "t": "PDF Editor {version} установлен",
+  "b": "PDF Editor {version} is installed"
+ },
+ "You can install it again over the same copy (your settings stay), or just open it.": {
+  "t": "Можно установить его заново поверх той же копии (параметры сохранятся) или просто открыть.",
+  "b": "You can install it again over the same copy (settings will be kept) or just open it."
+ },
+ "Reinstall": {
+  "t": "Переустановить",
+  "b": "Reinstall"
+ },
+ "Update PDF Editor": {
+  "t": "Обновление PDF Editor",
+  "b": "Updating PDF Editor"
+ },
+ "Version {old} is on this PC. This replaces it with {new}. Your settings, recent files and AI keys stay.": {
+  "t": "На этом компьютере установлена версия {old}. Она будет заменена версией {new}. Параметры, недавние файлы и ключи ИИ сохранятся.",
+  "b": "Version {old} is installed on this computer. It will be replaced by version {new}. Settings, recent files and AI keys will be kept."
+ },
+ "Update": {
+  "t": "Обновить",
+  "b": "Update"
+ },
+ "Installed in this folder. To move it, remove PDF Editor first.": {
+  "t": "Установлен в этой папке. Чтобы переместить его, сначала удалите PDF Editor.",
+  "b": "Installed in this folder. To move it, first remove PDF Editor."
+ },
+ "Updating PDF Editor…": {
+  "t": "Обновление PDF Editor…",
+  "b": "Updating PDF Editor…"
+ },
+ "Windows may ask for admin rights.": {
+  "t": "Windows может запросить права администратора.",
+  "b": "Windows may ask for administrator rights."
+ },
+ "Copying files": {
+  "t": "Копирование файлов",
+  "b": "Copying files"
+ },
+ "Finishing": {
+  "t": "Завершение",
+  "b": "Finishing"
+ },
+ "Creating shortcuts": {
+  "t": "Создание ярлыков",
+  "b": "Creating shortcuts"
+ },
+ "Registering with Windows": {
+  "t": "Регистрация в Windows",
+  "b": "Registration in Windows"
+ },
+ "Done": {
+  "t": "Готово",
+  "b": "Done"
+ },
+ "Removing shortcuts": {
+  "t": "Удаление ярлыков",
+  "b": "Removing shortcuts"
+ },
+ "Removing from Windows": {
+  "t": "Удаление из Windows",
+  "b": "Removal from Windows"
+ },
+ "Removing files": {
+  "t": "Удаление файлов",
+  "b": "Removing files"
+ },
+ "PDF Editor has been removed": {
+  "t": "PDF Editor удалён",
+  "b": "PDF Editor removed"
+ },
+ "Thanks for using it.": {
+  "t": "Спасибо, что пользовались.",
+  "b": "Thank you for using it."
+ },
+ "Couldn't remove PDF Editor": {
+  "t": "Не удалось удалить PDF Editor",
+  "b": "Failed to remove PDF Editor"
+ },
+ "PDF Editor is up to date": {
+  "t": "PDF Editor обновлён",
+  "b": "PDF Editor updated",
+  "remark": "English 'PDF Editor is up to date' (state) vs Russian 'PDF Editor обновлён' (has been updated, an action done); minor shift. Closer: 'Установлена последняя версия PDF Editor' (or keep if the screen only shows after a real update)."
+ },
+ "Find it in the Start menu and on your desktop.": {
+  "t": "Найдите его в меню «Пуск» и на рабочем столе.",
+  "b": "Find it in the Start menu and on the desktop."
+ },
+ "Find it in the Start menu.": {
+  "t": "Найдите его в меню «Пуск».",
+  "b": "Find it in the Start menu."
+ },
+ "Couldn't update": {
+  "t": "Не удалось обновить",
+  "b": "Failed to update"
+ },
+ "PDF Editor is open. Close it (save your work first), then try again.": {
+  "t": "PDF Editor открыт. Закройте его (сначала сохраните работу) и повторите попытку.",
+  "b": "PDF Editor is open. Close it (save your work first) and try again."
+ },
+ "Nothing was changed. The reason:": {
+  "t": "Ничего не изменено. Причина:",
+  "b": "Nothing changed. Reason:"
+ },
+ "Unknown error": {
+  "t": "Неизвестная ошибка",
+  "b": "Unknown error"
+ },
+ "Removing PDF Editor…": {
+  "t": "Удаление PDF Editor…",
+  "b": "Removing PDF Editor…"
+ },
+ "Removing the app from your PC.": {
+  "t": "Удаление приложения с компьютера.",
+  "b": "Removing the application from the computer."
+ },
+ "This removes PDF Editor from this PC. Your PDF files aren't touched.": {
+  "t": "PDF Editor будет удалён с этого компьютера. Ваши файлы PDF не затрагиваются.",
+  "b": "PDF Editor will be removed from this computer. Your PDF files are not affected."
+ },
+ "This removes PDF Editor {version} from this PC. Your PDF files aren't touched.": {
+  "t": "PDF Editor {version} будет удалён с этого компьютера. Ваши файлы PDF не затрагиваются.",
+  "b": "PDF Editor {version} will be removed from this computer. Your PDF files are not affected."
+ },
+ "{name} Setup": {
+  "t": "Установщик {name}",
+  "b": "{name} Installer"
+ },
+ "the setup file is damaged (bad trailer)": {
+  "t": "файл установки повреждён (неверный конец файла)",
+  "b": "the installation file is damaged (wrong end of file)"
+ },
+ "the setup file is damaged (meta): {err}": {
+  "t": "файл установки повреждён (метаданные): {err}",
+  "b": "the installation file is damaged (metadata): {err}"
+ },
+ "the setup file is damaged: {err}": {
+  "t": "файл установки повреждён: {err}",
+  "b": "the installation file is damaged: {err}"
+ },
+ "bad path in package: {name}": {
+  "t": "недопустимый путь в пакете: {name}",
+  "b": "invalid path in the package: {name}"
+ },
+ "a file in {dir} is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing was changed": {
+  "t": "файл в {dir} используется (окно Проводника с этой папкой или проверка антивирусом) - закройте его и повторите попытку; ничего не изменено",
+  "b": "a file in {dir} is in use (an Explorer window with this folder, or an antivirus scan) - close it and try again; nothing has been changed"
+ },
+ "can't read the update package: {err}": {
+  "t": "не удаётся прочитать пакет обновления: {err}",
+  "b": "cannot read the update package: {err}"
+ },
+ "the update package is damaged (checksum doesn't match)": {
+  "t": "пакет обновления повреждён (контрольная сумма не совпадает)",
+  "b": "the update package is damaged (checksum does not match)"
+ },
+ "can't unpack the update: {err}": {
+  "t": "не удаётся распаковать обновление: {err}",
+  "b": "cannot unpack the update: {err}"
+ },
+ "the update package holds version \"{have}\", expected \"{want}\"": {
+  "t": "пакет обновления содержит версию \"{have}\", ожидалась \"{want}\"",
+  "b": "the update package contains version \"{have}\", \"{want}\" was expected"
+ },
+ "the previous version's folder (resources\\app.old) couldn't be removed - the version you have is unchanged: {err}": {
+  "t": "не удалось удалить папку предыдущей версии (resources\\app.old) - имеющаяся у вас версия не изменена: {err}",
+  "b": "failed to delete the folder of the previous version (resources\\app.old) - the version you have is unchanged: {err}"
+ },
+ "{name}'s files are still in use: {err}": {
+  "t": "файлы {name} всё ещё используются: {err}",
+  "b": "the files of {name} are still in use: {err}"
+ },
+ "there is no previous version to go back to": {
+  "t": "нет предыдущей версии, к которой можно вернуться",
+  "b": "there is no previous version to go back to"
+ },
+ "this copy of the setup has no app inside": {
+  "t": "в этой копии установщика нет приложения",
+  "b": "this copy of the installer does not contain the application"
+ },
+ "{dir} already has other files in it - choose an empty or new folder": {
+  "t": "в {dir} уже есть другие файлы - выберите пустую или новую папку",
+  "b": "{dir} already contains other files - choose an empty or new folder"
+ },
+ "can't write the uninstaller: {err}": {
+  "t": "не удаётся записать программу удаления: {err}",
+  "b": "cannot write the uninstall program: {err}"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was removed": {
+  "t": "{dir} не похоже на установку {name} - ничего не удалено",
+  "b": "{dir} does not look like an installation of {name} - nothing was removed"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was changed": {
+  "t": "{dir} не похоже на установку {name} - ничего не изменено",
+  "b": "{dir} does not look like an installation of {name} - nothing was changed"
+ },
+ "some files couldn't be removed: {err}": {
+  "t": "не удалось удалить некоторые файлы: {err}",
+  "b": "failed to remove some files: {err}"
+ },
+ "administrator permission was not given": {
+  "t": "разрешение администратора не получено",
+  "b": "administrator permission was not obtained"
+ },
+ "the installer with admin rights stopped without finishing": {
+  "t": "установщик с правами администратора остановился, не закончив работу",
+  "b": "the installer with administrator rights stopped without finishing its work"
+ },
+ "Can't find the setup program: {err}": {
+  "t": "Не удаётся найти программу установки: {err}",
+  "b": "Cannot find the installation program: {err}"
+ },
+ "Unknown option: {args}": {
+  "t": "Неизвестный параметр: {args}",
+  "b": "Unknown option: {args}"
+ },
+ "This setup file is incomplete (the app part is missing) - it may not have been copied completely. Get it again from where you got it.": {
+  "t": "Этот файл установки неполный (отсутствует часть с приложением) - возможно, он скопирован не полностью. Получите его заново там, откуда вы его взяли.",
+  "b": "This installation file is incomplete (the part with the application is missing) - perhaps it was not copied completely. Get it again from where you got it."
+ },
+ "{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.": {
+  "t": "Не удалось обновить {name}:\n\n{err}\n\nИмевшаяся у вас версия не изменена.",
+  "b": "Failed to update {name}:\n\n{err}\n\nThe version you had is unchanged."
+ },
+ "{name} is still open, so it can't go back to the previous version now. Close it and try again.": {
+  "t": "{name} всё ещё открыт, поэтому сейчас нельзя вернуться к предыдущей версии. Закройте его и повторите попытку.",
+  "b": "{name} is still open, so it is not possible to go back to the previous version right now. Close it and try again."
+ },
+ "{name} couldn't go back to the previous version:\n\n{err}": {
+  "t": "Не удалось вернуть {name} к предыдущей версии:\n\n{err}",
+  "b": "Failed to return {name} to the previous version:\n\n{err}"
+ },
+ "{name} isn't installed here:\n{dir}": {
+  "t": "{name} здесь не установлен:\n{dir}",
+  "b": "{name} is not installed here:\n{dir}"
+ },
+ "Enter a full folder path, like C:\\Apps\\PDF Editor.": {
+  "t": "Введите полный путь к папке, например C:\\Apps\\PDF Editor.",
+  "b": "Enter the full path to the folder, for example C:\\Apps\\PDF Editor."
+ },
+ "Install on this PC, not on a network folder.": {
+  "t": "Устанавливайте на этот компьютер, а не в сетевую папку.",
+  "b": "Install on this computer, not in a network folder."
+ },
+ "Choose a folder, not a whole drive.": {
+  "t": "Выберите папку, а не весь диск.",
+  "b": "Choose a folder, not the whole drive."
+ },
+ "That folder has other files in it. Choose an empty or new one.": {
+  "t": "В этой папке есть другие файлы. Выберите пустую или новую.",
+  "b": "This folder contains other files. Choose an empty or new one."
+ },
+ "That folder needs admin rights. Choose another, or install for everyone.": {
+  "t": "Для этой папки нужны права администратора. Выберите другую или установите для всех.",
+  "b": "This folder requires administrator rights. Choose another one or install for all users."
+ },
+ "The setup was started with another account's admin rights, so \"Just me\" would install PDF Editor for that account. Choose \"Everyone on this PC\", or start the setup normally (not as administrator).": {
+  "t": "Установка запущена с правами администратора другой учётной записи, поэтому вариант «Только я» установил бы PDF Editor для той учётной записи. Выберите «Все пользователи этого компьютера» или запустите установку обычным образом (не от имени администратора).",
+  "b": "The installation was started with the administrator rights of another account, so the \"Only me\" option would install PDF Editor for that account. Choose \"All users of this computer\" or start the installation in the usual way (not as administrator)."
+ },
+ "Choose where to install {name}": {
+  "t": "Выберите, куда установить {name}",
+  "b": "Choose where to install {name}"
+ },
+ "Choose the folder where new versions are published": {
+  "t": "Выберите папку, в которой публикуются новые версии",
+  "b": "Choose the folder in which new versions are published"
+ },
+ "Install {name} {version} for you (no admin rights needed)?\n\nFolder: {dir}": {
+  "t": "Установить {name} {version} для вас (права администратора не нужны)?\n\nПапка: {dir}",
+  "b": "Install {name} {version} for you (administrator rights not needed)?\n\nFolder: {dir}"
+ },
+ "Update {name} {old} to {version}?\nYour settings stay.\n\nFolder: {dir}": {
+  "t": "Обновить {name} {old} до {version}?\nПараметры сохранятся.\n\nПапка: {dir}",
+  "b": "Update {name} {old} to {version}?\nSettings will be kept.\n\nFolder: {dir}"
+ },
+ "{name} is open. Close it, then press Yes to continue.": {
+  "t": "{name} открыт. Закройте его и нажмите «Да», чтобы продолжить.",
+  "b": "{name} is open. Close it and click \"Yes\" to continue."
+ },
+ "{name} couldn't be installed:\n\n{err}": {
+  "t": "Не удалось установить {name}:\n\n{err}",
+  "b": "Failed to install {name}:\n\n{err}"
+ },
+ "{name} is installed. Open it now?": {
+  "t": "{name} установлен. Открыть сейчас?",
+  "b": "{name} is installed. Open it now?"
+ },
+ "Remove {name} from this PC?\n\n{dir}": {
+  "t": "Удалить {name} с этого компьютера?\n\n{dir}",
+  "b": "Remove {name} from this computer?\n\n{dir}"
+ },
+ "Also remove your {name} settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work?": {
+  "t": "Также удалить параметры {name}, список недавних файлов, сохранённые ключи ИИ, резервные копии сохранённых файлов и копии для восстановления несохранённой работы?",
+  "b": "Also remove the settings of {name}, the list of recent files, saved AI keys, backup copies of saved files and copies for recovering unsaved work?"
+ },
+ "{name} couldn't be removed completely:\n\n{err}": {
+  "t": "Не удалось полностью удалить {name}:\n\n{err}",
+  "b": "Failed to remove {name} completely:\n\n{err}"
+ },
+ "{name} has been removed.": {
+  "t": "{name} удалён.",
+  "b": "{name} has been removed."
+ },
+ "PDF document": {
+  "t": "Документ PDF",
+  "b": "PDF document"
+ },
+ "Combine with {name}": {
+  "t": "Объединить с помощью {name}",
+  "b": "Merge using {name}"
+ },
+ "Combine PDFs with {name}": {
+  "t": "Объединить файлы PDF с помощью {name}",
+  "b": "Merge PDF files using {name}"
+ },
+ "View, mark up, measure and edit PDFs": {
+  "t": "Просмотр, пометка, измерение и редактирование файлов PDF",
+  "b": "Viewing, marking up, measuring and editing PDF files"
+ }
+}

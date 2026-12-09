@@ -14,7 +14,7 @@ export interface TabMove {
   password?: string;
 }
 
-export interface AppInfo { version: string; user: string; winUser: string; platform: string; dataDir: string; localDir?: string; theme: 'light' | 'dark' | 'system'; open: string[] }
+export interface AppInfo { version: string; user: string; winUser: string; platform: string; dataDir: string; localDir?: string; theme: 'light' | 'dark' | 'system'; open: string[]; /** this run's interface language; offer the chooser; Windows' language */ lang?: string; langAsk?: boolean; sysLang?: string }
 /** fileMtime: its file's time when the copy was made (the file server's clock, like the file's own) */
 export interface Recovery { key: string; file: string; path: string | null; name: string; time: number; base?: { path: string; size: number; mtime: number } | null; fileMtime?: number }
 
@@ -55,6 +55,9 @@ export interface UpdatedInfo { from: string; to: string; notes: string[]; groups
 export interface GccApi {
   /** drawing engines asked for on the command line (tests); 0 = decided by the PC */
   renderers?: number;
+  /** the interface language of this run, and its catalog (null: English or a pseudo-language) */
+  lang?: string;
+  i18n?: import('../i18n/index').Catalog | null;
   info(): Promise<AppInfo>;
   user(): Promise<string>;
   settings(): Promise<Record<string, any>>;
@@ -153,6 +156,8 @@ export interface GccApi {
   updateLater(): Promise<boolean>;
   updateSource(v: string | null): Promise<UpdateState>;
   updateRestart(now: boolean): Promise<boolean>;
+  /** the chosen interface language applies after a restart (save questions, the open files come back) */
+  restartForLanguage(): Promise<boolean>;
   updateRollback(): Promise<boolean | 'blocked'>;
   updateAfterStart(): Promise<UpdatedInfo | null>;
   onUpdate(cb: (st: UpdateState) => void): () => void;

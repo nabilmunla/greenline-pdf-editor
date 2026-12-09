@@ -1,30 +1,43 @@
 # Build "PDF Editor Setup <version>.exe": the setup program + the whole app (Electron runtime +
 # resources\app) compressed inside it.
 #   python3 installer/build.py <electron-win32-x64.zip> <app-vX.zip> <outdir>
+#   python3 installer/build.py --page          only the page of the setup window (installer/ui.html: what
+#                                              tests/shots-setup.mjs and the Go program take); SETUP_DIST=<folder>
+#                                              names another place for the app's dist (font and logo)
 # Needs: Go (cross-compiles for Windows), node + resedit (npm i), python zstandard.
 import atexit, base64, io, json, os, shutil, struct, subprocess, sys, tarfile, zipfile
-import zstandard
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-ez, az, out = sys.argv[1:4]
-os.makedirs(out, exist_ok=True)
+DIST = os.environ.get('SETUP_DIST') or os.path.join(ROOT, 'dist')
+page_only = sys.argv[1:2] == ['--page']
+if not page_only:
+    import zstandard
+    ez, az, out = sys.argv[1:4]
+    os.makedirs(out, exist_ok=True)
 pkg = json.load(open(os.path.join(ROOT, 'package.json')))
 ver = pkg['version']
 # the name people see (the public build's own; files and folders keep "PDF Editor") and where new
 # versions come from when the setup isn't run from an updates folder
 NAME = pkg.get('displayName') or pkg.get('productName') or 'PDF Editor'
 FEED = pkg.get('updateFeed') or ''
-runtime = os.path.basename(ez).split('-')[1].lstrip('v')  # electron-v44.5.1-win32-x64.zip
-work = os.path.join(out, '_setup-build')
-shutil.rmtree(work, ignore_errors=True)
-os.makedirs(work)
-# (the ~330 MB staging folder goes whatever happens - a build that failed halfway left it inside
-# the publish folder, which then gets copied to the share)
-atexit.register(shutil.rmtree, work, True)
+if not page_only:
+    runtime = os.path.basename(ez).split('-')[1].lstrip('v')  # electron-v44.5.1-win32-x64.zip
+    work = os.path.join(out, '_setup-build')
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    # (the ~330 MB staging folder goes whatever happens - a build that failed halfway left it inside
+    # the publish folder, which then gets copied to the share)
+    atexit.register(shutil.rmtree, work, True)
 
-# 1. the page of the setup window, with the app's font and logo inside it
-html = open(os.path.join(HERE, 'ui.src.html'), encoding='utf-8').read().replace('PDF Editor', NAME)
+# 1. the page of the setup window, with the app's font and logo inside it. The texts of every language
+# (i18n.json: English text -> translation) go in as well - the Go program reads the same file for its
+# message boxes; the page picks its language from the state the program hands it. All of it
+# goes through the brand-name replacement together, so keys and values stay in step.
+i18n = json.load(open(os.path.join(HERE, 'i18n.json'), encoding='utf-8'))
+html = open(os.path.join(HERE, 'ui.src.html'), encoding='utf-8').read()
+html = html.replace('{{I18N}}', json.dumps(i18n, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
+html = html.replace('PDF Editor', NAME)
 # the public build's wordmark and colours: its first word stands out ("Greenline PDF Editor"), green
 # in place of the company's gold (the wordmark's markup splits "PDF" off, so it's done on its own)
 if ' ' in NAME:
@@ -39,10 +52,13 @@ if pkg.get('brand') == 'greenline':
 .badge.ok { box-shadow: 0 6px 18px rgba(31, 174, 99, 0.35); }
 .word b { background: linear-gradient(100deg, #b8f5cf 0%, #7cf0a8 28%, #3ddc84 58%, #1fae63 79%, #0f7a4a 90%, rgba(15, 122, 74, 0) 98%); -webkit-background-clip: text; background-clip: text; }
 </style>''', 1)
-font = next(f for f in os.listdir(os.path.join(ROOT, 'dist', 'assets')) if f.startswith('inter-latin-wght-normal'))
-html = html.replace('{{INTER}}', base64.b64encode(open(os.path.join(ROOT, 'dist', 'assets', font), 'rb').read()).decode())
-html = html.replace('{{LOGO}}', base64.b64encode(open(os.path.join(ROOT, 'dist', 'gmark.svg'), 'rb').read()).decode())
+font = next(f for f in os.listdir(os.path.join(DIST, 'assets')) if f.startswith('inter-latin-wght-normal'))
+html = html.replace('{{INTER}}', base64.b64encode(open(os.path.join(DIST, 'assets', font), 'rb').read()).decode())
+html = html.replace('{{LOGO}}', base64.b64encode(open(os.path.join(DIST, 'gmark.svg'), 'rb').read()).decode())
 open(os.path.join(HERE, 'ui.html'), 'w', encoding='utf-8').write(html)
+if page_only:
+    print(os.path.join(HERE, 'ui.html'), len(html) // 1024, 'KB')
+    sys.exit(0)
 
 # 2. the setup program (Windows, no console window)
 stub = os.path.join(work, 'setup.exe')

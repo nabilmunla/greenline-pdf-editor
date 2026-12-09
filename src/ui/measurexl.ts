@@ -2,6 +2,7 @@
 // cell couldn't be added up). Used by Measure > To Excel and the Comments list's Excel export.
 import { splitMeasure, measureValue, perimeterOf, LEGACY_FMT, type MeasureFmt } from './geom';
 import type { XCell, XSheet, XStyle } from './xlsxwrite';
+import { t, nt, td } from '../i18n';
 
 /** what a measurement needs here (an AnnotData) */
 interface MeasureLike { page: number; kind?: string; contents?: string; vertices?: number[][]; line?: number[][]; fmt?: MeasureFmt }
@@ -61,9 +62,10 @@ export function pageCell(label: string | undefined, page: number): string | numb
 
 const numCell = (n: { v: number; dec: number } | null | undefined): XCell => (n ? { v: n.v, s: numStyle(n.dec) } : '');
 
-export const COMMENT_HEAD = ['Page', 'PDF page', 'Type', 'Comment', 'Value', 'Unit', 'Replies', 'Author', 'Status', 'Date', 'Colour', 'Lock'];
+// (the headings the app writes into its own workbooks follow the interface language; numbers, units and decimals never change)
+export const COMMENT_HEAD = [t('Page'), t('PDF page'), t('Type'), t('Comment'), t('Value'), t('Unit'), t('Replies'), t('Author'), t('Status'), t('Date'), t('Colour'), t('Lock')];
 export const COMMENT_WIDTHS = [7, 9, 18, 50, 12, 12, 40, 16, 12, 18, 10, 8];
-export const MEASURE_HEAD = ['Page', 'PDF page', 'Type', 'Value', 'Unit', 'Perimeter', 'Unit', 'Label on the drawing', 'Count group', 'Author', 'Date'];
+export const MEASURE_HEAD = [t('Page'), t('PDF page'), t('Type'), t('Value'), t('Unit'), t('Perimeter'), t('Unit'), t('Label on the drawing'), t('Count group'), t('Author'), t('Date')];
 export const MEASURE_WIDTHS = [7, 9, 14, 12, 8, 12, 8, 30, 16, 16, 18];
 
 /** a header row: bold cells */
@@ -77,7 +79,7 @@ export interface CommentIn {
 }
 /** one row of the Comments list's Excel sheet, in COMMENT_HEAD's order */
 export function commentRow(c: CommentIn): XCell[] {
-  return [pageCell(c.label, c.page), c.page + 1, c.type, c.contents || '', numCell(c.num), c.num ? c.num.unit : '', c.replies, c.author ?? '', c.state || '', c.date, c.colour, c.locked ? 'Locked' : ''];
+  return [pageCell(c.label, c.page), c.page + 1, c.type, c.contents || '', numCell(c.num), c.num ? c.num.unit : '', c.replies, c.author ?? '', c.state || '', c.date, c.colour, c.locked ? t('Locked') : ''];
 }
 
 /** what one row of the measurements sheet is made of */
@@ -93,7 +95,7 @@ export function measureRow(m: MeasureIn): XCell[] {
 }
 
 // ---------------------------------------------------------------- the table by sheet (7.7 / PLAN item 7)
-export const KIND_NAME: Record<string, string> = { 'measure-length': 'Lengths', 'measure-polylength': 'Polylengths', 'measure-perimeter': 'Perimeters', 'measure-area': 'Areas', 'area-perimeter': 'Areas: perimeters', 'measure-angle': 'Angles' };
+export const KIND_NAME: Record<string, string> = { 'measure-length': t('Lengths'), 'measure-polylength': t('Polylengths'), 'measure-perimeter': t('Perimeters'), 'measure-area': t('Areas'), 'area-perimeter': t('Areas: perimeters'), 'measure-angle': t('Angles') };
 export const KIND_ORDER = ['measure-length', 'measure-polylength', 'measure-perimeter', 'measure-area', 'area-perimeter', 'measure-angle'];
 
 /** a mark as the by-sheet table needs it (page is 0-based) */
@@ -132,7 +134,7 @@ export function bySheetTable(marks: SheetMark[]): XSheet {
     if (!pagesSeen.has(page)) pagesSeen.set(page, pageCell(label, page));
   };
   for (const m of marks) {
-    if (m.kind === 'measure-count') { const g = m.group || 'Count'; add('c\u0000' + g, g, true, -1, 'No.', 0, m.page, 1, m.label); continue; }
+    if (m.kind === 'measure-count') { const g = m.group || nt('Count'); add('c\u0000' + g, m.group ? g : td(g), true, -1, 'No.', 0, m.page, 1, m.label); continue; }
     if (!KIND_NAME[m.kind]) continue;
     if (m.kind === 'measure-angle') { add('k' + m.kind, KIND_NAME[m.kind], false, KIND_ORDER.indexOf(m.kind), 'No.', 0, m.page, 1, m.label); continue; }
     if (m.num) add('k' + m.kind + '\u0000' + m.num.unit, KIND_NAME[m.kind], false, KIND_ORDER.indexOf(m.kind), m.num.unit, m.num.dec, m.page, m.num.v, m.label);
@@ -143,26 +145,26 @@ export function bySheetTable(marks: SheetMark[]): XSheet {
   const num = (x: number, dec: number): XCell => ({ v: r6(x), s: numStyle(dec) });
   const anyLabel = pages.some((pg) => typeof pagesSeen.get(pg) === 'string');
   const anyCount = list.some((it) => it.count);
-  const name = 'By sheet';
+  const name = t('By sheet');
 
   if (pages.length <= SHEET_COLS_MAX) {
-    const head1: XCell[] = [hcell('Item'), hcell('Unit'), ...pages.map((pg) => hcell(pagesSeen.get(pg)!)), hcell('Total')];
+    const head1: XCell[] = [hcell(t('Item')), hcell(t('Unit')), ...pages.map((pg) => hcell(pagesSeen.get(pg)!)), hcell(t('Total'))];
     const rows: XCell[][] = [head1];
-    if (anyLabel) rows.push([hcell('PDF page'), hcell(''), ...pages.map((pg) => hcell(pg + 1)), hcell('')]);
+    if (anyLabel) rows.push([hcell(t('PDF page')), hcell(''), ...pages.map((pg) => hcell(pg + 1)), hcell('')]);
     for (const it of list) rows.push([it.name, it.unit, ...pages.map((pg) => (it.by.has(pg) ? num(it.by.get(pg)!, it.dec) : '')), num(it.total, it.dec)]);
     if (anyCount) {
       const cs = list.filter((it) => it.count);
-      rows.push([{ v: 'Total counts', s: 'b' }, 'No.', ...pages.map((pg) => (cs.some((it) => it.by.has(pg)) ? { v: cs.reduce((t, it) => t + (it.by.get(pg) || 0), 0), s: 'b' as const } : '')), { v: cs.reduce((t, it) => t + it.total, 0), s: 'b' }]);
+      rows.push([{ v: t('Total counts'), s: 'b' }, 'No.', ...pages.map((pg) => (cs.some((it) => it.by.has(pg)) ? { v: cs.reduce((t, it) => t + (it.by.get(pg) || 0), 0), s: 'b' as const } : '')), { v: cs.reduce((t, it) => t + it.total, 0), s: 'b' }]);
     }
     return { name, rows, header: anyLabel ? 2 : 1, noFilter: true, widths: [26, 8, ...pages.map(() => 9), 11] };
   }
 
   // turned: a row per sheet, a column per item
-  const rows: XCell[][] = [[hcell('Sheet'), hcell('PDF page'), ...list.map((it) => hcell(it.name)), hcell('Total counts')], [hcell('Unit'), hcell(''), ...list.map((it) => hcell(it.unit)), hcell('No.')]];
+  const rows: XCell[][] = [[hcell(t('Sheet')), hcell(t('PDF page')), ...list.map((it) => hcell(it.name)), hcell(t('Total counts'))], [hcell(t('Unit')), hcell(''), ...list.map((it) => hcell(it.unit)), hcell('No.')]];
   for (const pg of pages) {
     const cs = list.filter((it) => it.count);
     rows.push([pagesSeen.get(pg)!, pg + 1, ...list.map((it) => (it.by.has(pg) ? num(it.by.get(pg)!, it.dec) : '')), cs.some((it) => it.by.has(pg)) ? num(cs.reduce((t, it) => t + (it.by.get(pg) || 0), 0), 0) : '']);
   }
-  rows.push([{ v: 'Total', s: 'b' }, '', ...list.map((it) => ({ v: r6(it.total), s: numStyle(it.dec) })), anyCount ? { v: list.filter((it) => it.count).reduce((t, it) => t + it.total, 0), s: 'b' as const } : '']);
+  rows.push([{ v: t('Total'), s: 'b' }, '', ...list.map((it) => ({ v: r6(it.total), s: numStyle(it.dec) })), anyCount ? { v: list.filter((it) => it.count).reduce((t, it) => t + it.total, 0), s: 'b' as const } : '']);
   return { name, rows, header: 2, noFilter: true, widths: [14, 9, ...list.map(() => 13), 13] };
 }

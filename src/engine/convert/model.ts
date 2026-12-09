@@ -23,6 +23,8 @@ export interface Glyph {
   /** 0xRRGGBB */
   color: number;
   rtl: boolean;
+  /** the piece of text (one bidi run, as the file wrote it) the character belongs to; right-to-left lines only */
+  run?: number;
   /** raised (1) / lowered (-1) against its line */
   va?: number;
   ul?: boolean;
@@ -37,6 +39,8 @@ export interface Word {
   size: number;
   g: Glyph[];
   rtl: boolean;
+  /** the piece of text its first character came in (see Glyph.run) */
+  run?: number;
   /** OCR confidence (scans) */
   conf?: number;
   /** a run of dots (leader) */

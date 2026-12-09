@@ -3,9 +3,11 @@
 // matching tools are listed with where they live (Edit › Page marks). Enter switches to that
 // tab, points the button out and runs it. The list comes from the ribbon itself (RibbonCmd),
 // so it can't drift from what the ribbon shows. Alt+Q jumps here.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ico } from './icons';
-import { TAB_NAMES, type RibbonCmd } from './Ribbon';
+import { TAB_NAMES, TAB_EN, type RibbonCmd } from './Ribbon';
+import { t, td } from '../i18n';
+import { T } from '../i18n/T';
 
 /** things that aren't on the ribbon */
 export interface ExtraCmd { label: string; where: string; title: string; icon: string; disabled?: boolean; run(): void }
@@ -110,7 +112,7 @@ const ALSO: Record<string, string> = {
   'keep tool': 'stay repeat sticky tool',
 };
 
-const norm = (s: string) => s.toLowerCase().replace(/…/g, '').replace(/[^a-z0-9&:%]+/g, ' ').trim();
+const norm = (s: string) => s.toLowerCase().replace(/…/g, '').replace(/[^\p{L}\p{M}\p{N}&:%]+/gu, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
 
 /** edit distance, stopping early beyond `max` */
@@ -153,8 +155,10 @@ export function searchCmds(cmds: FoundCmd[], query: string): FoundCmd[] {
   const full = norm(query);
   const scored: { c: FoundCmd; s: number; i: number }[] = [];
   cmds.forEach((c, i) => {
-    const label = words(c.label);
-    const where = words(c.kind === 'ribbon' ? TAB_NAMES[c.tab] + ' ' + c.group : c.where);
+    // (a command is found by its English label and by the label shown in the language of this run)
+    const shown = td(c.label);
+    const label = words(shown === c.label ? c.label : c.label + ' ' + shown);
+    const where = words(c.kind === 'ribbon' ? [TAB_EN[c.tab], c.group, TAB_NAMES[c.tab], c.group && td(c.group)].join(' ') : c.where);
     const also = words(ALSO[norm(c.label)] || '');
     const title = words(c.title);
     let s = 0;
@@ -163,9 +167,9 @@ export function searchCmds(cmds: FoundCmd[], query: string): FoundCmd[] {
       if (!m) return; // every word has to match something
       s += m;
     }
-    const nl = norm(c.label);
-    if (nl === full) s += 25;
-    else if (nl.startsWith(full)) s += 12;
+    const nl = norm(c.label), ns = norm(shown);
+    if (nl === full || ns === full) s += 25;
+    else if (nl.startsWith(full) || ns.startsWith(full)) s += 12;
     if (c.disabled) s -= 2;
     scored.push({ c, s, i });
   });
@@ -180,7 +184,7 @@ function merge(list: RibbonCmd[]): (RibbonCmd & { kind: 'ribbon'; also?: string[
   for (const c of list) {
     const key = c.tool ? 'tool:' + c.tool : '';
     const had = key ? byKey.get(key) : undefined;
-    if (had) { (had.also ||= []).push(TAB_NAMES[c.tab] + ' › ' + c.group); continue; }
+    if (had) { (had.also ||= []).push(TAB_NAMES[c.tab] + ' › ' + (c.group ? td(c.group) : '')); continue; }
     const e = { ...c, kind: 'ribbon' as const };
     if (key) byKey.set(key, e);
     out.push(e);
@@ -192,7 +196,21 @@ const shortcutOf = (c: FoundCmd) => {
   const m = c.title.match(/\(((?:Ctrl|Shift|Alt|F\d+)[^)]*|[A-Z0-9])\)/);
   return m ? m[1] : '';
 };
-const whereOf = (c: FoundCmd) => (c.kind === 'ribbon' ? TAB_NAMES[c.tab] + (c.group ? ' › ' + c.group : '') : c.where);
+const whereOf = (c: FoundCmd) => (c.kind === 'ribbon' ? TAB_NAMES[c.tab] + (c.group ? ' › ' + td(c.group) : '') : c.where);
+
+const ital = (s: ReactNode) => <i>{s}</i>;
+/** the name shown in a result: its label in this language (a check box says whether it is on) */
+const nameOf = (c: FoundCmd) => {
+  const name = td(c.label).replace(/…$/, '');
+  if (c.kind !== 'ribbon' || !c.check) return name;
+  return c.on ? t('{name} (on)', { name }) : t('{name} (off)', { name });
+};
+/** where a result lives (the other places after a dot), and why it cannot run now */
+const whereText = (c: FoundCmd, also: string[] | undefined, hasDoc: boolean) => {
+  const where = whereOf(c) + (also?.length ? ' · ' + also.join(' · ') : '');
+  if (!c.disabled) return where;
+  return hasDoc ? t('{where} – not available now', { where }) : t('{where} – open a file first', { where });
+};
 
 const RECENT = 'gcc.toolsearch.recent';
 const loadRecent = (): string[] => { try { const v = JSON.parse(localStorage.getItem(RECENT) || '[]'); return Array.isArray(v) ? v.slice(0, 6) : []; } catch { return []; } };
@@ -247,28 +265,28 @@ export function ToolSearch({ commands, extras, onRun, hasDoc = true }: { command
     <div className="tsearch" ref={box}>
       <span className="tsearch-in">
         <Ico n="search" size={14} />
-        <input ref={input} value={q} placeholder="Find a tool…" spellCheck={false}
+        <input ref={input} value={q} placeholder={t('Find a tool…')} spellCheck={false}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => { setStamp((n) => n + 1); setOpen(true); }}
-          onKeyDown={keys} aria-label="Find a tool" />
+          onKeyDown={keys} aria-label={t('Find a tool')} />
         {!q && <span className="tsearch-k">Alt+Q</span>}
       </span>
       {open && (
         <div className="tsearch-pop" role="listbox">
           {!q.trim() && !results.length && (
-            <div className="tsearch-hint">Type what you want to do – e.g. <i>page numbers</i>, <i>compress</i>, <i>measure area</i>, <i>password</i>, <i>redact</i>. Enter takes you to the tool.</div>
+            <div className="tsearch-hint"><T k="Type what you want to do – e.g. <1>page numbers</1>, <2>compress</2>, <3>measure area</3>, <4>password</4>, <5>redact</5>. Enter takes you to the tool." tags={{ 1: ital, 2: ital, 3: ital, 4: ital, 5: ital }} /></div>
           )}
-          {!q.trim() && results.length > 0 && <div className="tsearch-sub">Recently used</div>}
-          {q.trim() && !results.length && <div className="tsearch-hint">Nothing called that. Try another word – e.g. <i>size</i> instead of <i>compress</i>.</div>}
+          {!q.trim() && results.length > 0 && <div className="tsearch-sub">{t('Recently used')}</div>}
+          {q.trim() && !results.length && <div className="tsearch-hint"><T k="Nothing called that. Try another word – e.g. <1>size</1> instead of <2>compress</2>." tags={{ 1: ital, 2: ital }} /></div>}
           {results.map((c, i) => {
             const sc = shortcutOf(c);
             const also = c.kind === 'ribbon' ? (c as { also?: string[] }).also : undefined;
             return (
               <button key={keyOf(c) + i} className={'tsearch-row' + (i === at ? ' on' : '') + (c.disabled ? ' dis' : '')} onMouseEnter={() => setAt(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => run(c)} title={c.title}>
                 <span className="ic"><Ico n={c.icon || 'search'} size={17} /></span>
-                <span className="nm">{c.label.replace(/…$/, '')}{c.kind === 'ribbon' && c.check ? (c.on ? ' (on)' : ' (off)') : ''}</span>
+                <span className="nm">{nameOf(c)}</span>
                 {/* (with a file open it is off for another reason: nothing selected, one page only, nothing to undo) */}
-                <span className="wh">{whereOf(c)}{also?.length ? ' · ' + also.join(' · ') : ''}{c.disabled ? (hasDoc ? ' – not available now' : ' – open a file first') : ''}</span>
+                <span className="wh">{whereText(c, also, hasDoc)}</span>
                 {sc && <span className="kb">{sc}</span>}
               </button>
             );

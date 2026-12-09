@@ -3,6 +3,7 @@
 // file), the app starts a new one and hands over a new port: calls in flight fail, the
 // open files are reopened in it (see engines.ts), and everything else carries on.
 import { SHORT, VIEW_TILE } from './callq';
+import { t } from '../i18n';
 type Pending = { res: (v: unknown) => void; rej: (e: Error) => void; method: string; t0: number };
 /** slow calls (> 150 ms), newest last - for finding what makes the app wait (window.__gccSlow) */
 export const slowCalls: { engine: string; method: string; ms: number; at: number }[] = [];
@@ -37,7 +38,7 @@ export function fileReadNotice() {
   if (now - fileReadAt < 60000 || typeof window === 'undefined') return;
   fileReadAt = now;
   // (the toast App shows for engine notices - see 'gcc-engine-gaveup' in App.tsx)
-  window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: 'A file could not be read from the disk any more - it was moved or deleted, or its drive or network went away. Save a copy if you have changes, then open it again.' }));
+  window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: t('A file could not be read from the disk any more - it was moved or deleted, or its drive or network went away. Save a copy if you have changes, then open it again.') }));
 }
 export const isFileReadError = (msg: string) => /^(?:UNKNOWN|EIO|EBUSY|ENOENT|EPERM|EACCES|ENXIO|ETIMEDOUT|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EHOSTDOWN|ESTALE|ENODEV): [^,]*, (?:read|open|fstat|stat)\b/.test(msg);
 
@@ -147,7 +148,7 @@ export class EngineClient {
     return { id, method: p.method, ms: now - Math.max(p.t0, this.answeredAt) };
   }
 
-  private reply(d: { id: number; ok: boolean; value: unknown; error: string; notice?: string; fatal?: boolean; running?: number; stale?: boolean; heap?: number }) {
+  private reply(d: { id: number; ok: boolean; value: unknown; error: string; notice?: string; fatal?: boolean; running?: number; stale?: boolean; heap?: number; en?: string }) {
     if (d.notice) { this.onNotice?.(d.notice); return; }
     if (d.running) { this.running = d.running; this.runningAt = performance.now(); return; }
     if (typeof d.heap === 'number') this.heap = d.heap;
@@ -165,6 +166,8 @@ export class EngineClient {
       // on the share could not be traced to their call)
       Object.assign(err, { engine: this.name, method: p.method });
       err.stack = `Error: ${d.error}\n    at engine ${this.name}: ${p.method}`;
+      // (a message in another language: String(error) still holds the English id the window tests - doc.ts)
+      if (d.en) err.toString = () => `Error: ${d.error} [${d.en}]`;
       // the file could not be read from the disk any more (moved, deleted, a network drive or
       // USB stick gone, a cloud file not on the PC): Windows' answer, not the app's fault
       if (isFileReadError(d.error)) { Object.assign(err, { fileRead: true }); fileReadNotice(); }

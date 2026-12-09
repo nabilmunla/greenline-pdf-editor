@@ -8,11 +8,15 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -688,4 +692,269 @@ func TestWorkerJobComesFromItsCommandLine(t *testing.T) {
 	if _, err := workerJob(jf, "!!not base64"); err == nil {
 		t.Fatal("garbage must refuse")
 	}
+	// the language travels with the job (the elevated copy has its own Windows language, maybe
+	// another account's): the one set on the job, else this process's
+	if got.Lang != "en" {
+		t.Errorf("a job made with no language set came back with %q, want this process's (en)", got.Lang)
+	}
+	d0 := uiLang
+	t.Cleanup(func() { uiLang = d0 })
+	uiLang = "ru"
+	if g, err := workerJob(jf, jobArg(want)); err != nil || g.Lang != "ru" {
+		t.Errorf("the job should carry this process's language: %+v %v", g, err)
+	}
+	if g, err := workerJob(jf, jobArg(Job{Kind: "apply", Dir: want.Dir, Zip: want.Zip, Sha: "ab", Lang: "ar"})); err != nil || g.Lang != "ar" {
+		t.Errorf("a language set on the job stays: %+v %v", g, err)
+	}
 }
+
+// PLAN-I18N A19: the setup's language - the job's (the app passes its own), else the Windows UI
+// language, else English; codes the setup doesn't know -> English; the app's pseudo-languages too.
+func TestSetupLanguageChoice(t *testing.T) {
+	for _, c := range []struct{ job, win, want string }{
+		{"ar", "ru", "ar"},    // the job wins
+		{"ml", "", "ml"},      // ... also where Windows says nothing
+		{"ru", "ar", "ru"},
+		{"", "ar", "ar"},      // no job: Windows' language
+		{"", "ml", "ml"},
+		{"", "ru", "ru"},
+		{"", "", "en"},        // neither: English
+		{"", "fr", "en"},      // Windows in a language the setup has no texts for
+		{"fr", "ru", "en"},    // an unknown code is English (it is not "no language")
+		{"en", "ar", "en"},    // the app in English wins over an Arabic Windows
+		{"xx", "ar", "en"},    // pseudo-languages of the app count as English
+		{"xr", "ru", "en"},
+		{"xe", "", "en"},
+		{"AR", "", "ar"},      // the way codes come: case, region
+		{"ar-SA", "", "ar"},
+		{" ru_RU ", "", "ru"},
+		{"", "ML", "ml"},
+	} {
+		if got := chooseLang(c.job, c.win); got != c.want {
+			t.Errorf("chooseLang(%q, %q) = %q, want %q", c.job, c.win, got, c.want)
+		}
+	}
+	// Windows' language from GetUserDefaultUILanguage: the primary language decides
+	for _, c := range []struct {
+		id   uint16
+		want string
+	}{
+		{0x0401, "ar"}, {0x3801, "ar"}, {0x0C01, "ar"}, // Arabic: Saudi Arabia, U.A.E., Egypt
+		{0x0419, "ru"}, {0x0819, "ru"},                  // Russian (and Moldova)
+		{0x044C, "ml"},                                  // Malayalam
+		{0x0409, ""}, {0x0809, ""}, {0x040C, ""}, {0, ""},
+	} {
+		if got := winLangCode(c.id); got != c.want {
+			t.Errorf("winLangCode(%#x) = %q, want %q", c.id, got, c.want)
+		}
+	}
+	// the code on the command line: "--lang ar", "--lang=ar", "-lang ar"; none -> ""
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--apply", "a.zip", "--lang", "ar", "--relaunch"}, "ar"},
+		{[]string{"--lang=ml"}, "ml"},
+		{[]string{"-lang", "ru"}, "ru"},
+		{[]string{"--rollback", "--dir", `C:\x`}, ""},
+		{[]string{"--lang"}, ""},
+		{nil, ""},
+	} {
+		if got := langFromArgs(c.args); got != c.want {
+			t.Errorf("langFromArgs(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+// The app hands its language to the setup in the environment (PDFED_SETUP_LANG): an older setup in the
+// app folder doesn't know --lang and would refuse to start with it. --lang is still understood.
+func TestSetupLanguageFromEnvironment(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		env  string
+		want string
+	}{
+		{[]string{"--apply", "a.zip"}, "ru", "ru"},          // the environment
+		{[]string{"--apply", "a.zip"}, "", ""},              // none: Windows' language decides later
+		{[]string{"--lang", "ar"}, "ru", "ar"},              // the command line, when given, is the more direct
+		{[]string{"--lang=ml"}, "", "ml"},
+	} {
+		if got := requestedLang(c.args, c.env); got != c.want {
+			t.Errorf("requestedLang(%q, %q) = %q, want %q", c.args, c.env, got, c.want)
+		}
+	}
+	// ... and the whole choice: environment, else Windows, else English
+	if got := chooseLang(requestedLang(nil, "ar"), "ru"); got != "ar" {
+		t.Errorf("environment should win over Windows: %q", got)
+	}
+	if got := chooseLang(requestedLang(nil, ""), "ru"); got != "ru" {
+		t.Errorf("no environment: Windows' language: %q", got)
+	}
+	if got := chooseLang(requestedLang(nil, ""), ""); got != "en" {
+		t.Errorf("neither: %q", got)
+	}
+	// the program reads that variable: set, it is the language of this run's messages
+	t.Setenv("PDFED_SETUP_LANG", "ml")
+	if got := requestedLang(nil, os.Getenv(langEnv)); got != "ml" {
+		t.Errorf("%s: %q", langEnv, got)
+	}
+}
+
+func setupCatalogs(t *testing.T) map[string]map[string]string {
+	t.Helper()
+	var cat map[string]map[string]string
+	b, err := os.ReadFile("i18n.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &cat); err != nil {
+		t.Fatalf("i18n.json: %v", err)
+	}
+	return cat
+}
+
+// the setup's texts: the same set in every language, the same {values}, product names and digits as
+// they are in the English
+func TestSetupTextsAreInEveryLanguage(t *testing.T) {
+	cat := setupCatalogs(t)
+	letters := map[string]*unicode.RangeTable{"ar": unicode.Arabic, "ml": unicode.Malayalam, "ru": unicode.Cyrillic}
+	holes := regexp.MustCompile(`\{\w+\}`)
+	holeSet := func(s string) string {
+		h := holes.FindAllString(s, -1)
+		sort.Strings(h)
+		return strings.Join(h, ",")
+	}
+	if len(cat["ar"]) < 90 {
+		t.Fatalf("only %d texts in Arabic", len(cat["ar"]))
+	}
+	for code, tab := range letters {
+		c := cat[code]
+		if len(c) != len(cat["ar"]) {
+			t.Errorf("%s has %d texts, ar has %d", code, len(c), len(cat["ar"]))
+		}
+		for key := range cat["ar"] {
+			v, ok := c[key]
+			if !ok || strings.TrimSpace(v) == "" {
+				t.Errorf("%s: no translation of %q", code, key)
+				continue
+			}
+			if holeSet(v) != holeSet(key) {
+				t.Errorf("%s: %q has {values} %q, the English %q", code, v, holeSet(v), holeSet(key))
+			}
+			if !strings.ContainsFunc(v, func(r rune) bool { return unicode.Is(tab, r) }) {
+				t.Errorf("%s: %q has no %s letters (for %q)", code, v, code, key)
+			}
+			for _, name := range []string{"PDF Editor", "Windows", "PDF"} {
+				if strings.Contains(key, name) && !strings.Contains(v, name) {
+					t.Errorf("%s: %q lost %q of %q", code, v, name, key)
+				}
+			}
+			for _, r := range v {
+				if unicode.Is(unicode.Nd, r) && (r < '0' || r > '9') {
+					t.Errorf("%s: %q has a digit other than 0-9", code, v)
+					break
+				}
+			}
+			if strings.Count(v, "\n") != strings.Count(key, "\n") {
+				t.Errorf("%s: %q has other line breaks than %q", code, v, key)
+			}
+		}
+	}
+	// English and unknown texts come back as they are, values filled in
+	if got := tr("ar", "no such text {x}", "x", "1"); got != "no such text 1" {
+		t.Errorf("unknown text: %q", got)
+	}
+	if got := tr("en", "{name} is installed. Open it now?", "name", "PDF Editor"); got != "PDF Editor is installed. Open it now?" {
+		t.Errorf("English: %q", got)
+	}
+	if got := tr("ru", "{name} is installed. Open it now?", "name", "PDF Editor"); got != "PDF Editor установлен. Открыть сейчас?" {
+		t.Errorf("Russian: %q", got)
+	}
+}
+
+// every text the setup shows is in the catalogs: the Go ones (T(...) calls), the window's (T('...') in
+// the page and every text written in its markup)
+func TestEverySetupTextHasATranslation(t *testing.T) {
+	cat := setupCatalogs(t)
+	need := map[string]string{} // text -> where
+	goCall := regexp.MustCompile(`\b(?:T|errT|newT)\(("(?:[^"\\]|\\.)*")`)
+	goFiles := []string{"main.go", "core.go", "ui_windows.go", "win_windows.go"}
+	for _, f := range goFiles {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range goCall.FindAllStringSubmatch(string(b), -1) {
+			s, err := strconv.Unquote(m[1])
+			if err != nil {
+				t.Errorf("%s: %s: %v", f, m[1], err)
+				continue
+			}
+			need[s] = f
+		}
+		// the progress stages go to the window in English (and to the progress file); the page translates them
+		for _, m := range regexp.MustCompile(`\bprog\([^,()]+(?:\([^()]*\))?[^,()]*, ("(?:[^"\\]|\\.)*")\)`).FindAllStringSubmatch(string(b), -1) {
+			if s, err := strconv.Unquote(m[1]); err == nil {
+				need[s] = f + " progress stage"
+			}
+		}
+	}
+	page, err := os.ReadFile("ui.src.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	jsCall := regexp.MustCompile(`\bT\('((?:[^'\\]|\\.)*)'`)
+	unJS := strings.NewReplacer(`\'`, `'`, `\\`, `\`)
+	for _, m := range jsCall.FindAllStringSubmatch(html, -1) {
+		need[unJS.Replace(m[1])] = "ui.src.html T()"
+	}
+	// the markup: text between tags, and title / placeholder attributes (not the script or the style)
+	body := html[strings.Index(html, "<body>"):strings.Index(html, "<script>")]
+	for _, m := range regexp.MustCompile(`>([^<>]+)<`).FindAllStringSubmatch(body, -1) {
+		if s := strings.TrimSpace(m[1]); s != "" {
+			need[s] = "ui.src.html markup"
+		}
+	}
+	for _, m := range regexp.MustCompile(`\b(?:title|placeholder)="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+		need[m[1]] = "ui.src.html attribute"
+	}
+	need[regexp.MustCompile(`<title>([^<]+)</title>`).FindStringSubmatch(html)[1]] = "ui.src.html title"
+	for s, where := range need {
+		// (text the page or the host builds from parts that are not translated: the brand's own wordmark)
+		if s == "PDF" || s == "Editor" || !strings.ContainsFunc(s, unicode.IsLetter) {
+			continue // (and "0%": no words)
+		}
+		for _, code := range []string{"ar", "ml", "ru"} {
+			if cat[code][s] == "" {
+				t.Errorf("%s: no %s translation of %q", where, code, s)
+			}
+		}
+	}
+	if len(need) < 85 {
+		t.Errorf("found only %d texts - the scan is not reading the sources", len(need))
+	}
+}
+
+// the translated messages keep the cause: an error made with errT still is the error it wraps
+func TestTranslatedErrorsKeepTheirCause(t *testing.T) {
+	d0 := uiLang
+	t.Cleanup(func() { uiLang = d0 })
+	cause := errors.New("boom")
+	uiLang = "en"
+	e := errT("can't unpack the update: {err}", cause)
+	if e.Error() != "can't unpack the update: boom" || !errors.Is(e, cause) {
+		t.Errorf("English: %q %v", e, errors.Is(e, cause))
+	}
+	uiLang = "ar"
+	e = errT("can't unpack the update: {err}", cause)
+	if e.Error() == "can't unpack the update: boom" || !strings.Contains(e.Error(), "boom") || !errors.Is(e, cause) {
+		t.Errorf("Arabic: %q %v", e, errors.Is(e, cause))
+	}
+	// the English stays word for word where the messages had values built in
+	uiLang = "en"
+	if got, want := T("{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.", "name", "PDF Editor", "err", "x"), "PDF Editor couldn't be updated:\n\nx\n\nThe version you had is unchanged."; got != want {
+		t.Errorf("%q", got)
+	}
+}
+

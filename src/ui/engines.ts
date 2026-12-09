@@ -8,14 +8,15 @@ import { EngineClient, hangLimit } from '../engine/rpc';
 import { gcc } from './api';
 import { APP_NAME } from './brand';
 import { offOf } from '../engine/off';
+import { t, td, nt } from '../i18n';
 
 let started: Promise<void> | null = null;
 export const renderers: EngineClient[] = [];
-export const editor = new EngineClient('Editing engine');
-export const batcher = new EngineClient('Batch engine');
+export const editor = new EngineClient(nt('Editing engine'));
+export const batcher = new EngineClient(nt('Batch engine'));
 
 const RENDERERS = gcc.renderers || Math.max(2, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 3)));
-for (let i = 0; i < RENDERERS; i++) renderers.push(new EngineClient('Drawing engine ' + (i + 1)));
+for (let i = 0; i < RENDERERS; i++) renderers.push(new EngineClient(nt('Drawing engine') + ' ' + (i + 1)));
 
 const byName = new Map<string, EngineClient>([...renderers.map((r, i) => ['render' + i, r] as const), ['edit', editor], ['batch', batcher]]);
 
@@ -37,9 +38,9 @@ window.addEventListener('message', (e: MessageEvent) => {
     if (switchOff(c)) return;
     // (the editing engine holds the open files: without it nothing can be saved - the recovery
     // copies written so far bring the changes back after a restart)
-    const msg = `The ${c.name.toLowerCase()} keeps stopping (${e.data.code}), so it was not started again. ` + (c === editor
-      ? `Close ${APP_NAME} and open it again – files with unsaved changes are offered back from their recovery copies.`
-      : `Save your work, then close ${APP_NAME} and open it again.`);
+    const msg = t('The {engine} keeps stopping ({code}), so it was not started again.', { engine: engineLabel(c).toLowerCase(), code: e.data.code }) + ' ' + (c === editor
+      ? t('Close {app} and open it again – files with unsaved changes are offered back from their recovery copies.', { app: APP_NAME })
+      : t('Save your work, then close {app} and open it again.', { app: APP_NAME }));
     c.fail(msg);
     window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: msg }));
     return;
@@ -55,13 +56,18 @@ window.addEventListener('message', (e: MessageEvent) => {
     for (const h of hooks) void Promise.resolve(h(c, kind, code)).catch((err) => gcc.log('restart hook: ' + err));
   }
 });
+/** an engine's name as shown: the English name (an id, also in logs) translated, a drawing engine's number kept */
+function engineLabel(c: EngineClient) {
+  const m = /^(.*?)( \d+)?$/.exec(c.name);
+  return td(m ? m[1] : c.name) + (m && m[2] ? m[2] : '');
+}
 /** a drawing engine taken out of the list while others are left (false: it is the only one) */
 function switchOff(c: EngineClient) {
   const k = renderers.indexOf(c);
   if (k < 0 || renderers.length < 2) return false;
   renderers.splice(k, 1);
-  c.fail(c.name + ' was switched off');
-  window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: `One of the drawing engines kept stopping and was switched off – the others carry on (pages may draw a little slower). Closing ${APP_NAME} and opening it again brings it back.` }));
+  c.fail(t('{engine} was switched off', { engine: engineLabel(c) }));
+  window.dispatchEvent(new CustomEvent('gcc-engine-gaveup', { detail: t('One of the drawing engines kept stopping and was switched off – the others carry on (pages may draw a little slower). Closing {app} and opening it again brings it back.', { app: APP_NAME }) }));
   return true;
 }
 
@@ -88,8 +94,8 @@ async function firstAnswer(c: EngineClient, until: number): Promise<void> {
       if ((e as { timeout?: boolean }).timeout || tries >= 4) {
         gcc.log(`${c.name} did not start: ${(e as Error).message || e}`);
         throw new Error((e as { timeout?: boolean }).timeout
-          ? `The PDF engines did not start within two minutes. Close ${APP_NAME} and open it again. If it happens again, your antivirus may be holding the program's files.`
-          : `The PDF engines could not start (${String((e as Error).message || e).slice(0, 160)}). Close ${APP_NAME} and open it again.`);
+          ? t('The PDF engines did not start within two minutes. Close {app} and open it again. If it happens again, your antivirus may be holding the program\'s files.', { app: APP_NAME })
+          : t('The PDF engines could not start ({why}). Close {app} and open it again.', { why: String((e as Error).message || e).slice(0, 160), app: APP_NAME }));
       }
       gcc.log(`${c.name} failed to start (try ${tries}): ${(e as Error).message || e}`);
       // (the app starts a new engine 1.5 s after one dies on starting up)
@@ -180,11 +186,11 @@ export function checkStuck(now = performance.now()) {
       // 0.14.3 fix: left alone, it stayed in the list with its call waiting for good - every open
       // (sent to all drawing engines) and every page given to it hung. Now what waits on it fails;
       // the only drawing engine is restarted again
-      const t = (quietKills.get(c) ?? []).filter((at) => now - at < 600_000);
-      quietKills.set(c, [...t, now]);
-      if (t.length >= 2) {
+      const kills = (quietKills.get(c) ?? []).filter((at) => now - at < 600_000);
+      quietKills.set(c, [...kills, now]);
+      if (kills.length >= 2) {
         gcc.log(`${c.name}: stopped answering a third time in ten minutes`);
-        if (!switchOff(c)) c.fail(c.name + ' stopped answering');
+        if (!switchOff(c)) c.fail(t('{engine} stopped answering', { engine: engineLabel(c) }));
       }
       void killEngine(c);
       continue;

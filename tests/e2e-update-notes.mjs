@@ -94,5 +94,20 @@ if (!['0.9.5', '0.9.6', newest].every((v) => t.includes(first(v)))) console.log(
 ok(!t.includes(first('0.9.4')), 'not 0.9.4\'s own');
 await app.close().catch(() => {});
 
+// 4. "What's new" in the interface language (PLAN-I18N A21): the feed's notes in Arabic when it has
+// them; when it has none, the English ones - never a blank card
+publish({ i18n: { ar: { groups: { 'ميزات جديدة': ['رسم أسرع للوحات الكبيرة'] }, history: { '9.9.9': { 'ميزات جديدة': ['رسم أسرع للوحات الكبيرة'] } } } } });
+({ app, win } = await launch({ env: { GCC_LANG: 'ar' } }));
+await win.locator('.upcard').first().waitFor({ timeout: 10000 }).catch(() => {});
+t = await texts(win);
+ok(t.includes('رسم أسرع للوحات الكبيرة') && !t.includes('Faster drawing of big sheets'), 'Arabic copy, Arabic notes in the feed: shown in Arabic ' + JSON.stringify(t));
+await app.close().catch(() => {});
+publish();
+({ app, win } = await launch({ env: { GCC_LANG: 'ar' } }));
+await win.locator('.upcard').first().waitFor({ timeout: 10000 }).catch(() => {});
+t = await texts(win);
+ok(t.includes('Installer fixed'), 'Arabic copy, no Arabic notes: the English ones, not blank ' + JSON.stringify(t));
+await app.close().catch(() => {});
+
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

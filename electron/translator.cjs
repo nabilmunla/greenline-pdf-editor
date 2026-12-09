@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const crypto = require('crypto');
+const i18n = require('./i18n.cjs');
 
 // (the PDFED_MT_* variables are only for the app's own tests: a local stand-in for Mozilla's servers)
 const RECORDS = process.env.PDFED_MT_RECORDS || 'https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records';
@@ -43,7 +44,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
       return data;
     } catch (e) {
       if (disk) { recCache = disk; return disk.data; } // offline: the list we had
-      throw new Error('Could not get the list of translation languages from the download server (' + e.message + '). Check the internet connection - it is only needed once per language.');
+      throw new Error(i18n.t('Could not get the list of translation languages from the download server ({why}). Check the internet connection - it is only needed once per language.', { why: e.message }));
     }
   }
   const matches = (expr) => {
@@ -78,7 +79,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
    */
   async function route(from, to, prefer = 'installed') {
     // language codes become folder names
-    if (!/^[a-z]{2,3}$/.test(String(from)) || !/^[a-z]{2,3}$/.test(String(to))) throw new Error('Unknown language.');
+    if (!/^[a-z]{2,3}$/.test(String(from)) || !/^[a-z]{2,3}$/.test(String(to))) throw new Error(i18n.t('Unknown language.'));
     const data = await records();
     const choose = (a, b) => {
       const all = pickAll(data, a, b);
@@ -91,7 +92,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
       const a = choose(from, 'en'), b = choose('en', to);
       if (a && b) return [a, b];
     }
-    throw new Error(`No offline model for ${from} → ${to}.`);
+    throw new Error(i18n.t('No offline model for {from} → {to}.', { from, to }));
   }
   async function languages() {
     const data = await records();
@@ -174,7 +175,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
       });
       return buf;
     } catch (e) { log('translator download (direct) ' + url + ' -> ' + e.message); why += ' / direct: ' + e.message; }
-    throw new Error('Download failed (' + why + '): ' + name + '. If your company network blocks downloads from firefox-settings-attachments.cdn.mozilla.net, IT can allow that address, or the language pack can be copied in by hand.');
+    throw new Error(i18n.t('Download failed ({why}): {name}. If your company network blocks downloads from firefox-settings-attachments.cdn.mozilla.net, IT can allow that address, or the language pack can be copied in by hand.', { why, name }));
   }
 
   async function download(url, sha256, dest, onBytes, size) {
@@ -182,7 +183,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
     await fsp.mkdir(path.dirname(dest), { recursive: true });
     const buf = await fetchBytes(url, onBytes, path.basename(dest));
     const got = crypto.createHash('sha256').update(buf).digest('hex');
-    if (got !== sha256) throw new Error('A downloaded file did not match its checksum (' + path.basename(dest) + '); nothing was installed. Try again.');
+    if (got !== sha256) throw new Error(i18n.t('A downloaded file did not match its checksum ({name}); nothing was installed. Try again.', { name: path.basename(dest) }));
     const tmp = dest + '.part';
     await fsp.writeFile(tmp, buf);
     await fsp.rename(tmp, dest);
@@ -217,7 +218,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
     await new Promise((res, rej) => fs.createReadStream(f).on('data', (b) => h.update(b)).on('end', res).on('error', rej));
     if (h.digest('hex') !== String(sha256).toLowerCase()) {
       await fsp.rm(f, { force: true }).catch(() => {});
-      throw new Error('A file of the language pack is damaged (' + path.basename(f) + ') and was removed. Download the language pack again.');
+      throw new Error(i18n.t('A file of the language pack is damaged ({name}) and was removed. Download the language pack again.', { name: path.basename(f) }));
     }
     good.add(f);
   }
@@ -244,7 +245,7 @@ module.exports = function translator({ dataDir, engineDir, log }) {
     me.on('exit', (code) => {
       if (proc === me) { proc = null; procKey = ''; }
       log('translator engine exited ' + code);
-      for (const w of me.waiting.values()) w.rej(new Error('The translation engine stopped (' + code + '). Try again.'));
+      for (const w of me.waiting.values()) w.rej(new Error(i18n.t('The translation engine stopped ({code}). Try again.', { code })));
       me.waiting.clear();
     });
     proc = me;

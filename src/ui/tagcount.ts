@@ -2,6 +2,7 @@
 // tags D01, D02, FD-03... - found in the page's text, so each can be counted where it is, in one
 // go. Pure functions (tests/tagcount.test.ts); the dialog is CountTag.tsx.
 import type { Rect } from '../engine/mu';
+import { nt } from '../i18n';
 
 export interface Word { text: string; box: Rect }
 export interface TagHit { page: number; text: string; box: Rect }
@@ -95,7 +96,7 @@ export function countNumbers(all: { kind?: string; group?: string; contents?: st
   const hi = new Map<string, number>(), n = new Map<string, number>();
   for (const a of all) {
     if (a.kind !== 'measure-count') continue;
-    const g = a.group || 'Count';
+    const g = a.group || nt('Count');
     n.set(g, (n.get(g) || 0) + 1);
     const m = /#\s*(\d+)\s*$/.exec(a.contents || '');
     if (m) hi.set(g, Math.max(hi.get(g) || 0, Number(m[1])));

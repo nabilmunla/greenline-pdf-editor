@@ -1,0 +1,11 @@
+Where the bundled fonts come from (files unchanged)
+
+NotoSansArabic-Regular.ttf, NotoSansArabic-Bold.ttf - version 2.010, SIL OFL 1.1
+  copied from this PC's C:\Windows\Fonts on 1 Dec 2026
+
+NotoSansMalayalam-Regular.ttf, NotoSansMalayalam-Bold.ttf - version 2.104 (hinted), SIL OFL 1.1
+  downloaded 2 Dec 2026 from github.com/notofonts/notofonts.github.io
+  commit 5c9186982cb64bc615f942e4ccea72e6191fac87, fonts/NotoSansMalayalam/hinted/ttf/
+  Regular  112,936 bytes  sha256 c08de7fa8d032a5d6a4d120fb82c78cec60b362a4e73fa26360d89759ff2a7f9
+  Bold     118,480 bytes  sha256 d5c52d4fdf019feb21cdb748573308fa5fdd94a81d5bc71c603c076207039590
+  (size and git blob id checked against the repository's own listing)

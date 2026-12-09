@@ -1,15 +1,25 @@
-// OCR: Tesseract (WebAssembly, fully offline) with English and Arabic.
+// OCR: Tesseract (WebAssembly, fully offline) with English, Arabic, Malayalam and Russian.
 // Pages are drawn by PDFium at ~300 dpi, turned grey and handed over as PGM (fast,
 // no PNG encoding), and the words come back with their boxes in page points.
 import { createWorker, type Worker as TWorker } from 'tesseract.js';
 import { rendererFor } from './engines';
 import { isEngineDown } from '../engine/rpc';
 import { prep } from './ocrprep';
+import { scanWord } from '../engine/fold';
+import { t, lang as uiLang } from '../i18n';
 
-export type OcrLang = 'eng' | 'ara' | 'eng+ara';
-/** a language this app has (a stored setting from elsewhere - "eng+deu" - is English + Arabic,
- *  as the dialogs show it; it used to be asked of a server and fail) */
-export const ocrLangOf = (l: unknown): OcrLang => (l === 'eng' || l === 'ara' || l === 'eng+ara' ? l : 'eng+ara');
+/** the languages this app has data for, in the order Tesseract is given them */
+export const OCR_LANGS = ['eng', 'ara', 'mal', 'rus'] as const;
+/** one or more of them, joined with + ("eng+ara") */
+export type OcrLang = string;
+/** languages this app has (a stored setting from elsewhere - "eng+deu" - is the default, as the
+ *  dialogs show it; it used to be asked of a server and fail). Not set: English and Arabic, and the
+ *  interface's own language */
+export const ocrLangOf = (l: unknown): OcrLang => {
+  const want = typeof l === 'string' ? l.split('+') : [];
+  if (want.length && want.every((x) => (OCR_LANGS as readonly string[]).includes(x))) return OCR_LANGS.filter((x) => want.includes(x)).join('+');
+  return OCR_LANGS.filter((x) => x === 'eng' || x === 'ara' || (x === 'mal' && uiLang() === 'ml') || (x === 'rus' && uiLang() === 'ru')).join('+');
+};
 
 interface Pool { lang: OcrLang; workers: TWorker[]; free: TWorker[]; waiting: { res(w: TWorker): void; rej(e: Error): void }[]; ended?: boolean }
 /** engines per language, made once (two jobs starting together share one set); a set for a
@@ -77,7 +87,7 @@ const idle = (p: Pool) => !using.get(p.lang) && p.free.length === p.workers.leng
 function endPool(p: Pool) {
   p.ended = true;
   for (const w of p.workers) void w.terminate().catch(() => {});
-  for (const q of p.waiting.splice(0)) q.rej(new Error('OCR was stopped.'));
+  for (const q of p.waiting.splice(0)) q.rej(new Error(t('OCR was stopped.')));
 }
 function letGoOfOthers() {
   for (const [l, pp] of pools) {
@@ -87,7 +97,7 @@ function letGoOfOthers() {
 }
 
 async function take(p: Pool): Promise<TWorker> {
-  if (p.ended) throw new Error('OCR was stopped.');
+  if (p.ended) throw new Error(t('OCR was stopped.'));
   const w = p.free.pop();
   if (w) return w;
   return new Promise((res, rej) => p.waiting.push({ res, rej }));
@@ -118,7 +128,7 @@ function prepWorkers() {
         me.busy--;
         if (!q) return;
         prepWait.delete(e.data.id);
-        if (e.data.pgm) q.res(e.data.pgm); else q.rej(new Error(e.data.error || 'OCR preparation failed'));
+        if (e.data.pgm) q.res(e.data.pgm); else q.rej(new Error(e.data.error || t('OCR preparation failed')));
       };
       // a broken worker (it answers every page itself, so: one that could not start): everything
       // waiting fails once, the other workers are ended (not left in memory), later pages are
@@ -127,7 +137,7 @@ function prepWorkers() {
         const all = preps || [];
         preps = [];
         for (const x of all) x.w.terminate();
-        for (const q of prepWait.values()) q.rej(new Error('OCR preparation stopped - try again'));
+        for (const q of prepWait.values()) q.rej(new Error(t('OCR preparation stopped - try again')));
         prepWait.clear();
       };
       preps.push(me);
@@ -170,7 +180,7 @@ async function recognise(p: Pool, pgm: Uint8Array): Promise<Raw> {
     const r = await w.recognize(pgm as unknown as Blob, { rotateAuto: true }, { blocks: true, text: false });
     const words: Raw['words'] = [];
     for (const b of r.data.blocks || []) for (const para of b.paragraphs) for (const line of para.lines) for (const wd of line.words) {
-      const t = wd.text.trim();
+      const t = scanWord(wd.text.trim());
       if (t) words.push({ text: t, conf: wd.confidence, bbox: wd.bbox });
     }
     const conf = words.length ? words.reduce((s, x) => s + x.conf * x.text.length, 0) / words.reduce((s, x) => s + x.text.length, 0) : 0;
@@ -181,12 +191,12 @@ async function recognise(p: Pool, pgm: Uint8Array): Promise<Raw> {
 }
 
 /** read a page (or an area of it): words with boxes in page points */
-export async function ocrPage(docId: string, page: number, pw: number, ph: number, opts: { lang: OcrLang; dpi?: number; rect?: number[] | null } = { lang: 'eng+ara' }): Promise<OcrWord[]> {
+export async function ocrPage(docId: string, page: number, pw: number, ph: number, opts: { lang: OcrLang; dpi?: number; rect?: number[] | null }): Promise<OcrWord[]> {
   return (await ocrPageFull(docId, page, pw, ph, opts)).words;
 }
 
 /** the same, with the angle Tesseract straightened the page by (radians; 0 when it was turned sideways) */
-export async function ocrPageFull(docId: string, page: number, pw: number, ph: number, opts: { lang: OcrLang; dpi?: number; rect?: number[] | null } = { lang: 'eng+ara' }): Promise<{ words: OcrWord[]; angle: number }> {
+export async function ocrPageFull(docId: string, page: number, pw: number, ph: number, opts: { lang: OcrLang; dpi?: number; rect?: number[] | null }): Promise<{ words: OcrWord[]; angle: number }> {
   const lang = ocrLangOf(opts.lang);
   const p = await hold(lang);
   try { return await readPage(p, docId, page, pw, ph, opts); } finally { release(lang); }

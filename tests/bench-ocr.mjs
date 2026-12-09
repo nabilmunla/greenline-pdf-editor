@@ -1,6 +1,6 @@
 // OCR speed + accuracy through the real dialog: Make searchable on a 12-page scan set
 // (clean, 3° crooked, faint photocopy, sideways - x3). Prints time and word accuracy per page.
-// xvfb-run -a node tests/bench-ocr.mjs [eng|ara|eng+ara]
+// xvfb-run -a node tests/bench-ocr.mjs [eng|ara|eng+ara|eng+mal...]
 import { _electron as electron } from 'playwright';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ else await win.evaluate(() => localStorage.removeItem('ocr-engines'));
 console.log('cores seen by the window:', await win.evaluate(() => navigator.hardwareConcurrency));
 await win.locator('.rtab', { hasText: 'OCR' }).click();
 await win.locator('.ribbon .rb', { hasText: 'Make searchable' }).click();
-await win.locator('.modal select').selectOption(lang);
+for (const l of ['eng', 'ara', 'mal', 'rus'].sort((a, b) => Number(lang.includes(b)) - Number(lang.includes(a)))) await win.locator(`.modal [data-ocr-langs] input[value="${l}"]`).setChecked(lang.split('+').includes(l));
 // how smooth the window stays: longest gap between animation frames while OCR runs
 await win.evaluate(() => { window.__gap = 0; let t = performance.now(); const f = () => { const n = performance.now(); window.__gap = Math.max(window.__gap, n - t); t = n; if (!window.__stopGap) requestAnimationFrame(f); }; requestAnimationFrame(f); });
 const t = Date.now();

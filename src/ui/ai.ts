@@ -3,6 +3,7 @@
 import { gcc, type AiMessage, type AiPart, type AiProvider, type AiEvent } from './api';
 import { rendererFor, renderers } from './engines';
 import type { PdfDoc } from './doc';
+import { t, tn } from '../i18n';
 
 export const PROVIDERS: Record<AiProvider, { name: string; billedBy: string; keyUrl: string; keyHint: string; models: { id: string; label: string }[]; /** a line under the key: where what is sent goes */ dataLine?: string }> = {
   anthropic: {
@@ -11,9 +12,9 @@ export const PROVIDERS: Record<AiProvider, { name: string; billedBy: string; key
     keyUrl: 'https://platform.claude.com/settings/keys',
     keyHint: 'sk-ant-…',
     models: [
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (balanced)' },
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (strongest)' },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest)' },
+      { id: 'claude-sonnet-5-5', label: t('Claude Sonnet 5.5 (balanced)') },
+      { id: 'claude-opus-5-5', label: t('Claude Opus 5.5 (strongest)') },
+      { id: 'claude-haiku-5-5', label: t('Claude Haiku 5.5 (fastest)') },
     ],
   },
   openai: {
@@ -22,9 +23,9 @@ export const PROVIDERS: Record<AiProvider, { name: string; billedBy: string; key
     keyUrl: 'https://platform.openai.com/api-keys',
     keyHint: 'sk-…',
     models: [
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol (balanced)' },
-      { id: 'gpt-6-astra', label: 'GPT-6 Astra (strongest)' },
-      { id: 'gpt-6-luna', label: 'GPT-6 Luna (fastest)' },
+      { id: 'gpt-6.1-sol', label: t('GPT-6.1 Sol (balanced)') },
+      { id: 'gpt-6-astra', label: t('GPT-6 Astra (strongest)') },
+      { id: 'gpt-6-luna', label: t('GPT-6 Luna (fastest)') },
     ],
   },
   deepseek: {
@@ -34,12 +35,12 @@ export const PROVIDERS: Record<AiProvider, { name: string; billedBy: string; key
     keyHint: 'sk-…',
     // the fallback list, when the service's own list can't be read; only the vision one takes pictures
     models: [
-      { id: 'deepseek-v4-flash', label: 'DeepSeek V4 Flash (text only)' },
-      { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro (text only)' },
-      { id: 'deepseek-v4-flash-vision-exp', label: 'DeepSeek V4 Flash Vision (reads pictures)' },
+      { id: 'deepseek-v4-flash', label: t('DeepSeek V4 Flash (text only)') },
+      { id: 'deepseek-v4-pro', label: t('DeepSeek V4 Pro (text only)') },
+      { id: 'deepseek-v4-flash-vision-exp', label: t('DeepSeek V4 Flash Vision (reads pictures)') },
     ],
     // where the data goes (PLAN 12; words by Fable, 18 Nov)
-    dataLine: 'What you send – the text and pictures of the pages you choose – goes to DeepSeek\'s servers (in China, by DeepSeek\'s privacy policy). Each person adds their own key, and DeepSeek bills that person\'s account.',
+    dataLine: t('What you send – the text and pictures of the pages you choose – goes to DeepSeek\'s servers (in China, by DeepSeek\'s privacy policy). Each person adds their own key, and DeepSeek bills that person\'s account.'),
   },
 };
 
@@ -54,11 +55,12 @@ export function capsOf(provider: AiProvider, model: string): Caps {
 }
 /** what the panel says when pictures can't go: plain, and what to do about it */
 export function textOnlyNotice(provider: AiProvider, model: string, skipped: number[]): string {
+  const list = skipped.slice(0, 20).map((p) => p + 1).join(', ') + (skipped.length > 20 ? ', …' : '');
   const left = skipped.length
-    ? ` ${skipped.length} picture-only page${skipped.length > 1 ? 's' : ''} (drawings or scans) ${skipped.length > 1 ? 'were' : 'was'} not sent: page${skipped.length > 1 ? 's' : ''} ${skipped.slice(0, 20).map((p) => p + 1).join(', ')}${skipped.length > 20 ? ', …' : ''}.`
-    : ' Pictures in the pages were not sent.';
+    ? tn(skipped.length, '{n} picture-only page (drawings or scans) was not sent: page {list}.', '{n} picture-only pages (drawings or scans) were not sent: pages {list}.', { list })
+    : t('Pictures in the pages were not sent.');
   const vision = PROVIDERS[provider].models.find((m) => capsOf(provider, m.id).images);
-  return `${model} reads text only, so only the text of the pages was sent.${left}` + (vision ? ` To send pictures, choose ${vision.label.replace(/ \(.*\)$/, '')} in the model list.` : '');
+  return [t('{model} reads text only, so only the text of the pages was sent.', { model }), left, vision ? t('To send pictures, choose {model} in the model list.', { model: vision.label.replace(/ \(.*\)$/, '') }) : ''].filter(Boolean).join(' ');
 }
 
 export type Scope = { kind: 'page'; page: number } | { kind: 'pages'; pages: number[] } | { kind: 'all' };
@@ -190,7 +192,7 @@ export async function buildContext(doc: PdfDoc, scope: Scope, question: string, 
   const name = doc.name;
   // 1) small: as a PDF of just those pages
   if (prefer === 'auto' && caps.pdf && pages.length <= PDF_PAGES) {
-    onProgress?.('Preparing the pages…');
+    onProgress?.(t('Preparing the pages…'));
     const f = await doc.extract(pages);
     try {
       const st = await gcc.stat(f);
@@ -209,8 +211,8 @@ export async function buildContext(doc: PdfDoc, scope: Scope, question: string, 
     } finally { void gcc.dropTemp([f]); }
   }
   // 2) text of the pages (+ pictures of picture pages)
-  onProgress?.('Reading the text of ' + pages.length + ' page' + (pages.length > 1 ? 's' : '') + '…');
-  const texts = await pageTexts(doc, pages, (n) => { if (pages.length > 100) onProgress?.(`Reading text… ${n} of ${pages.length} pages`); });
+  onProgress?.(tn(pages.length, 'Reading the text of {n} page…', 'Reading the text of {n} pages…'));
+  const texts = await pageTexts(doc, pages, (n) => { if (pages.length > 100) onProgress?.(t('Reading text… {n} of {total} pages', { n, total: pages.length })); });
   const picture = pages.filter((p) => (texts.get(p) || '').replace(/\s+/g, '').length < MIN_TEXT);
   const withText = new Map([...texts].filter(([p]) => !picture.includes(p)));
   let chosen = [...withText.keys()];
@@ -237,7 +239,7 @@ export async function buildContext(doc: PdfDoc, scope: Scope, question: string, 
   parts.push({ t: 'text', text: head + body });
   let bytes = 0;
   for (let i = 0; i < imgPages.length; i++) {
-    onProgress?.(`Picture of page ${imgPages[i] + 1} (${i + 1} of ${imgPages.length})…`);
+    onProgress?.(t('Picture of page {page} ({k} of {n})…', { page: imgPages[i] + 1, k: i + 1, n: imgPages.length }));
     const jpg = await pageJpeg(doc, imgPages[i]);
     bytes += jpg.length;
     parts.push({ t: 'text', text: `=== Page ${imgPages[i] + 1} (picture: a drawing or scan) ===` });
@@ -247,7 +249,7 @@ export async function buildContext(doc: PdfDoc, scope: Scope, question: string, 
   return {
     parts, pages: [...chosen, ...imgPages].sort((a, b) => a - b), mode: 'text', images: imgPages, skippedImages, trimmed, chars,
     bytes: bytes + chars, estTokens: Math.round(chars / 3.6) + imgPages.length * 1600,
-    note: caps.images && skippedImages.length ? `${skippedImages.length} more picture-only pages were not sent (limit ${MAX_IMAGES}).` : '',
+    note: caps.images && skippedImages.length ? tn(skippedImages.length, '{n} more picture-only page was not sent (limit {limit}).', '{n} more picture-only pages were not sent (limit {limit}).', { limit: MAX_IMAGES }) : '',
     notice: caps.images ? '' : textOnlyNotice(target.provider, target.model, skippedImages),
   };
 }

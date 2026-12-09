@@ -51,7 +51,17 @@ try {
   await organize('From file');
   ok(await dlg().locator('label', { hasText: 'Revised.pdf' }).locator('input').isChecked(), 'the other open file is offered (and chosen) first – no file dialog');
   ok(/open, 3 pages/.test(await dlg().locator('label', { hasText: 'Revised.pdf' }).textContent()), 'shown with its page count');
+  // a part of the list that can't be used is named under the box, and nothing goes in until it is put right (PLAN-I18N D6)
+  await field('Pages to take').fill('2-3, 9o');
+  const note1 = await dlg().locator('[data-range-note]').textContent().catch(() => '');
+  ok(note1 === 'Not understood: 9o' && await dlg().locator('.btn.primary').isDisabled(), `"2-3, 9o": named ("${note1}"), the button off`);
+  await field('Pages to take').fill('1, 5');
+  const note2 = await dlg().locator('[data-range-note]').textContent().catch(() => '');
+  ok(note2 === 'Not in this file: 5' && await dlg().locator('.btn.primary').isDisabled(), `"1, 5" of 3 pages: named ("${note2}"), the button off`);
+  await field('Pages to take').fill('2-');
+  ok(!(await dlg().locator('[data-range-note]').count()) && !(await dlg().locator('.btn.primary').isDisabled()), '"2-": to the end, nothing said, the button on');
   await field('Pages to take').fill('3, 1');
+  ok(!(await dlg().locator('[data-range-note]').count()), 'corrected: the line gone');
   await dlg().locator('select').selectOption('after');
   await dlg().locator('.row', { hasText: 'Where' }).locator('input.input').fill('2');
   ok(/2 pages of Revised\.pdf go in after page 2/.test(await dlg().locator('.hint').first().textContent()), 'says what will happen: ' + await dlg().locator('.hint').first().textContent());

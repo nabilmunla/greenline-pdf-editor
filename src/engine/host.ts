@@ -13,6 +13,8 @@
 //  - pictures come back as { $img: 1, w, h, px }
 import { CallQueue, VIEW_TILE, type QCall } from './callq';
 import { offList } from './off';
+import { setLang, normLang, lang, t } from '../i18n/index';
+import { withId } from './errtag';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -24,6 +26,14 @@ interface PortMain { on(ev: 'message', f: (e: { data: any }) => void): void; on(
 const parentPort = (process as unknown as { parentPort: { on(ev: 'message', f: (e: { data: any; ports: PortMain[] }) => void): void; postMessage(m: unknown): void } }).parentPort;
 
 const resDir = process.argv[2] || '.';
+// the interface language of this run (PDFED_LANG, from the main process): the engine's messages
+// to people follow it; its log lines stay English
+{
+  const code = normLang(process.env.PDFED_LANG);
+  let catalog = null;
+  try { if (!['en', 'xx', 'xr', 'xe'].includes(code)) catalog = JSON.parse(fs.readFileSync(path.join(resDir, 'i18n', code + '.json'), 'utf8')); } catch { /* English */ }
+  setLang(code, catalog);
+}
 
 const img = (px: Uint8ClampedArray, w: number, h: number) => ({ $img: 1, w, h, px });
 
@@ -189,6 +199,8 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
   guard.traceMupdfErrors((m, e) => { const n = guard.mupdfErrors(); if (n <= 50 || n % 100 === 0) console.error(`mupdf error #${n} in ${m}: ${String((e as Error)?.message || e).slice(0, 120)}`); });
   // (errors whose stack was put back don't count: with the patched .wasm, none leak - mupdf-guard.ts)
   needsRecycle = () => guard.mupdfLeaks() >= guard.MUPDF_ERROR_LIMIT;
+  // (the window's own font files: one copy serves both)
+  (await import('./fonts')).setBundledFonts(path.join(resDir, 'assets'));
   mu.setGlyphlessFont(new Uint8Array(fs.readFileSync(path.join(resDir, 'glyphless.ttf'))));
   // pages of millions of separate little strokes: drawn from merged line work (see heavy.ts,
   // strokes.ts and mu.displayOverlay) - kept in a temp file the drawing engines read
@@ -209,7 +221,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
         mu.mergeWrite(st, bookmarks, (b) => out(typeof b === 'string' ? Buffer.from(b, 'latin1') : b), (off, len) => {
           for (let done = 0; done < len;) {
             const k = fs.readSync(rd, buf, 0, Math.min(buf.length, len - done), off + done);
-            if (k <= 0) throw new Error('The merge\'s temp file was cut short.');
+            if (k <= 0) throw new Error(t("The merge's temp file was cut short."));
             out(buf.subarray(0, k));
             done += k;
           }
@@ -329,7 +341,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     // ---- export to Word / Excel (src/engine/convert)
     exportBegin(id: string, src: VFile | Uint8Array, password: string | undefined, opts: import('./convert/model').ExportOpts) {
       const d = mu.openIn(src);
-      if (d.needsPassword() && !(password && d.authenticatePassword(password))) { d.destroy?.(); throw new Error('This PDF needs its password.'); }
+      if (d.needsPassword() && !(password && d.authenticatePassword(password))) { d.destroy?.(); throw new Error(t('This PDF needs its password.')); }
       if (opts.layers) { const pd = d.asPDF(); if (pd) mu.applyLayers(pd, new Map(Object.entries(opts.layers).map(([k, v]) => [Number(k), !!v]))); }
       return cv.exportBegin(id, d, opts, () => { if (!(src instanceof Uint8Array)) src.close(); });
     },
@@ -342,16 +354,16 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     mergeBegin(job: string) {
       dropMerge(job);
       // (a Stop that came before the merge began: it was wiped here and the merge ran - 0.14.3 fix)
-      if (isCancelled(job)) { cancelled.delete(job); throw new Error('The merge was stopped.'); }
+      if (isCancelled(job)) { cancelled.delete(job); throw new Error(t('The merge was stopped.')); }
       const spill = tempPath('merge-streams.bin');
       merges.set(job, { st: mu.mergeStart(), spill, fd: fs.openSync(spill, 'w'), size: 0, pages: 0 });
       return true;
     },
     async mergeAdd(job: string, name: string, src: VFile | Uint8Array, pages?: number[], group?: string[]) {
       const m = merges.get(job);
-      if (!m) throw new Error('The merge was stopped.');
+      if (!m) throw new Error(t('The merge was stopped.'));
       // (a stop that came while the engine was between two files)
-      if (isCancelled(job)) { dropMerge(job); throw new Error('The merge was stopped.'); }
+      if (isCancelled(job)) { dropMerge(job); throw new Error(t('The merge was stopped.')); }
       // (in steps, with a moment between them: what a step let go of is freed then - see
       // mu.mergeFileSteps)
       const it = mu.mergeFileSteps(m.st, name, src, (raw) => {
@@ -365,7 +377,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
         await new Promise((res) => setImmediate(res));
         // (the window's Stop arrives here, between two steps: the generator is closed, the spill
         // file and the result so far are let go)
-        if (isCancelled(job)) { it.return?.(0); dropMerge(job); throw new Error('The merge was stopped.'); }
+        if (isCancelled(job)) { it.return?.(0); dropMerge(job); throw new Error(t('The merge was stopped.')); }
         r = it.next();
       }
       const n = r.value;
@@ -375,7 +387,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     /** the merged file, written into a temp file: {$file} */
     mergeFinish(job: string, bookmarks: boolean) {
       const m = merges.get(job);
-      if (!m) throw new Error('The merge was stopped.');
+      if (!m) throw new Error(t('The merge was stopped.'));
       try {
         fs.closeSync(m.fd);
         m.fd = -1;
@@ -406,7 +418,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
             // (a moment between the steps: what the garbage collector found let go of is freed then -
             // see mu.mergeFileSteps; most of it the steps let go of themselves, PLAN 10.3b)
             await new Promise((res) => setImmediate(res));
-            if (isCancelled(job)) throw new Error('The extract was stopped.');
+            if (isCancelled(job)) throw new Error(t('The extract was stopped.'));
           }
         } finally { it.return?.(0); }
         fs.closeSync(fd);
@@ -438,13 +450,13 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
       };
       const it = mu.printFrom(src, opts, layers);
       try {
-        if (isCancelled(job)) throw new Error('The print was stopped.');
+        if (isCancelled(job)) throw new Error(t('The print was stopped.'));
         // (the file is written by the last step: every step runs with the temp file as the sink)
         let r = mu.withSink(put, () => it.next());
         while (!r.done) {
           // (a moment between the steps: what a step let go of is freed then - see mu.mergeFileSteps)
           await new Promise((res) => setImmediate(res));
-          if (isCancelled(job)) throw new Error('The print was stopped.');
+          if (isCancelled(job)) throw new Error(t('The print was stopped.'));
           r = mu.withSink(put, () => it.next());
         }
         const v = r.value as Uint8Array | { bytes: Uint8Array; pictures: number[] };
@@ -471,7 +483,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     },
     printPicSheet(job: string, k: number, gray: boolean) {
       const m = pics.get(job);
-      if (!m) throw new Error('The print was stopped.');
+      if (!m) throw new Error(t('The print was stopped.'));
       mu.picSheet(m.st, k, gray, (raw) => {
         const off = m.size;
         for (let w = 0; w < raw.length;) w += fs.writeSync(m.fd, raw, w, Math.min(16 << 20, raw.length - w));
@@ -483,7 +495,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     /** the print file with its pictures, written into a temp file: {$file} */
     printPicFinish(job: string) {
       const m = pics.get(job);
-      if (!m) throw new Error('The print was stopped.');
+      if (!m) throw new Error(t('The print was stopped.'));
       const target = tempPath('print.pdf');
       const fd = fs.openSync(target, 'w');
       try {
@@ -496,7 +508,7 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
           mu.picWrite(m.st, (b) => out(typeof b === 'string' ? Buffer.from(b, 'latin1') : b), (off, len) => {
             for (let done = 0; done < len;) {
               const k = fs.readSync(rd, buf, 0, Math.min(buf.length, len - done), off + done);
-              if (k <= 0) throw new Error("The print's temp file was cut short.");
+              if (k <= 0) throw new Error(t("The print's temp file was cut short."));
               out(buf.subarray(0, k));
               done += k;
             }
@@ -540,12 +552,12 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
           // (every piece in full: a short read - the file cut short by another program - gave a
           // short copy, and changes written against it landed at the wrong place)
           const n = r.read(buf, 0, want, at);
-          if (n !== want) throw new Error('The file was changed by another program while open (it is shorter now).');
+          if (n !== want) throw new Error(t('The file was changed by another program while open (it is shorter now).'));
           for (let w = 0; w < n;) w += fs.writeSync(fd, buf, w, n - w);
         }
       } finally { fs.closeSync(fd); }
       const cs = statOf(copy);
-      if (!cs || cs.size !== r.size) throw new Error('Could not keep a copy of the original file (is the disk full?).');
+      if (!cs || cs.size !== r.size) throw new Error(t('Could not keep a copy of the original file (is the disk full?).'));
       const ns = { src: { path: copy }, stat: cs, copied: true };
       sources.set(id, ns);
       return ns;
@@ -580,7 +592,8 @@ export async function editHandlers(): Promise<Record<string, Handler>> {
     const r = mu.readerOf(id);
     if (r instanceof VFile && r.changedUnder()) {
       const p = (r as VFile & { $src?: FileSrc }).$src?.path;
-      throw new Error(`${p ? path.basename(p) : 'The file'} was changed by another program while it was open here, so it can't be saved from this tab (the result would be a damaged file). Close the tab and open the file again.`);
+      // (the window tests the English id in String(e): doc.ts - sent along when the language is not English)
+      throw withId(p ? t("{name} was changed by another program while it was open here, so it can't be saved from this tab (the result would be a damaged file). Close the tab and open the file again.", { name: path.basename(p) }) : t("The file was changed by another program while it was open here, so it can't be saved from this tab (the result would be a damaged file). Close the tab and open the file again."), 'changed by another program while it was open here');
     }
     return save(id, ...rest);
   };
@@ -694,10 +707,27 @@ function serve(port: PortMain) {
     if (d.cancel !== undefined) { cancelled.delete(d.cancel); cancelled.add(d.cancel); while (cancelled.size > 64) cancelled.delete(cancelled.values().next().value!); return; }
     // (the scales the window still wants for a document: taken at once, not queued)
     if (d.want) { queue.wantScales(d.want.doc, d.want.scales, d.want.pages, d.want.pairs); return; }
-    queue.push({ port, id: d.id, method: d.method, args: d.args, out: d.out, seq: arrived++ });
+    queue.push({ port, id: d.id, method: d.method, args: plainArgs(d.args) as unknown[], out: d.out, seq: arrived++ });
     pump();
   });
   port.start();
+}
+
+/** the window's right-to-left sentences carry direction marks for showing (PLAN-I18N A25): none of them
+ *  reaches a PDF - taken out of every text an engine call brings (copied only when there is one) */
+const MARK = /[\u2066-\u2069]/;
+function hasMark(a: unknown, depth = 0): boolean {
+  if (typeof a === 'string') return MARK.test(a);
+  if (depth > 6 || !a || typeof a !== 'object' || ArrayBuffer.isView(a)) return false;
+  return Array.isArray(a) ? a.some((x) => hasMark(x, depth + 1)) : Object.values(a as Record<string, unknown>).some((x) => hasMark(x, depth + 1));
+}
+function plainArgs(a: unknown, depth = 0): unknown {
+  if (typeof a === 'string') return a.replace(/[\u2066-\u2069]/g, '');
+  if (depth === 0 && !hasMark(a)) return a;
+  if (depth > 6 || !a || typeof a !== 'object' || ArrayBuffer.isView(a)) return a;
+  if (Array.isArray(a)) return a.map((x) => plainArgs(x, depth + 1));
+  if (Object.getPrototypeOf(a) !== Object.prototype) return a;
+  return Object.fromEntries(Object.entries(a as Record<string, unknown>).map(([k, v]) => [k, plainArgs(v, depth + 1)]));
 }
 
 function pump() {
@@ -761,7 +791,7 @@ async function runOne({ port, id, method, args, out }: Call) {
     // (a tile that gave way - no longer wanted - is "stale": not drawn, nothing went wrong)
     const stale = !!(err as { stale?: boolean })?.stale;
     if (stale) { failed = false; queue.stale++; }
-    try { port.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err), fatal, ...(stale ? { stale: true } : {}), ...(heapNow && !fatal ? { heap: heapNow() } : {}) }); } catch { /* gone */ }
+    try { port.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err), fatal, ...(lang() !== 'en' && (err as { en?: string })?.en ? { en: (err as { en: string }).en } : {}), ...(stale ? { stale: true } : {}), ...(heapNow && !fatal ? { heap: heapNow() } : {}) }); } catch { /* gone */ }
   } finally {
     if (failed || !KEEPS.has(method)) for (const f of files) f.close();
     else if (files.length > 1) for (const f of files.slice(1)) f.close();

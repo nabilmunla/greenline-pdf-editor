@@ -9,6 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import * as mupdf from 'mupdf';
+import { freshProfile } from './profile.mjs';
 
 const TMP = resolve('tests/tmp-spell');
 rmSync(TMP, { recursive: true, force: true });
@@ -54,16 +55,17 @@ const DICT_URL = `http://127.0.0.1:${server.address().port}/dict/`;
 
 // ---------------------------------------------------------------- a page with a text form field
 const raw = `%PDF-1.7
-1 0 obj<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]/DA(/Helv 0 Tf 0 g)/DR<</Font<</Helv 5 0 R>>>>>>>>endobj
+1 0 obj<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R 6 0 R]/DA(/Helv 0 Tf 0 g)/DR<</Font<</Helv 5 0 R>>>>>>>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Annots[4 0 R]/Resources<<>>>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Annots[4 0 R 6 0 R]/Resources<<>>>>endobj
 4 0 obj<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V()/Rect[100 700 400 730]/F 4/DA(/Helv 12 Tf 0 g)/P 3 0 R>>endobj
 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
-trailer<</Root 1 0 R/Size 6>>
+6 0 obj<</Type/Annot/Subtype/Widget/FT/Tx/Ff 8192/T(code)/V()/Rect[100 600 400 630]/F 4/DA(/Helv 12 Tf 0 g)/P 3 0 R>>endobj
+trailer<</Root 1 0 R/Size 7>>
 `;
 const FILE = join(TMP, 'form.pdf');
 writeFileSync(FILE, mupdf.PDFDocument.openDocument(Buffer.from(raw), 'application/pdf').saveToBuffer('').asUint8Array());
-rmSync(join(process.env.HOME, '.config', 'PDF Editor', 'profile-spell'), { recursive: true, force: true });
+freshProfile('spell');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, passes = 0, shotN = 0;
@@ -196,6 +198,27 @@ try {
   const val = await E(async () => (await window.__gcc.active().annots(0)).find((a) => a.type === 'Widget')?.field?.value);
   ok(typeof val === 'string' && val.trim() === 'the name', 'the field\'s saved value read back: ' + JSON.stringify(val));
 
+  // ---------------------------------------------------------------- a password field (PLAN-I18N D4, hand check H10)
+  // what is typed is hidden while typing: a picture of the box is the same whatever letters are typed
+  { const p = await at(150, 227); await win.mouse.click(...p); }
+  await until(() => win.locator('.ed.field').count());
+  ok(await E(() => document.querySelector('.ed.field')?.getAttribute('type')) === 'password', 'the password field opens as a password box');
+  await win.keyboard.type('Secret12');
+  await sleep(300);
+  const shotA = await win.locator('.ed.field').screenshot();
+  await win.screenshot({ path: join(TMP, 'password.png') });
+  await win.keyboard.press('Control+A');
+  await win.keyboard.type('WWWWWWWW');
+  await sleep(300);
+  const shotB = await win.locator('.ed.field').screenshot();
+  ok(shotA.equals(shotB), 'a picture of the box shows no letter of what is typed');
+  await win.keyboard.press('Control+A');
+  await win.keyboard.type('Secret12');
+  await win.keyboard.press('Enter');
+  await sleep(900);
+  const code = await E(async () => (await window.__gcc.active().annots(0)).find((a) => a.type === 'Widget' && a.field?.name === 'code')?.field);
+  ok(code?.value === 'Secret12', 'the password field keeps what was typed: ' + JSON.stringify(code?.value));
+
   // ---------------------------------------------------------------- a field of the window itself: edit items only
   const inp = await E(() => { const i = [...document.querySelectorAll('input')].find((x) => (!x.type || x.type === 'text' || x.type === 'number') && x.offsetParent && !x.closest('.viewer')); if (!i) return null; const b = i.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
   ok(!!inp, 'a text field of the window found');
@@ -225,6 +248,30 @@ try {
   await sleep(300);
   ok(await menu() === null, 'and no text-box menu came with it');
   await win.keyboard.press('Escape');
+
+  // ---------------------------------------------------------------- B13: spelling follows the interface language
+  // (the language from the settings, as people have it: with --lang= Chromium sets its own spelling
+  // language. No network: a dictionary the PC does not have must not be fetched. `sys`: the PC's languages)
+  const spellOf = async (lang, sys) => {
+    const name = 'spell-' + lang + (sys ? '-' + sys.replace(/\W/g, '') : '');
+    freshProfile(name, { uiLang: lang });
+    const a = await electron.launch({ executablePath: resolve('node_modules/electron/dist/electron'), args: [resolve('.'), '--no-sandbox', '--profile=' + name, '--no-menu-popup', '--host-resolver-rules=MAP * ~NOTFOUND'], env: { ...process.env, ...(sys ? { PDFED_SYSTEM_LANGS: sys } : {}) } });
+    try {
+      await a.firstWindow();
+      await sleep(1500);
+      return await a.evaluate(({ session, app: x }) => ({ langs: session.defaultSession.getSpellCheckerLanguages(), sys: x.getPreferredSystemLanguages() }));
+    } finally { await a.evaluate(({ app: x }) => x.exit(0)).catch(() => {}); }
+  };
+  const en = await spellOf('en');
+  const same = (x) => JSON.stringify(x.langs) === JSON.stringify(en.langs);
+  const hasRu = en.sys.some((l) => /^ru\b/i.test(l));
+  const ru = await spellOf('ru', 'en-US');
+  const ruSys = await spellOf('ru', 'en-US,ru-RU');
+  console.log('  spelling, English:', JSON.stringify(en.langs), 'Russian interface:', JSON.stringify(ru.langs), 'and a PC with Russian:', JSON.stringify(ruSys.langs), 'this PC has Russian:', hasRu);
+  ok(same(await spellOf('xx')), 'B13: pseudo language: spell languages unchanged');
+  ok(same(ru), 'B13: Russian interface on a PC without Russian: unchanged (its dictionary would be fetched from the internet)');
+  if (process.platform === 'win32') ok(JSON.stringify(ruSys.langs) === JSON.stringify([...en.langs, 'ru']), 'B13: Russian interface on a PC with Russian: Russian is checked too, the others stay');
+  else ok(same(ruSys), 'B13: not Windows: unchanged (nothing fetched)');
 } catch (e) {
   console.log('FAIL exception: ' + (e && e.stack || e));
   fails++;

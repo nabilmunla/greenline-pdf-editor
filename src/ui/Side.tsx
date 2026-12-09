@@ -14,7 +14,9 @@ import { measureNumber, perimeterNumber, KIND_NAME, KIND_ORDER, commentRow, head
 import { prepare, dragIcon, dropPages } from './pagedrag';
 import { pageRange } from './pagesel';
 import { PagePick } from './PagePick';
-import { pickPages, piecesOf, toRanges, type PickWhich } from './dlgutil';
+import { pickPages, piecesOf, toRanges, rangeNote, type PickWhich } from './dlgutil';
+import { t, tn, nt, td, fmtNum, fmtDate, fmtDateTime, dir, plain, ltr, iso } from '../i18n';
+import { T } from '../i18n/T';
 
 export type SideKind = 'pages' | 'bookmarks' | 'comments' | 'totals' | 'search' | 'layers';
 
@@ -69,10 +71,10 @@ export function SidePanel(p: Props) {
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, [p.doc.id]);
   const width = Math.min(want, room);
-  const title = { pages: 'Pages', bookmarks: 'Bookmarks', comments: 'Comments', totals: 'Counts & totals', search: 'Search', layers: 'Layers' }[p.kind];
+  const title = { pages: t('Pages'), bookmarks: t('Bookmarks'), comments: t('Comments'), totals: t('Counts & totals'), search: t('Search'), layers: t('Layers') }[p.kind];
   const startResize = (e: React.PointerEvent) => {
     const x0 = e.clientX, w0 = width, most = roomNow();
-    const mv = (ev: PointerEvent) => setWidth(Math.max(180, Math.min(most, w0 + ev.clientX - x0)));
+    const mv = (ev: PointerEvent) => setWidth(Math.max(180, Math.min(most, w0 + (ev.clientX - x0) * (dir() === 'rtl' ? -1 : 1))));
     // (the width is remembered by the effect below as it changes - writing it here wrote the
     // width from before the drag back over it)
     const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
@@ -82,7 +84,7 @@ export function SidePanel(p: Props) {
   useEffect(() => { try { localStorage.setItem('side-w', String(want)); } catch { /* ok */ } }, [want]);
   return (
     <div className="side" ref={box} style={{ width }}>
-      <div className="side-head"><span>{title}</span><button className="x" onClick={p.onClose} title="Close panel"><Ico n="close" size={14} /></button></div>
+      <div className="side-head"><span>{title}</span><button className="x" onClick={p.onClose} title={t('Close panel')}><Ico n="close" size={14} /></button></div>
       {/* (another file: thumbnails, their pictures, menu and drag start afresh - the same page
           count and sizes kept the last file's pictures and never asked for the new ones) */}
       {p.kind === 'pages' && <Thumbs key={p.doc.id} {...p} width={width} />}
@@ -113,7 +115,7 @@ function Thumbs(p: Props & { width: number }) {
     if (!menu) return;
     const off = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.cmenu')) setMenu(null); };
     // (a shortcut - Ctrl+Tab, Ctrl+W, Ctrl+P - closes it too: its pages are this file's)
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' || ((e.ctrlKey || e.altKey) && !['Control', 'Alt', 'Shift', 'Meta'].includes(e.key))) setMenu(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' || ((e.ctrlKey || e.altKey) && !/^(Control|Alt|Shift|Meta)$/.test(e.key))) setMenu(null); };
     const blur = () => setMenu(null);
     window.addEventListener('pointerdown', off, true);
     window.addEventListener('keydown', key);
@@ -233,7 +235,7 @@ function Thumbs(p: Props & { width: number }) {
   }, []);
   /** let go outside the panel before the pages were ready: Windows can't start a file drag with
    *  the button already up (it did nothing, and said nothing) */
-  const tooSoon = () => p.toast('The pages were still being made ready when the button was let go – drag them out again (hold the button until the drag starts).', 'info');
+  const tooSoon = () => p.toast(t('The pages were still being made ready when the button was let go – drag them out again (hold the button until the drag starts).'), 'info');
   const pdown = (i: number, e: React.PointerEvent) => {
     if (e.button !== 0 || e.ctrlKey || e.shiftKey) return;
     const list = p.pageSel.includes(i) ? [...p.pageSel].sort((a, b) => a - b) : [i];
@@ -322,12 +324,19 @@ function Thumbs(p: Props & { width: number }) {
         const before = doc.pages.length;
         await doc.insertFrom(pos, made);
         pos += doc.pages.length - before;
-        p.toast(`${r.pages} page${r.pages === 1 ? '' : 's'} made of ${pics.length === 1 ? 'the picture' : pics.length + ' pictures'}${r.skipped.length ? ` – not read: ${r.skipped.join(', ')}` : ''}.`, r.skipped.length ? 'info' : 'ok');
+        const names = r.skipped.join(', ');
+        p.toast(r.skipped.length
+          ? (pics.length === 1
+            ? tn(r.pages, '{n} page made of the picture – not read: {names}.', '{n} pages made of the picture – not read: {names}.', { names })
+            : tn(r.pages, '{n} page made of {count} pictures – not read: {names}.', '{n} pages made of {count} pictures – not read: {names}.', { count: pics.length, names }))
+          : (pics.length === 1
+            ? tn(r.pages, '{n} page made of the picture.', '{n} pages made of the picture.')
+            : tn(r.pages, '{n} page made of {count} pictures.', '{n} pages made of {count} pictures.', { count: pics.length })), r.skipped.length ? 'info' : 'ok');
       } catch (er) { p.toast(String((er as Error).message || er), 'err'); }
       finally { if (made) void gcc.dropTemp([made]); }
     }
     const other = all.length - files.length - pics.length;
-    if (other) p.toast(`${other} file${other === 1 ? '' : 's'} left out – only PDFs and pictures (JPG, PNG, TIFF, BMP, GIF) go in.`, 'info');
+    if (other) p.toast(tn(other, '{n} file left out – only PDFs and pictures (JPG, PNG, TIFF, BMP, GIF) go in.', '{n} files left out – only PDFs and pictures (JPG, PNG, TIFF, BMP, GIF) go in.'), 'info');
     for (const f of files) {
       try {
         const before = doc.pages.length;
@@ -378,33 +387,32 @@ function ThumbMenu(m: { x: number; y: number; page: number; sel: number[]; pages
     setPos({ left: Math.max(4, Math.min(m.x, window.innerWidth - r.width - 6)), top: Math.max(4, Math.min(m.y, window.innerHeight - r.height - 6)) });
   }, [m.x, m.y]);
   const n = m.sel.length;
-  const what = n > 1 ? `${n} pages` : 'page';
   /** AI on one page: that page is shown first (the panel works on the page in view) */
-  const ai = (t: 'translate' | 'ask') => { if (n === 1) m.goTo(m.page); m.A.ai(t); };
+  const ai = (which: 'translate' | 'ask') => { if (n === 1) m.goTo(m.page); m.A.ai(which); };
   const item = (label: string, run: () => unknown, dis = false) => (
     <button disabled={dis} onClick={() => { m.close(); void run(); }}>{label}</button>
   );
   return (
     <div className="cmenu" ref={ref} style={pos} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-      {n === 1 && item(`Go to page ${m.page + 1}`, () => m.goTo(m.page))}
+      {n === 1 && item(t('Go to page {n}', { n: m.page + 1 }), () => m.goTo(m.page))}
       {n === 1 && <div className="sep" />}
-      {item(`Rotate ${what} right`, () => m.A.rotate(90))}
-      {item(`Rotate ${what} left`, () => m.A.rotate(270))}
-      {item(`Rotate ${what} 180°`, () => m.A.rotate(180))}
+      {item(n > 1 ? tn(n, 'Rotate {n} page right', 'Rotate {n} pages right') : t('Rotate page right'), () => m.A.rotate(90))}
+      {item(n > 1 ? tn(n, 'Rotate {n} page left', 'Rotate {n} pages left') : t('Rotate page left'), () => m.A.rotate(270))}
+      {item(n > 1 ? tn(n, 'Rotate {n} page 180°', 'Rotate {n} pages 180°') : t('Rotate page 180°'), () => m.A.rotate(180))}
       <div className="sep" />
-      {item(`Duplicate ${what}`, () => m.A.duplicate())}
-      {item(`Extract ${what}…`, () => m.A.extract())}
-      {item(`Save ${what} as pictures…`, () => m.A.toPictures())}
-      {item(`Delete ${what}…`, () => m.A.deletePages(), n >= m.pages)}
+      {item(n > 1 ? tn(n, 'Duplicate {n} page', 'Duplicate {n} pages') : t('Duplicate page'), () => m.A.duplicate())}
+      {item(n > 1 ? tn(n, 'Extract {n} page…', 'Extract {n} pages…') : t('Extract page…'), () => m.A.extract())}
+      {item(n > 1 ? tn(n, 'Save {n} page as pictures…', 'Save {n} pages as pictures…') : t('Save page as pictures…'), () => m.A.toPictures())}
+      {item(n > 1 ? tn(n, 'Delete {n} page…', 'Delete {n} pages…') : t('Delete page…'), () => m.A.deletePages(), n >= m.pages)}
       <div className="sep" />
-      {item('Insert blank page before', () => m.A.insertBlank(m.page))}
-      {item('Insert blank page after', () => m.A.insertBlank(m.page + 1))}
-      {item('Insert pages from another file…', () => m.A.insertFile(m.page + 1))}
-      {item(`Replace ${what}…`, () => m.A.replacePages())}
+      {item(t('Insert blank page before'), () => m.A.insertBlank(m.page))}
+      {item(t('Insert blank page after'), () => m.A.insertBlank(m.page + 1))}
+      {item(t('Insert pages from another file…'), () => m.A.insertFile(m.page + 1))}
+      {item(n > 1 ? tn(n, 'Replace {n} page…', 'Replace {n} pages…') : t('Replace page…'), () => m.A.replacePages())}
       <div className="sep" />
-      {item(`Make ${what} searchable (OCR)…`, () => m.A.ocr(m.sel))}
-      {item(`Translate ${what}…`, () => ai('translate'))}
-      {item(`Ask AI about ${what}…`, () => ai('ask'))}
+      {item(n > 1 ? tn(n, 'Make {n} page searchable (OCR)…', 'Make {n} pages searchable (OCR)…') : t('Make page searchable (OCR)…'), () => m.A.ocr(m.sel))}
+      {item(n > 1 ? tn(n, 'Translate {n} page…', 'Translate {n} pages…') : t('Translate page…'), () => ai('translate'))}
+      {item(n > 1 ? tn(n, 'Ask AI about {n} page…', 'Ask AI about {n} pages…') : t('Ask AI about page…'), () => ai('ask'))}
     </div>
   );
 }
@@ -432,7 +440,7 @@ function ViewBox({ doc, page, w, h, panTo }: { doc: PdfDoc; page: number; w: num
   const at = (e: React.PointerEvent) => { const b = ((e.currentTarget as HTMLElement).parentElement as HTMLElement).getBoundingClientRect(); return [(e.clientX - b.left) / k, (e.clientY - b.top) / k]; };
   return (
     <div className="vbox-area">
-      <div className="vbox" title={grab ? 'The part of the page in view – drag it to move around' : undefined}
+      <div className="vbox" title={grab ? t('The part of the page in view – drag it to move around') : undefined}
         style={{ left: r[0] * k, top: r[1] * k, width: Math.max(4, (r[2] - r[0]) * k), height: Math.max(4, (r[3] - r[1]) * k), pointerEvents: grab ? 'auto' : 'none' }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -526,9 +534,10 @@ function Bookmarks(p: Props) {
   }, [doc.id, doc.baseRev, doc.marksRev]);
   const isOpen = (k: string, m: OutNode, d: number) => shown.get(k) ?? (m.open || d === 0);
   const expand = (k: string) => setShown((s) => { const n = new Map(s); for (let q = pOf(k); q.length; q = q.slice(0, -1)) n.set(pkey(q), true); return n; });
+  const stillSaving = t('Still saving the last bookmark change – try again in a moment.');
   const apply = async (t: OutNode[], label: string, select?: BPath, edit = false) => {
     // (the change was worked out from the list as it was: it can't go in while the last one is still being written)
-    if (working.current) { p.toast('Still saving the last bookmark change – try again in a moment.', 'info'); return; }
+    if (working.current) { p.toast(stillSaving, 'info'); return; }
     working.current = true;
     const id = doc.id;
     setMarks(t);
@@ -553,61 +562,61 @@ function Bookmarks(p: Props) {
   const A = {
     add: () => {
       if (!marks) return;
-      const t = structuredClone(marks);
-      const at = sel && nodeAt(t, pOf(sel)) ? [...pOf(sel).slice(0, -1), pOf(sel).slice(-1)[0] + 1] : [t.length];
-      insertAt(t, at, fresh());
-      void apply(t, 'Add bookmark', at, true);
+      const tr = structuredClone(marks);
+      const at = sel && nodeAt(tr, pOf(sel)) ? [...pOf(sel).slice(0, -1), pOf(sel).slice(-1)[0] + 1] : [tr.length];
+      insertAt(tr, at, fresh());
+      void apply(tr, t('Add bookmark'), at, true);
     },
     addUnder: (k: string) => {
-      const t = structuredClone(marks!);
-      const n = nodeAt(t, pOf(k));
+      const tr = structuredClone(marks!);
+      const n = nodeAt(tr, pOf(k));
       if (!n) return;
       n.children.push(fresh());
       expand(k);
-      void apply(t, 'Add bookmark', [...pOf(k), n.children.length - 1], true);
+      void apply(tr, t('Add bookmark'), [...pOf(k), n.children.length - 1], true);
     },
     rename: (k: string, title: string) => {
       setEditing('');
-      const t = structuredClone(marks!);
-      const n = nodeAt(t, pOf(k));
+      const tr = structuredClone(marks!);
+      const n = nodeAt(tr, pOf(k));
       const v = title.replace(/\s+/g, ' ').trim();
       if (!n || !v || v === n.title) return;
       n.title = v;
-      void apply(t, 'Rename bookmark', pOf(k));
+      void apply(tr, t('Rename bookmark'), pOf(k));
     },
     remove: async (k: string) => {
-      const t = structuredClone(marks!);
+      const tr = structuredClone(marks!);
       const path = pOf(k);
-      const n = nodeAt(t, path);
+      const n = nodeAt(tr, path);
       if (!n) return;
       if (n.children.length) {
         const under = countAll(n.children);
-        const r = await gcc.confirm({ message: `Delete “${n.title}” and the ${under} bookmark${under === 1 ? '' : 's'} under it?`, detail: 'You can undo this with Ctrl+Z.', buttons: ['Delete', 'Cancel'] });
+        const r = await gcc.confirm({ message: tn(under, 'Delete “{title}” and the {n} bookmark under it?', 'Delete “{title}” and the {n} bookmarks under it?', { title: n.title }), detail: t('You can undo this with Ctrl+Z.'), buttons: [t('Delete'), t('Cancel')] });
         if (r !== 0) return;
       }
-      removeAt(t, path);
-      const sibs = listAt(t, path.slice(0, -1));
+      removeAt(tr, path);
+      const sibs = listAt(tr, path.slice(0, -1));
       const next = sibs.length ? [...path.slice(0, -1), Math.min(path[path.length - 1], sibs.length - 1)] : path.slice(0, -1);
-      void apply(t, 'Delete bookmark', next.length ? next : undefined);
+      void apply(tr, t('Delete bookmark'), next.length ? next : undefined);
       if (!next.length) setSel('');
     },
     toPage: (k: string) => {
-      const t = structuredClone(marks!);
-      const n = nodeAt(t, pOf(k));
+      const tr = structuredClone(marks!);
+      const n = nodeAt(tr, pOf(k));
       if (!n) return;
       n.page = page; n.uri = null; n.repoint = true;
-      void apply(t, `Bookmark to page ${page + 1}`, pOf(k));
+      void apply(tr, t('Bookmark to page {n}', { n: page + 1 }), pOf(k));
     },
     /** to place `to` (counted before the move) */
     move: (k: string, to: BPath) => {
       const from = pOf(k);
       if (pkey(to) === k || inside(to, from)) return;
-      const t = structuredClone(marks!);
-      const n = removeAt(t, from);
+      const tr = structuredClone(marks!);
+      const n = removeAt(tr, from);
       const at = afterRemoval(to, from);
-      if (at.length > 1 && !nodeAt(t, at.slice(0, -1))) return;
-      insertAt(t, at, n);
-      void apply(t, 'Move bookmark', at);
+      if (at.length > 1 && !nodeAt(tr, at.slice(0, -1))) return;
+      insertAt(tr, at, n);
+      void apply(tr, t('Move bookmark'), at);
     },
     up: (k: string) => { const q = pOf(k); if (q[q.length - 1] > 0) A.move(k, [...q.slice(0, -1), q[q.length - 1] - 1]); },
     down: (k: string) => { const q = pOf(k); if (q[q.length - 1] < listAt(marks!, q.slice(0, -1)).length - 1) A.move(k, [...q.slice(0, -1), q[q.length - 1] + 2]); },
@@ -626,15 +635,16 @@ function Bookmarks(p: Props) {
     const k = sel;
     const n = k ? nodeAt(marks, pOf(k)) : null;
     // (the panel's keys never reach the page, whether or not a bookmark is chosen)
-    if (['Delete', 'F2', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.stopPropagation();
+    if (/^(Delete|F2|Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) e.stopPropagation();
     let done = true;
     if (e.key === 'F2' && n) setEditing(k);
     else if (e.key === 'Delete' && n) void A.remove(k).catch((er) => p.toast(String((er as Error)?.message || er), 'err'));
     else if (e.key === 'Enter' && n) { if (n.page >= 0) p.goTo(n.page); }
     else if (e.altKey && e.key === 'ArrowUp' && n) A.up(k);
     else if (e.altKey && e.key === 'ArrowDown' && n) A.down(k);
-    else if (e.altKey && e.key === 'ArrowRight' && n) A.indent(k);
-    else if (e.altKey && e.key === 'ArrowLeft' && n) A.outdent(k);
+    // (right to left the arrows swap: the one pointing into the text indents)
+      else if (e.altKey && e.key === (dir() === 'rtl' ? 'ArrowLeft' : 'ArrowRight') && n) A.indent(k);
+    else if (e.altKey && e.key === (dir() === 'rtl' ? 'ArrowRight' : 'ArrowLeft') && n) A.outdent(k);
     else if (!e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       // the next / previous bookmark shown
       const flat: string[] = [];
@@ -681,7 +691,7 @@ function Bookmarks(p: Props) {
   const node = (m: OutNode, q: BPath, d: number): React.ReactNode => {
     const k = pkey(q);
     const open = isOpen(k, m, d);
-    const style: React.CSSProperties = { paddingLeft: 8 + d * 14 };
+    const style: React.CSSProperties = { paddingInlineStart: 8 + d * 14 };
     const tstyle: React.CSSProperties = { ...(m.c ? { color: `rgb(${m.c.map((x) => Math.round(x * 255)).join(',')})` } : {}), ...(m.f && m.f & 2 ? { fontWeight: 700 } : {}), ...(m.f && m.f & 1 ? { fontStyle: 'italic' } : {}) };
     return (
       <div key={k}>
@@ -692,7 +702,7 @@ function Bookmarks(p: Props) {
           {m.children.length ? <button className="tw" onClick={() => setShown((s) => new Map(s).set(k, !open))}><Ico n={open ? 'chev' : 'chevr'} size={12} /></button> : <span className="tw" />}
           {editing === k
             ? <BmEdit title={m.title} done={(v) => { if (v === null) setEditing(''); else A.rename(k, v); window.setTimeout(() => box.current?.focus({ preventScroll: true }), 0); }} />
-            : <button className="bmt" style={tstyle} onClick={() => { setSel(k); if (m.page >= 0) p.goTo(m.page); }} onDoubleClick={() => setEditing(k)} title={m.title + (m.page >= 0 ? ` – page ${m.page + 1}` : m.uri ? ` – ${m.uri}` : '')}>{m.title || '(no title)'}</button>}
+            : <button className="bmt" style={tstyle} onClick={() => { setSel(k); if (m.page >= 0) p.goTo(m.page); }} onDoubleClick={() => setEditing(k)} title={m.page >= 0 ? t('{title} – page {n}', { title: m.title, n: m.page + 1 }) : m.uri ? t('{title} – {uri}', { title: m.title, uri: m.uri }) : m.title}>{m.title || t('(no title)')}</button>}
           {m.page >= 0 && editing !== k && <span className="faint">{doc.pages[m.page]?.label || m.page + 1}</span>}
         </div>
         {open && m.children.map((c, i) => node(c, [...q, i], d + 1))}
@@ -703,34 +713,34 @@ function Bookmarks(p: Props) {
   return (
     <div className="side-body col">
       <div className="bm-tools">
-        <button className="btn sm" onClick={A.add} disabled={!marks} title={`A bookmark for page ${page + 1} (the page in view), ${selNode ? 'after the one chosen' : 'at the end'}`}><Ico n="plus" size={13} /> Add</button>
-        <button className="btn sm ghost" disabled={!selNode} onClick={() => setEditing(sel)} title="Rename (F2)">Rename</button>
-        <button className="btn sm ghost" disabled={!selNode} onClick={() => void A.remove(sel).catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} title="Delete (Del)">Delete</button>
-        <button className="btn sm ghost" disabled={!selNode} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 2, key: sel }); }} onPointerDown={(e) => e.stopPropagation()} title="More">⋯</button>
+        <button className="btn sm" onClick={A.add} disabled={!marks} title={selNode ? t('A bookmark for page {n} (the page in view), after the one chosen', { n: page + 1 }) : t('A bookmark for page {n} (the page in view), at the end', { n: page + 1 })}><Ico n="plus" size={13} /> {t('Add')}</button>
+        <button className="btn sm ghost" disabled={!selNode} onClick={() => setEditing(sel)} title={t('Rename (F2)')}>{t('Rename')}</button>
+        <button className="btn sm ghost" disabled={!selNode} onClick={() => void A.remove(sel).catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} title={t('Delete (Del)')}>{t('Delete')}</button>
+        <button className="btn sm ghost" disabled={!selNode} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 2, key: sel }); }} onPointerDown={(e) => e.stopPropagation()} title={t('More')}>⋯</button>
       </div>
       <div className="bm-list" ref={box} tabIndex={0} onKeyDown={keys}
         onDragOver={(e) => { if (dragFrom.current && marks?.length) { e.preventDefault(); if (e.target === e.currentTarget) setDrop((d) => (d ? null : d)); } }}
         onDrop={(e) => { if (dragFrom.current && marks && (!drop || e.target === e.currentTarget)) { e.preventDefault(); const from = dragFrom.current; dragFrom.current = null; setDrop(null); A.move(from, [marks.length]); } }}>
-        {!marks ? <div className="faint pad">Reading…</div>
-          : !marks.length ? <div className="faint pad">This file has no bookmarks. Go to a page and press Add to make one.</div>
+        {!marks ? <div className="faint pad">{t('Reading…')}</div>
+          : !marks.length ? <div className="faint pad">{t('This file has no bookmarks. Go to a page and press Add to make one.')}</div>
           : marks.map((m, i) => node(m, [i], 0))}
       </div>
       {menu && selNode && (
         <div className="cmenu" style={{ left: Math.min(menu.x, window.innerWidth - 240), top: Math.min(menu.y, window.innerHeight - 330) }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
           {([
-            [`Go to page ${selNode.page + 1}`, () => p.goTo(selNode.page), selNode.page < 0, ''],
-            ['Rename', () => setEditing(menu.key), false, 'F2'],
-            [`Point it at page ${page + 1} (in view)`, () => A.toPage(menu.key), false, ''],
+            [t('Go to page {n}', { n: selNode.page + 1 }), () => p.goTo(selNode.page), selNode.page < 0, ''],
+            [t('Rename'), () => setEditing(menu.key), false, 'F2'],
+            [t('Point it at page {n} (in view)', { n: page + 1 }), () => A.toPage(menu.key), false, ''],
             ['sep'],
-            ['Add a bookmark after it', () => A.add(), false, ''],
-            ['Add a bookmark under it', () => A.addUnder(menu.key), false, ''],
+            [t('Add a bookmark after it'), () => A.add(), false, ''],
+            [t('Add a bookmark under it'), () => A.addUnder(menu.key), false, ''],
             ['sep'],
-            ['Move up', () => A.up(menu.key), pOf(menu.key).slice(-1)[0] === 0, 'Alt+↑'],
-            ['Move down', () => A.down(menu.key), pOf(menu.key).slice(-1)[0] >= listAt(marks!, pOf(menu.key).slice(0, -1)).length - 1, 'Alt+↓'],
-            ['Move in (under the one above)', () => A.indent(menu.key), pOf(menu.key).slice(-1)[0] === 0, 'Alt+→'],
-            ['Move out', () => A.outdent(menu.key), pOf(menu.key).length < 2, 'Alt+←'],
+            [t('Move up'), () => A.up(menu.key), pOf(menu.key).slice(-1)[0] === 0, 'Alt+↑'],
+            [t('Move down'), () => A.down(menu.key), pOf(menu.key).slice(-1)[0] >= listAt(marks!, pOf(menu.key).slice(0, -1)).length - 1, 'Alt+↓'],
+            [t('Move in (under the one above)'), () => A.indent(menu.key), pOf(menu.key).slice(-1)[0] === 0, 'Alt+→'],
+            [t('Move out'), () => A.outdent(menu.key), pOf(menu.key).length < 2, 'Alt+←'],
             ['sep'],
-            [selNode.children.length ? `Delete (and the ${countAll(selNode.children)} under it)` : 'Delete', () => void A.remove(menu.key).catch((er) => p.toast(String((er as Error)?.message || er), 'err')), false, 'Del'],
+            [selNode.children.length ? tn(countAll(selNode.children), 'Delete (and the {n} under it)', 'Delete (and the {n} under it)') : t('Delete'), () => void A.remove(menu.key).catch((er) => p.toast(String((er as Error)?.message || er), 'err')), false, 'Del'],
           ] as [string, (() => void)?, boolean?, string?][]).map(([label, run, dis, key], i) => label === 'sep'
             ? <div key={i} className="sep" />
             : <button key={i} disabled={!!dis} onClick={() => { setMenu(null); run!(); window.setTimeout(() => { if (!document.querySelector('.bm-list input.bmedit')) box.current?.focus({ preventScroll: true }); }, 0); }}>{label}{key && <span className="k">{key}</span>}</button>)}
@@ -750,22 +760,24 @@ function BmEdit({ title, done }: { title: string; done(v: string | null): void }
 // ---------------------------------------------------------------- comments organizer
 
 const TYPE_NAMES: Record<string, string> = {
-  Text: 'Comment', FreeText: 'Text box', Square: 'Rectangle', Circle: 'Ellipse', Line: 'Line', PolyLine: 'Polyline', Polygon: 'Polygon',
-  Ink: 'Pencil', Highlight: 'Highlight', Underline: 'Underline', StrikeOut: 'Strikeout', Squiggly: 'Squiggly', Stamp: 'Stamp', Redact: 'Redaction', Caret: 'Insert', FileAttachment: 'Attachment',
+  Text: t('Comment'), FreeText: t('Text box'), Square: t('Rectangle'), Circle: t('Ellipse'), Line: t('Line'), PolyLine: t('Polyline'), Polygon: t('Polygon'),
+  Ink: t('Pencil'), Highlight: t('Highlight'), Underline: t('Underline'), StrikeOut: t('Strikeout'), Squiggly: t('Squiggly'), Stamp: t('Stamp'), Redact: t('Redaction'), Caret: t('Insert'), FileAttachment: t('Attachment'),
 };
-export function markupName(a: AnnotData): string {
-  if (a.kind === 'callout' || a.intent === 'FreeTextCallout') return 'Callout';
-  if (a.kind === 'typewriter') return 'Typewriter';
-  if (a.kind === 'area-highlight') return 'Area highlight';
-  if (a.kind === 'signature') return 'Signature';
-  if (a.kind === 'image') return 'Image';
-  if (a.kind?.startsWith('measure-')) return (a.subject || a.kind.slice(8)).replace(/^./, (c) => c.toUpperCase());
-  if (a.cloudy && (a.type === 'Polygon' || a.type === 'Square')) return 'Cloud';
-  if (a.type === 'Line' && a.le && a.le.some((x) => x !== 'None')) return 'Arrow';
-  if (a.type === 'Stamp' && a.subject) return 'Stamp: ' + a.subject;
+/** the shown name of a markup's kind; group: all stamps are one name ("Stamp"), not "Stamp: <its name>" */
+export function markupName(a: AnnotData, group = false): string {
+  if (a.kind === 'callout' || a.intent === 'FreeTextCallout') return t('Callout');
+  if (a.kind === 'typewriter') return t('Typewriter');
+  if (a.kind === 'area-highlight') return t('Area highlight');
+  if (a.kind === 'signature') return t('Signature');
+  if (a.kind === 'image') return t('Image');
+  if (a.kind?.startsWith('measure-')) return td((a.subject || a.kind.slice(8)).replace(/^./, (c) => c.toUpperCase()));
+  if (a.cloudy && (a.type === 'Polygon' || a.type === 'Square')) return t('Cloud');
+  if (a.type === 'Line' && a.le && a.le.some((x) => x !== 'None')) return t('Arrow');
+  if (a.type === 'Stamp' && a.subject) return group ? t('Stamp') : t('Stamp: {name}', { name: a.subject });
   return TYPE_NAMES[a.type] || a.type;
 }
-const category = (a: AnnotData) => a.kind?.startsWith('measure-') ? 'Measurements' : a.type === 'Stamp' ? 'Stamps & signatures' : a.type === 'Redact' ? 'Redaction marks' : ['Highlight', 'Underline', 'StrikeOut', 'Squiggly'].includes(a.type) ? 'Text markup' : ['Text', 'FreeText'].includes(a.type) ? 'Comments & text' : 'Drawings';
+/** the category as an id (English, compared with the filter's choices); shown with td() */
+const category = (a: AnnotData) => a.kind?.startsWith('measure-') ? nt('Measurements') : a.type === 'Stamp' ? nt('Stamps & signatures') : a.type === 'Redact' ? nt('Redaction marks') : ['Highlight', 'Underline', 'StrikeOut', 'Squiggly'].includes(a.type) ? nt('Text markup') : ['Text', 'FreeText'].includes(a.type) ? nt('Comments & text') : nt('Drawings');
 
 /** what the Comments list shows (form fields and pop-up notes are not markups) */
 const listed = (a: AnnotData) => a.type !== 'Widget' && a.type !== 'Popup' && a.type !== 'Link';
@@ -808,7 +820,7 @@ function useAllMarkups(p: Props, keep: (a: AnnotData) => boolean): AnnotData[] |
       if (!live) return;
       perPage.current = null;
       setAll([]);
-      p.toast("The markups couldn't be read: " + String((e as Error)?.message || e), 'err');
+      p.toast(t("The markups couldn't be read: {err}", { err: String((e as Error)?.message || e) }), 'err');
     });
     return () => { live = false; };
   }, [p.rev, doc]);
@@ -864,7 +876,7 @@ function Layers(p: Props) {
   const save = async () => {
     try {
       await flush();
-      if (await doc.saveLayerState()) p.toast('The layer state is saved in the file. Ctrl+Z takes it back.', 'ok');
+      if (await doc.saveLayerState()) p.toast(t('The layer state is saved in the file. Ctrl+Z takes it back.'), 'ok');
     } catch (e) { p.toast(String((e as Error)?.message || e), 'err'); }
     if (alive.current) await reload();
   };
@@ -872,20 +884,20 @@ function Layers(p: Props) {
   return (
     <div className="side-body col layers">
       <div className="bm-tools">
-        <button className="btn sm" disabled={!free.length || free.every((l) => eff(l))} onClick={() => all(true)} title="Show every layer">All on</button>
-        <button className="btn sm" disabled={!free.length || free.every((l) => !eff(l))} onClick={() => all(false)} title="Hide every layer that is not locked">All off</button>
-        <button className="btn sm" disabled={!differs} onClick={() => void save()} title="Write what is shown into the file as its own layer state (one Ctrl+Z takes it back). Until then the file is not changed.">Save the layer state</button>
+        <button className="btn sm" disabled={!free.length || free.every((l) => eff(l))} onClick={() => all(true)} title={t('Show every layer')}>{t('All on')}</button>
+        <button className="btn sm" disabled={!free.length || free.every((l) => !eff(l))} onClick={() => all(false)} title={t('Hide every layer that is not locked')}>{t('All off')}</button>
+        <button className="btn sm" disabled={!differs} onClick={() => void save()} title={t('Write what is shown into the file as its own layer state (one Ctrl+Z takes it back). Until then the file is not changed.')}>{t('Save the layer state')}</button>
       </div>
       <div className="ly-list">
-        {!list && <div className="faint pad">Reading…</div>}
-        {none && <div className="faint pad">This file has no layers.</div>}
+        {!list && <div className="faint pad">{t('Reading…')}</div>}
+        {none && <div className="faint pad">{t('This file has no layers.')}</div>}
         {list && list.map((l) => (
-          <label key={l.num} className={'ly-row' + (l.locked ? ' locked' : '') + (eff(l) ? '' : ' off')} data-layer={l.name} data-on={eff(l) ? '1' : '0'} style={{ paddingLeft: 10 + l.depth * 16 }} title={l.locked ? `${l.name} – locked by the file` : l.name}>
+          <label key={l.num} className={'ly-row' + (l.locked ? ' locked' : '') + (eff(l) ? '' : ' off')} data-layer={l.name} data-on={eff(l) ? '1' : '0'} style={{ paddingInlineStart: 10 + l.depth * 16 }} title={l.locked ? t('{name} – locked by the file', { name: l.name }) : l.name}>
             {l.locked ? <span className="ly-lock"><Ico n="lock" size={13} /></span> : <input type="checkbox" checked={eff(l)} onChange={() => click(l)} />}
             <span className="ly-name" dir="auto">{l.name}</span>
           </label>
         ))}
-        {list && list.length > 0 && <div className="faint pad small">{differs ? 'Shown here only – the file is unchanged until you save the layer state.' : 'As saved in the file.'}</div>}
+        {list && list.length > 0 && <div className="faint pad small">{differs ? t('Shown here only – the file is unchanged until you save the layer state.') : t('As saved in the file.')}</div>}
       </div>
     </div>
   );
@@ -895,7 +907,7 @@ function Layers(p: Props) {
 
 type Sums = Map<string, { v: number; dec: number }>;
 const addTo = (m: Sums, unit: string, v: number, dec: number) => { const x = m.get(unit); if (x) { x.v += v; x.dec = Math.max(x.dec, dec); } else m.set(unit, { v, dec }); };
-const sumText = (m: Sums) => [...m].map(([u, x]) => `${x.v.toLocaleString('en-GB', { minimumFractionDigits: x.dec, maximumFractionDigits: x.dec })} ${u}`).join(' + ');
+const sumText = (m: Sums) => [...m].map(([u, x]) => ltr(`${fmtNum(x.v, { minimumFractionDigits: x.dec, maximumFractionDigits: x.dec }, 'file')} ${u}`)).join(' + ');
 
 /**
  * Counts & totals: every count name with how many (per page too), and the measurements added up
@@ -908,13 +920,15 @@ function Totals(p: Props) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const pageName = (pg: number) => doc.pages[pg]?.label || String(pg + 1);
+  /** a count's group as shown (the default group is an id in English) */
+  const gname = (g: string) => (g === nt('Count') ? t('Count') : g);
   const data = useMemo(() => {
     const counts = new Map<string, { items: AnnotData[]; color: number[] | null; pages: Map<number, AnnotData[]> }>();
     const kinds = new Map<string, { items: AnnotData[]; sums: Sums; pages: Map<number, { n: number; sums: Sums }> }>();
     for (const a of all || []) {
       if (a.irt != null) continue;
       if (a.kind === 'measure-count') {
-        const g = a.group || 'Count';
+        const g = a.group || nt('Count');
         let c = counts.get(g);
         if (!c) counts.set(g, (c = { items: [], color: a.ic || a.color || null, pages: new Map() }));
         c.items.push(a);
@@ -965,23 +979,23 @@ function Totals(p: Props) {
   return (
     <div className="side-body col totals">
       <div className="tt-list">
-        {!all && <div className="faint pad">Reading…</div>}
-        {all && !data.counts.length && !data.kinds.length && <div className="faint pad">No counts or measurements in this file yet – Measure tab: Count, Length, Area…</div>}
+        {!all && <div className="faint pad">{t('Reading…')}</div>}
+        {all && !data.counts.length && !data.kinds.length && <div className="faint pad">{t('No counts or measurements in this file yet – Measure tab: Count, Length, Area…')}</div>}
         {data.counts.length > 0 && (
           <div className="tt-sec">
-            <div className="tt-h"><span>Counts</span><span className="tt-sum">{data.nCount}</span></div>
+            <div className="tt-h"><span>{t('Counts')}</span><span className="tt-sum">{data.nCount}</span></div>
             {data.counts.map(([g, c]) => (
               <div key={'c:' + g} className="tt-grp">
                 <div className="tt-row">
-                  <button className="tt-fold" onClick={() => toggle('c:' + g)} title={open['c:' + g] ? 'Fold' : 'Show the pages'}><span style={{ display: 'inline-flex', transform: open['c:' + g] ? 'rotate(90deg)' : 'none' }}><Ico n="chevr" size={12} /></span></button>
+                  <button className="tt-fold" onClick={() => toggle('c:' + g)} title={open['c:' + g] ? t('Fold') : t('Show the pages')}><span style={{ display: 'inline-flex', transform: open['c:' + g] ? 'rotate(90deg)' : 'none' }}><Ico n="chevr" size={12} /></span></button>
                   <span className="tt-sw" style={{ background: css(c.color || [0.86, 0.13, 0.13]) }} />
-                  <button className="tt-name" onClick={() => pick(c.items)} title={`Select all ${c.items.length} marks of "${g}"`}>{g}</button>
+                  <button className="tt-name" onClick={() => pick(c.items)} title={t('Select all {n} marks of "{name}"', { n: c.items.length, name: gname(g) })}>{gname(g)}</button>
                   <span className="tt-n">{c.items.length}</span>
-                  <button className="btn xs" onClick={() => p.A.countWith(g)} title={`Count more "${g}" (the Count tool, counting this)`}>+ Count</button>
+                  <button className="btn xs" onClick={() => p.A.countWith(g)} title={t('Count more "{name}" (the Count tool, counting this)', { name: gname(g) })}>{t('+ Count')}</button>
                 </div>
                 {open['c:' + g] && sorted(c.pages).map((pg) => (
-                  <button key={pg} className="tt-pg" onClick={() => pick(c.pages.get(pg)!)} title="Go there, its marks selected">
-                    <span>Page {pageName(pg)}</span><span className="tt-n">{c.pages.get(pg)!.length}</span>
+                  <button key={pg} className="tt-pg" onClick={() => pick(c.pages.get(pg)!)} title={t('Go there, its marks selected')}>
+                    <span>{t('Page {n}', { n: pageName(pg) })}</span><span className="tt-n">{c.pages.get(pg)!.length}</span>
                   </button>
                 ))}
               </div>
@@ -990,32 +1004,32 @@ function Totals(p: Props) {
         )}
         {data.kinds.length > 0 && (
           <div className="tt-sec">
-            <div className="tt-h"><span>Measurements</span></div>
+            <div className="tt-h"><span>{t('Measurements')}</span></div>
             {data.kinds.map(([k, m]) => (
               <div key={k} className="tt-grp">
                 <div className="tt-row">
-                  <button className="tt-fold" onClick={() => toggle(k)} title={open[k] ? 'Fold' : 'Show the pages'}><span style={{ display: 'inline-flex', transform: open[k] ? 'rotate(90deg)' : 'none' }}><Ico n="chevr" size={12} /></span></button>
-                  <button className="tt-name" onClick={() => pick(m.items)} title={`Select all ${m.items.length}`}>{KIND_NAME[k]} <span className="faint">({m.items.length})</span></button>
+                  <button className="tt-fold" onClick={() => toggle(k)} title={open[k] ? t('Fold') : t('Show the pages')}><span style={{ display: 'inline-flex', transform: open[k] ? 'rotate(90deg)' : 'none' }}><Ico n="chevr" size={12} /></span></button>
+                  <button className="tt-name" onClick={() => pick(m.items)} title={t('Select all {n}', { n: m.items.length })}>{KIND_NAME[k]} <span className="faint">({m.items.length})</span></button>
                   <span className="tt-n wide">{k === 'measure-angle' ? '' : sumText(m.sums) || '–'}</span>
                 </div>
                 {open[k] && sorted(m.pages).map((pg) => {
                   const x = m.pages.get(pg)!;
                   return (
-                    <button key={pg} className="tt-pg" onClick={() => pick(m.items.filter((a) => a.page === pg))} title="Go there, these selected">
-                      <span>Page {pageName(pg)} <span className="faint">({x.n})</span></span><span className="tt-n wide">{k === 'measure-angle' ? '' : sumText(x.sums)}</span>
+                    <button key={pg} className="tt-pg" onClick={() => pick(m.items.filter((a) => a.page === pg))} title={t('Go there, these selected')}>
+                      <span>{t('Page {n}', { n: pageName(pg) })} <span className="faint">({x.n})</span></span><span className="tt-n wide">{k === 'measure-angle' ? '' : sumText(x.sums)}</span>
                     </button>
                   );
                 })}
               </div>
             ))}
-            {data.kinds.some(([, m]) => m.sums.size > 1) && <div className="faint small pad">Different units are added up apart (pages without a scale measure on paper).</div>}
+            {data.kinds.some(([, m]) => m.sums.size > 1) && <div className="faint small pad">{t('Different units are added up apart (pages without a scale measure on paper).')}</div>}
           </div>
         )}
       </div>
       <div className="tt-foot">
-        <button className="btn sm" onClick={() => p.A.countByTag()} title="Count by tag: the tags written on the drawing (door marks D01, D02…) found and counted in one go"><Ico n="search" size={14} /> Count by tag…</button>
+        <button className="btn sm" onClick={() => p.A.countByTag()} title={t('Count by tag: the tags written on the drawing (door marks D01, D02…) found and counted in one go')}><Ico n="search" size={14} /> {t('Count by tag…')}</button>
         <span className="grow" />
-        <button className="btn sm" onClick={() => p.A.exportMeasurements()} disabled={!all || (!data.counts.length && !data.kinds.length)} title="Every measurement and count of this file to an Excel file"><Ico n="excel" size={14} /> To Excel</button>
+        <button className="btn sm" onClick={() => p.A.exportMeasurements()} disabled={!all || (!data.counts.length && !data.kinds.length)} title={t('Every measurement and count of this file to an Excel file')}><Ico n="excel" size={14} /> {t('To Excel')}</button>
       </div>
     </div>
   );
@@ -1060,7 +1074,7 @@ function Comments(p: Props) {
       if (!live) return;
       perPage.current = null;
       setAll([]);
-      p.toast("The list of markups couldn't be read: " + String((e as Error)?.message || e), 'err');
+      p.toast(t("The list of markups couldn't be read: {err}", { err: String((e as Error)?.message || e) }), 'err');
     });
     return () => { live = false; };
   }, [p.rev, doc]);
@@ -1089,23 +1103,23 @@ function Comments(p: Props) {
     .filter((a) => !q || (markupName(a) + ' ' + a.contents + ' ' + a.author + ' ' + (a.subject || '') + ' ' + (replies.get(a.id) || []).map((r) => r.contents).join(' ')).toLowerCase().includes(q.toLowerCase()));
   if (sort === 'date') list.sort((a, b) => (b.modified || 0) - (a.modified || 0));
   else list.sort((a, b) => a.page - b.page || a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0]);
-  const keyOf = (a: AnnotData) => group === 'page' ? 'Page ' + pageOf(a) : group === 'type' ? markupName(a).replace(/^Stamp: .*/, 'Stamp') : group === 'author' ? a.author || '(no author)' : group === 'status' ? a.state || 'No status' : group === 'category' ? category(a) : colorName(shownColor(a));
+  const keyOf = (a: AnnotData) => group === 'page' ? t('Page {n}', { n: pageOf(a) }) : group === 'type' ? markupName(a, true) : group === 'author' ? a.author || t('(no author)') : group === 'status' ? a.state || t('No status') : group === 'category' ? td(category(a)) : colorName(shownColor(a));
   const groups = new Map<string, AnnotData[]>();
   for (const a of list) { const k = keyOf(a); if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(a); }
   const selIds = new Set(p.sel.map((s) => s.id));
   const exportXlsx = async () => {
     // (a measurement's number and unit in their own cells, as Measure > To Excel writes them)
     // (Page = the label, PDF page = the physical page: measurexl.ts commentRow)
-    const rows = list.map((a) => commentRow({ page: a.page, label: doc.pages[a.page]?.label, type: markupName(a), contents: a.contents, num: measureNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)), replies: (replies.get(a.id) || []).map((r) => `${r.author}: ${r.contents}`).join('\n'), author: a.author, state: a.state, date: a.modified ? new Date(a.modified).toLocaleString('en-GB') : '', colour: colorName(shownColor(a)), locked: !!a.locked }));
-    const t = await gcc.saveDialog({ title: 'Save comments list', name: doc.name.replace(/\.pdf$/i, '') + ' comments.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
-    if (!t) return;
-    try { await gcc.write(t, writeXlsx([{ name: 'Comments', header: 1, widths: COMMENT_WIDTHS, rows: [headRow(COMMENT_HEAD), ...rows] }]), { noBackup: true }); } catch (e) { p.toast(String((e as Error).message || e), 'err'); return; }
-    p.toast('Saved ' + t.split(/[\\/]/).pop(), 'ok', { label: 'Open', run: () => void gcc.openExternal(t).catch((er) => p.toast(String((er as Error)?.message || er), 'err')) });
+    const rows = list.map((a) => commentRow({ page: a.page, label: doc.pages[a.page]?.label, type: markupName(a), contents: a.contents, num: measureNumber(a, (pg, x, y) => doc.scaleAt(pg, x, y)), replies: (replies.get(a.id) || []).map((r) => `${r.author}: ${r.contents}`).join('\n'), author: a.author, state: a.state, date: a.modified ? fmtDateTime(new Date(a.modified), undefined, 'file') : '', colour: colorName(shownColor(a)), locked: !!a.locked }));
+    const dest = await gcc.saveDialog({ title: t('Save comments list'), name: doc.name.replace(/\.pdf$/i, '') + ' comments.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (!dest) return;
+    try { await gcc.write(dest, writeXlsx([{ name: t('Comments'), header: 1, widths: COMMENT_WIDTHS, rows: [headRow(COMMENT_HEAD), ...rows] }]), { noBackup: true }); } catch (e) { p.toast(String((e as Error).message || e), 'err'); return; }
+    p.toast(t('Saved {name}', { name: dest.split(/[\\/]/).pop() }), 'ok', { label: t('Open'), run: () => void gcc.openExternal(dest).catch((er) => p.toast(String((er as Error)?.message || er), 'err')) });
   };
   const [making, setMaking0] = useState('');
   // (the text changes a few times a second at most: each change redraws the whole list)
   const lastTick = useRef(0);
-  const setMaking = (t: string) => { const now = Date.now(); if (!t || now - lastTick.current > 250 || !/^Picture/.test(t)) { lastTick.current = now; setMaking0(t); } };
+  const setMaking = (text: string, tick = false) => { const now = Date.now(); if (!text || now - lastTick.current > 250 || !tick) { lastTick.current = now; setMaking0(text); } };
   const exporting = useRef(false);
   /** the list as shown (filter, order) as a PDF: a row per markup with a picture of it, its
    *  comment and replies - for a clarification log or to send round */
@@ -1116,14 +1130,14 @@ function Comments(p: Props) {
   };
   const exportPdf1 = async () => {
     const base = doc.name.replace(/\.pdf$/i, '');
-    const t = await gcc.saveDialog({ title: 'Save comments summary', name: base + ' comments.pdf', path: doc.path ? doc.path.replace(/[^\\/]*$/, base + ' comments.pdf') : undefined });
-    if (!t) return;
-    if (doc.path && t.toLowerCase() === doc.path.toLowerCase()) { p.toast('That is the PDF itself – choose another name.', 'err'); return; }
+    const dest = await gcc.saveDialog({ title: t('Save comments summary'), name: base + ' comments.pdf', path: doc.path ? doc.path.replace(/[^\\/]*$/, base + ' comments.pdf') : undefined });
+    if (!dest) return;
+    if (doc.path && dest.toLowerCase() === doc.path.toLowerCase()) { p.toast(t('That is the PDF itself – choose another name.'), 'err'); return; }
     const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     const rows: string[] = [];
     try {
       for (const [k, a] of list.entries()) {
-        setMaking(`Picture ${k + 1} of ${list.length}…`);
+        setMaking(t('Picture {k} of {n}…', { k: k + 1, n: list.length }), true);
         let img = '';
         if (k < 400) {
           try {
@@ -1137,10 +1151,10 @@ function Comments(p: Props) {
             img = await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => res(''); fr.readAsDataURL(blob); });
           } catch { img = ''; }
         }
-        const reps = (replies.get(a.id) || []).map((r) => `<div class="rep" dir="auto"><b>${esc(r.author || '')}</b>${r.modified ? ' <span class="d">' + esc(new Date(r.modified).toLocaleString('en-GB')) + '</span>' : ''}<br>${esc(r.contents || '')}</div>`).join('');
-        rows.push(`<tr><td class="n">${k + 1}</td><td class="n">${esc(pageOf(a))}</td><td class="pic">${img ? `<img src="${img}">` : ''}</td><td>${esc(markupName(a))}</td><td dir="auto"><div class="c">${esc(a.contents || '')}</div>${reps}</td><td>${esc(a.author || '')}</td><td class="d">${a.modified ? esc(new Date(a.modified).toLocaleString('en-GB')) : ''}</td><td>${esc(a.state || '')}</td></tr>`);
+        const reps = (replies.get(a.id) || []).map((r) => `<div class="rep" dir="auto"><b>${esc(r.author || '')}</b>${r.modified ? ' <span class="d">' + esc(fmtDateTime(new Date(r.modified), undefined, 'file')) + '</span>' : ''}<br>${esc(r.contents || '')}</div>`).join('');
+        rows.push(`<tr><td class="n">${k + 1}</td><td class="n">${esc(pageOf(a))}</td><td class="pic">${img ? `<img src="${img}">` : ''}</td><td>${esc(markupName(a))}</td><td dir="auto"><div class="c">${esc(a.contents || '')}</div>${reps}</td><td>${esc(a.author || '')}</td><td class="d">${a.modified ? esc(fmtDateTime(new Date(a.modified), undefined, 'file')) : ''}</td><td>${esc(a.state || '')}</td></tr>`);
       }
-      setMaking('Making the PDF…');
+      setMaking(t('Making the PDF…'));
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 body { font: 9.5pt "Segoe UI", Arial, sans-serif; color: #222; margin: 0; }
 h1 { font-size: 15pt; margin: 0 0 1.5mm; } .sub { color: #666; margin-bottom: 4mm; }
@@ -1150,29 +1164,30 @@ th { background: #eef0f2; font-weight: 600; } tr { page-break-inside: avoid; }
 td.n { text-align: right; white-space: nowrap; } td.pic { width: 50mm; } td.d, span.d { color: #666; font-size: 8.5pt; white-space: nowrap; }
 img { max-width: 50mm; max-height: 38mm; border: 1px solid #ddd; display: block; }
 .c { white-space: pre-wrap; } .rep { color: #444; margin-top: 4px; border-left: 2px solid #c8c8c8; padding-left: 6px; white-space: pre-wrap; }
-</style></head><body><h1>${esc(doc.name)} – comments</h1><div class="sub">${list.length} markup${list.length === 1 ? '' : 's'}${list.length !== items.filter((a) => a.irt == null).length ? ' (as filtered in the list)' : ''} · ${esc(new Date().toLocaleString('en-GB'))}</div>
-<table><thead><tr><th>No.</th><th>Page</th><th>Where</th><th>Type</th><th>Comment and replies</th><th>Author</th><th>Date</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table></body></html>`;
-      const f = await gcc.htmlToPdf(html, base + ' comments.pdf', { landscape: true });
-      try { await gcc.commit(f, t, { noBackup: true }); } catch (e) { void gcc.dropTemp([f]); throw e; }
-      p.toast('Saved ' + t.split(/[\\/]/).pop(), 'ok', { label: 'Open', run: () => void gcc.openExternal(t).catch((er) => p.toast(String((er as Error)?.message || er), 'err')) });
+</style></head><body><h1>${esc(t('{name} – comments', { name: doc.name }))}</h1><div class="sub">${esc(list.length !== items.filter((a) => a.irt == null).length ? tn(list.length, '{n} markup (as filtered in the list)', '{n} markups (as filtered in the list)') : tn(list.length, '{n} markup', '{n} markups'))} · ${esc(fmtDateTime(new Date(), undefined, 'file'))}</div>
+<table><thead><tr><th>${esc(t('No.'))}</th><th>${esc(t('Page'))}</th><th>${esc(t('Where'))}</th><th>${esc(t('Type'))}</th><th>${esc(t('Comment and replies'))}</th><th>${esc(t('Author'))}</th><th>${esc(t('Date'))}</th><th>${esc(t('Status'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table></body></html>`;
+      // (no direction marks of the window's sentences in the PDF - PLAN-I18N A25)
+      const f = await gcc.htmlToPdf(plain(html), base + ' comments.pdf', { landscape: true });
+      try { await gcc.commit(f, dest, { noBackup: true }); } catch (e) { void gcc.dropTemp([f]); throw e; }
+      p.toast(t('Saved {name}', { name: dest.split(/[\\/]/).pop() }), 'ok', { label: t('Open'), run: () => void gcc.openExternal(dest).catch((er) => p.toast(String((er as Error)?.message || er), 'err')) });
     } catch (e) { p.toast(String((e as Error)?.message || e), 'err'); } finally { setMaking(''); }
   };
   return (
     <div className="side-body col">
       <div className="cm-tools">
-        <input className="input sm" placeholder="Filter…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input sm" placeholder={t('Filter…')} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="cm-row">
-          <select className="input xs" value={group} onChange={(e) => setGroup(e.target.value as never)} title="Group by">
-            <option value="page">By page</option><option value="category">By kind</option><option value="type">By type</option><option value="author">By author</option><option value="color">By colour</option><option value="status">By status</option>
+          <select className="input xs" value={group} onChange={(e) => setGroup(e.target.value as never)} title={t('Group by')}>
+            <option value="page">{t('By page')}</option><option value="category">{t('By kind')}</option><option value="type">{t('By type')}</option><option value="author">{t('By author')}</option><option value="color">{t('By colour')}</option><option value="status">{t('By status')}</option>
           </select>
-          <select className="input xs" value={show} onChange={(e) => setShow(e.target.value)} title="Show">
-            <option value="all">All</option><option>Comments & text</option><option>Text markup</option><option>Drawings</option><option>Stamps & signatures</option><option>Measurements</option><option>Redaction marks</option>
+          <select className="input xs" value={show} onChange={(e) => setShow(e.target.value)} title={t('Show')}>
+            <option value="all">{t('All')}</option><option value={nt('Comments & text')}>{t('Comments & text')}</option><option value={nt('Text markup')}>{t('Text markup')}</option><option value={nt('Drawings')}>{t('Drawings')}</option><option value={nt('Stamps & signatures')}>{t('Stamps & signatures')}</option><option value={nt('Measurements')}>{t('Measurements')}</option><option value={nt('Redaction marks')}>{t('Redaction marks')}</option>
           </select>
-          <select className="input xs" value={sort} onChange={(e) => setSort(e.target.value as never)} title="Order"><option value="pos">Position</option><option value="date">Newest</option></select>
+          <select className="input xs" value={sort} onChange={(e) => setSort(e.target.value as never)} title={t('Order')}><option value="pos">{t('Position')}</option><option value="date">{t('Newest')}</option></select>
         </div>
       </div>
       <div className="cm-list">
-        {list.length === 0 && <div className="faint pad">{!all ? 'Reading…' : all.length ? 'Nothing matches.' : 'No markups in this file yet.'}</div>}
+        {list.length === 0 && <div className="faint pad">{!all ? t('Reading…') : all.length ? t('Nothing matches.') : t('No markups in this file yet.')}</div>}
         {[...groups].map(([g, items]) => (
           <div key={g} className="cm-group">
             <div className="cm-gh">{g}<span className="faint">{items.length}</span></div>
@@ -1183,9 +1198,9 @@ img { max-width: 50mm; max-height: 38mm; border: 1px solid #ddd; display: block;
               }}>
                 <span className="cchip" style={{ background: css(shownColor(a) || [0.5, 0.5, 0.5]) }} />
                 <span className="cm-main">
-                  <span className="cm-top"><b>{markupName(a)}</b>{group !== 'page' && <span className="faint"> · p.{pageOf(a)}</span>}{a.locked && <Ico n="lock" size={12} />}{a.state && <span className={'badge st-' + a.state.toLowerCase()}>{a.state}</span>}</span>
+                  <span className="cm-top"><b>{markupName(a)}</b>{group !== 'page' && <span className="faint"> · {t('p.{n}', { n: pageOf(a) })}</span>}{a.locked && <Ico n="lock" size={12} />}{a.state && <span className={'badge st-' + a.state.toLowerCase()}>{a.state}</span>}</span>
                   {a.contents && <span className="cm-text" dir="auto">{a.contents}</span>}
-                  <span className="faint">{a.author}{a.modified ? ' · ' + new Date(a.modified).toLocaleDateString('en-GB') : ''}{replies.get(a.id)?.length ? ` · ${replies.get(a.id)!.length} repl${replies.get(a.id)!.length > 1 ? 'ies' : 'y'}` : ''}</span>
+                  <span className="faint">{iso(a.author)}{a.modified ? ' · ' + fmtDate(new Date(a.modified)) : ''}{replies.get(a.id)?.length ? ' · ' + tn(replies.get(a.id)!.length, '{n} reply', '{n} replies') : ''}</span>
                 </span>
               </button>
             ))}
@@ -1193,22 +1208,22 @@ img { max-width: 50mm; max-height: 38mm; border: 1px solid #ddd; display: block;
         ))}
       </div>
       <div className="cm-foot">
-        <span className="faint">{making || `${list.length} of ${items.filter((a) => a.irt == null).length}`}</span>
-        <button className="btn sm" onClick={() => void exportXlsx().catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} disabled={!list.length || !!making} title="The list as shown, as an Excel sheet (a clarification log)"><Ico n="excel" size={14} /> Excel</button>
-        <button className="btn sm" onClick={() => void exportPdf().catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} disabled={!list.length || !!making} title="The list as shown, as a PDF with a picture of each markup"><Ico n="file" size={14} /> PDF</button>
+        <span className="faint">{making || t('{n} of {total}', { n: list.length, total: items.filter((a) => a.irt == null).length })}</span>
+        <button className="btn sm" onClick={() => void exportXlsx().catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} disabled={!list.length || !!making} title={t('The list as shown, as an Excel sheet (a clarification log)')}><Ico n="excel" size={14} /> Excel</button>
+        <button className="btn sm" onClick={() => void exportPdf().catch((er) => p.toast(String((er as Error)?.message || er), 'err'))} disabled={!list.length || !!making} title={t('The list as shown, as a PDF with a picture of each markup')}><Ico n="file" size={14} /> PDF</button>
       </div>
     </div>
   );
 }
 
 export function colorName(c: number[] | null | undefined): string {
-  if (!c) return 'No colour';
+  if (!c) return t('No colour');
   const [r, g, b] = c;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-  if (mx - mn < 0.12) return mx > 0.85 ? 'White' : mx < 0.2 ? 'Black' : 'Grey';
+  if (mx - mn < 0.12) return mx > 0.85 ? t('White') : mx < 0.2 ? t('Black') : t('Grey');
   const h = (mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) * 60;
   const hh = (h + 360) % 360;
-  return hh < 15 || hh >= 340 ? 'Red' : hh < 40 ? 'Orange' : hh < 70 ? 'Yellow' : hh < 165 ? 'Green' : hh < 200 ? 'Teal' : hh < 255 ? 'Blue' : hh < 300 ? 'Purple' : 'Pink';
+  return hh < 15 || hh >= 340 ? t('Red') : hh < 40 ? t('Orange') : hh < 70 ? t('Yellow') : hh < 165 ? t('Green') : hh < 200 ? t('Teal') : hh < 255 ? t('Blue') : hh < 300 ? t('Purple') : t('Pink');
 }
 
 // ---------------------------------------------------------------- search
@@ -1292,6 +1307,8 @@ function Search(p: Props) {
   const [pw, setPw] = useState<PickWhich>('all');
   const [prange, setPrange] = useState('');
   const only = pw === 'all' ? undefined : pickPages({ which: pw, range: prange, subset: 'all', n: doc.pages.length, current: p.page ?? 0, selected: [] });
+  // (a part of the typed pages that can't be used: named under the box, Find waits - D6)
+  const listBad = pw === 'range' && !!rangeNote(prange, doc.pages.length);
   const [searched, setSearched] = useState<{ n: number; label: string } | null>(null);
   const [snips, setSnips] = useState<Record<number, string>>({});
   const [, tick] = useState(0);
@@ -1304,6 +1321,7 @@ function Search(p: Props) {
 
   // ---- this file
   const go = async () => {
+    if (listBad) return;
     const id = ++run.current;
     last.current = q + '\u0000' + mc + ww + '\u0000' + pw + prange;
     p.setHits([]);
@@ -1344,9 +1362,9 @@ function Search(p: Props) {
       if (stopped() || total >= HIT_CAP) break;
       const f: FileHits = { id: d.id, name: d.name, hits: [], snips: {}, rev: d.baseRev, done: false };
       across.files.push(f);
-      across.at = `${d.name} (${k + 1} of ${docs.length})`;
+      across.at = t('{name} ({k} of {n})', { name: d.name, k: k + 1, n: docs.length });
       across.emit();
-      const all = await searchDoc(d, q, mc, ww, HIT_CAP - total, (list, pagesDone) => { f.hits = [...list]; across.at = `${d.name} (${k + 1} of ${docs.length}) – page ${pagesDone} of ${d.pages.length}`; across.emit(); }, stopped);
+      const all = await searchDoc(d, q, mc, ww, HIT_CAP - total, (list, pagesDone) => { f.hits = [...list]; across.at = t('{name} ({k} of {n}) – page {page} of {pages}', { name: d.name, k: k + 1, n: docs.length, page: pagesDone, pages: d.pages.length }); across.emit(); }, stopped);
       f.hits = all;
       f.done = true;
       if (stopped()) f.cut = true;
@@ -1376,8 +1394,8 @@ function Search(p: Props) {
   const pickAcross = (f: FileHits, i: number) => {
     across.cur = { id: f.id, i };
     const d = p.docs.find((x) => x.id === f.id);
-    if (!d) { p.toast(`${f.name} is no longer open.`, 'info'); return; }
-    if (d.baseRev !== f.rev) p.toast(`${f.name} has changed since the search – Find again for fresh results.`, 'info');
+    if (!d) { p.toast(t('{name} is no longer open.', { name: f.name }), 'info'); return; }
+    if (d.baseRev !== f.rev) p.toast(t('{name} has changed since the search – Find again for fresh results.', { name: f.name }), 'info');
     if (d.id === doc.id) { p.setHits(f.hits); p.setHitIndex(i); across.emit(); return; }
     across.pending = { id: f.id, i, tries: 0 };
     p.A.showDoc(f.id);
@@ -1431,28 +1449,28 @@ function Search(p: Props) {
   return (
     <div className="side-body col">
       <div className="cm-tools">
-        <input className="input sm search-in" placeholder={scope === 'all' ? `Find in all ${docs.length} open files…` : 'Find in this file…'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={enter} autoFocus />
+        <input className="input sm search-in" placeholder={scope === 'all' ? tn(docs.length, 'Find in all {n} open files…', 'Find in all {n} open files…') : t('Find in this file…')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={enter} autoFocus />
         <div className="seg sm scope">
-          <button className={scope === 'file' ? 'on' : ''} onClick={() => setScope('file')}>This file</button>
-          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')} title="Every file open in this window, one after another">All open files ({docs.length})</button>
+          <button className={scope === 'file' ? 'on' : ''} onClick={() => setScope('file')}>{t('This file')}</button>
+          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')} title={t('Every file open in this window, one after another')}>{t('All open files ({n})', { n: docs.length })}</button>
         </div>
         <div className="cm-row">
-          <label className="check sm"><input type="checkbox" checked={mc} onChange={(e) => setMc(e.target.checked)} /> Match case</label>
-          <label className="check sm"><input type="checkbox" checked={ww} onChange={(e) => setWw(e.target.checked)} /> Whole words</label>
+          <label className="check sm"><input type="checkbox" checked={mc} onChange={(e) => setMc(e.target.checked)} /> {t('Match case')}</label>
+          <label className="check sm"><input type="checkbox" checked={ww} onChange={(e) => setWw(e.target.checked)} /> {t('Whole words')}</label>
           {scope === 'all' && across.running
-            ? <button className="btn sm" onClick={() => { across.stop = true; across.running = false; across.emit(); }}>Stop</button>
-            : <button className="btn sm primary" onClick={() => void (scope === 'all' ? goAll() : go()).catch((er) => p.toast(String((er as Error)?.message || er), 'err'))}>Find</button>}
+            ? <button className="btn sm" onClick={() => { across.stop = true; across.running = false; across.emit(); }}>{t('Stop')}</button>
+            : <button className="btn sm primary" disabled={scope === 'file' && listBad} onClick={() => void (scope === 'all' ? goAll() : go()).catch((er) => p.toast(String((er as Error)?.message || er), 'err'))}>{t('Find')}</button>}
         </div>
         {scope === 'file' && (
           <div className="search-pages">
             <PagePick which={pw} onWhich={setPw} range={prange} onRange={setPrange} subset="all" onSubset={() => {}} noSubset
-              n={doc.pages.length} current={p.page ?? 0} selectedCount={0} rangeLabel="Pages…" />
+              n={doc.pages.length} current={p.page ?? 0} selectedCount={0} rangeLabel={t('Pages…')} />
           </div>
         )}
         {scope === 'file'
-          ? <div className="faint">{running ? `Searching… page ${done} of ${searched ? searched.n : doc.pages.length}` : done !== null ? `${p.hits.length} found${searched ? ` in ${searched.n === 1 ? 'page' : 'pages'} ${searched.label}` : ''}${p.hits.length >= HIT_CAP ? ' (first 5000)' : ''} · Enter / F3 = next` : 'Scanned pages without text: run OCR first.'}</div>
-          : <div className="faint">{across.running ? `Searching ${across.at}…` : across.files.length ? `${totalAll} found in ${shownFiles.filter((f) => f.hits.length).length} of ${shownFiles.length} files${totalAll >= HIT_CAP ? ' (first 5000)' : ''}${across.stop ? ' – stopped' : ''} · Enter = next` : 'Searches every open file. Scanned pages without text: run OCR first.'}
-            {shownFiles.filter((f) => f.hits.length).length > 1 && <> · <button className="link sm" onClick={() => setFolded(folded.size ? new Set() : new Set(shownFiles.map((f) => f.id)))}>{folded.size ? 'Open all' : 'Fold all'}</button></>}</div>}
+          ? <div className="faint">{running ? t('Searching… page {done} of {total}', { done, total: searched ? searched.n : doc.pages.length }) : done !== null ? (searched ? tn(searched.n, '{found} found in page {label}', '{found} found in pages {label}', { found: p.hits.length, label: searched.label }) : t('{found} found', { found: p.hits.length })) + (p.hits.length >= HIT_CAP ? ' ' + t('(first 5000)') : '') + ' · ' + t('Enter / F3 = next') : t('Scanned pages without text: run OCR first.')}</div>
+          : <div className="faint">{across.running ? t('Searching {at}…', { at: across.at }) : across.files.length ? tn(shownFiles.length, '{found} found in {a} of {n} files', '{found} found in {a} of {n} files', { found: totalAll, a: shownFiles.filter((f) => f.hits.length).length }) + (totalAll >= HIT_CAP ? ' ' + t('(first 5000)') : '') + (across.stop ? ' ' + t('– stopped') : '') + ' · ' + t('Enter = next') : t('Searches every open file. Scanned pages without text: run OCR first.')}
+            {shownFiles.filter((f) => f.hits.length).length > 1 && <> · <button className="link sm" onClick={() => setFolded(folded.size ? new Set() : new Set(shownFiles.map((f) => f.id)))}>{folded.size ? t('Open all') : t('Fold all')}</button></>}</div>}
       </div>
       {scope === 'file' ? (
         // every hit is listed (the search stops at about 5,000): only the first 2,000 were, while
@@ -1471,7 +1489,7 @@ function Search(p: Props) {
             const fc = FILE_COLOURS[shownFiles.indexOf(f) % FILE_COLOURS.length];
             return (
               <div key={f.id} className="sf-group" style={{ '--fc': fc } as React.CSSProperties}>
-                <button className={'sf-head' + (f.id === doc.id ? ' cur' : '')} onClick={() => setFolded((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })} title={`${d.path || f.name}\n${f.hits.length} ${f.hits.length === 1 ? 'hit' : 'hits'} on ${nPages} ${nPages === 1 ? 'page' : 'pages'} – click to ${fold ? 'show them' : 'fold'}`}>
+                <button className={'sf-head' + (f.id === doc.id ? ' cur' : '')} onClick={() => setFolded((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })} title={(d.path || f.name) + '\n' + (fold ? t('{hits} on {pages} – click to show them', { hits: tn(f.hits.length, '{n} hit', '{n} hits'), pages: tn(nPages, '{n} page', '{n} pages') }) : t('{hits} on {pages} – click to fold', { hits: tn(f.hits.length, '{n} hit', '{n} hits'), pages: tn(nPages, '{n} page', '{n} pages') }))}>
                   <Ico n={fold ? 'chevr' : 'chev'} size={12} /><Ico n="file" size={13} />
                   <span className="sf-name">{f.name}</span>
                   <span className="sf-n">{f.hits.length}{f.done && !f.cut ? '' : '…'}</span>
@@ -1483,9 +1501,9 @@ function Search(p: Props) {
             );
           })}
           {shownFiles.some((f) => f.done && !f.cut && !f.hits.length) && (
-            <div className="sf-none">Not found in: {shownFiles.filter((f) => f.done && !f.cut && !f.hits.length).map((f) => f.name).join(', ')}</div>
+            <div className="sf-none">{t('Not found in: {names}', { names: shownFiles.filter((f) => f.done && !f.cut && !f.hits.length).map((f) => f.name).join(', ') })}</div>
           )}
-          {shownFiles.some((f) => f.cut) && <div className="sf-none">Stopped while searching {shownFiles.filter((f) => f.cut).map((f) => f.name).join(', ')} – not all of it was searched.</div>}
+          {shownFiles.some((f) => f.cut) && <div className="sf-none">{t('Stopped while searching {names} – not all of it was searched.', { names: shownFiles.filter((f) => f.cut).map((f) => f.name).join(', ') })}</div>}
         </div>
       )}
     </div>
@@ -1500,7 +1518,7 @@ const FILE_COLOURS = ['#2f6fb5', '#c0782a', '#3b8a4f', '#8a4fb0', '#b8434f', '#2
  *  the left (left out for more hits on the same page), the words around it on the right */
 const HitRow = memo(function HitRow({ i, on, label, snip, pick, same, file }: { i: number; on: boolean; label: string; snip: string; pick(i: number): void; same?: boolean; file?: string }) {
   return (
-    <button className={'cm-item hitrow' + (on ? ' on' : '') + (same ? ' same' : '')} onClick={() => pick(i)} title={(file ? file + ' – ' : '') + 'page ' + label}>
+    <button className={'cm-item hitrow' + (on ? ' on' : '') + (same ? ' same' : '')} onClick={() => pick(i)} title={file ? t('{file} – page {label}', { file, label }) : t('page {label}', { label })}>
       <span className="hr-page">{same ? '' : label}</span>
       <span className="cm-text" dir="auto">{snipView(snip)}</span>
     </button>

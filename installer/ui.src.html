@@ -16,7 +16,15 @@
   --brand-gradient: linear-gradient(100deg, #f8e189 0%, #d6af67 35%, #b07741 70%, #924a22 100%);
   --font-ui: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
   --font-brand: 'Bahnschrift', 'Segoe UI', sans-serif;
+  --lab: 104px;
 }
+/* languages (the setup uses Windows' own fonts - Inter in the page is Latin only): Malayalam in Nirmala UI
+   and a little more air between its lines; Arabic in Segoe UI; wider label column where the words are longer */
+html[lang=ar] { --font-ui: 'Inter Variable', 'Segoe UI', 'Tahoma', sans-serif; --font-brand: 'Segoe UI', 'Tahoma', sans-serif; --lab: 112px; }
+html[lang=ml] { --font-ui: 'Inter Variable', 'Nirmala UI', 'Segoe UI', sans-serif; --font-brand: 'Nirmala UI', 'Segoe UI', sans-serif; --lab: 118px; }
+html[lang=ml] body { line-height: 1.6; }
+html[lang=ml] h1 { line-height: 1.4; }
+html[lang=ru] { --lab: 132px; }
 @media (prefers-color-scheme: dark) {
   :root {
     --frame: #020d0c; --frame-2: #0c2423; --frame-text: #dce8e6; --frame-dim: #7f9b97;
@@ -33,14 +41,14 @@ body { font: 13.5px/1.5 var(--font-ui); color: var(--text); background: var(--pa
 button, input { font: inherit; color: inherit; }
 
 /* ---------- title band (drag to move) ---------- */
-header { flex: none; height: 64px; background: var(--frame); display: flex; align-items: center; gap: 12px; padding: 0 8px 0 20px; position: relative; }
+header { flex: none; height: 64px; background: var(--frame); display: flex; align-items: center; gap: 12px; padding: 0; padding-inline: 20px 8px; position: relative; }
 header::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--brand-gradient); }
 header img { width: 38px; height: 30px; display: block; }
-.word { font-family: var(--font-brand); font-size: 22px; letter-spacing: 0.01em; color: var(--frame-text); white-space: nowrap; }
+.word { font-family: 'Bahnschrift', 'Segoe UI', sans-serif; font-size: 22px; letter-spacing: 0.01em; color: var(--frame-text); white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
 .word b { font-weight: 600; background: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ver:empty { display: none; }
-.ver { margin-left: 2px; font-size: 11.5px; color: var(--frame-dim); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 1px 8px; letter-spacing: 0.02em; }
-.wbtns { margin-left: auto; display: flex; gap: 2px; align-self: flex-start; margin-top: 8px; }
+.ver { margin-inline-start: 2px; font-size: 11.5px; color: var(--frame-dim); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 1px 8px; letter-spacing: 0.02em; direction: ltr; unicode-bidi: isolate; }
+.wbtns { margin-inline-start: auto; display: flex; gap: 2px; align-self: flex-start; margin-top: 8px; }
 .wbtn { width: 34px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--frame-dim); display: grid; place-items: center; cursor: pointer; }
 .wbtn:hover { background: var(--frame-2); color: var(--frame-text); }
 .wbtn.x:hover { background: #c42b1c; color: #fff; }
@@ -51,6 +59,9 @@ main { flex: 1; min-height: 0; position: relative; }
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 26px 30px 20px; opacity: 0; transform: translateX(14px); pointer-events: none; transition: opacity 0.16s ease, transform 0.18s ease; }
 .view.on { opacity: 1; transform: none; pointer-events: auto; }
 .view.back { transform: translateX(-14px); }
+html[dir=rtl] .view { transform: translateX(-14px); }
+html[dir=rtl] .view.on { transform: none; }
+html[dir=rtl] .view.back { transform: translateX(14px); }
 h1 { margin: 0 0 6px; font-family: var(--font-brand); font-weight: 600; font-size: 25px; letter-spacing: 0.005em; line-height: 1.2; }
 p { margin: 0; color: var(--text-2); }
 .lead { font-size: 14px; max-width: 470px; }
@@ -80,10 +91,10 @@ p { margin: 0; color: var(--text-2); }
 .row .v { color: var(--text-3); font-size: 12.5px; word-break: break-all; }
 
 /* options */
-.form { display: grid; grid-template-columns: 104px 1fr; gap: 11px 14px; align-items: center; margin-top: 12px; }
+.form { display: grid; grid-template-columns: var(--lab) 1fr; gap: 11px 14px; align-items: center; margin-top: 12px; }
 .form .lab { color: var(--text-2); font-weight: 550; }
 .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 9px; padding: 2px; gap: 2px; background: var(--surface-2); }
-.seg button { border: 0; background: transparent; border-radius: 7px; padding: 5px 12px; cursor: pointer; color: var(--text-2); text-align: left; line-height: 1.25; }
+.seg button { border: 0; background: transparent; border-radius: 7px; padding: 5px 12px; cursor: pointer; color: var(--text-2); text-align: start; line-height: 1.25; }
 .seg button small { display: block; font-size: 11px; color: var(--text-3); }
 .seg button.on { background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgba(9,48,47,0.12), 0 0 0 1px var(--border); font-weight: 600; }
 .seg button.on small { color: var(--accent-strong); font-weight: 500; }
@@ -100,11 +111,11 @@ p { margin: 0; color: var(--text-2); }
 
 /* progress */
 .bar { height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 26px; position: relative; }
-.bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--brand-gradient); transition: width 0.25s ease; }
+.bar i { position: absolute; inset-block: 0; inset-inline: 0 auto; width: 0; border-radius: inherit; background: var(--brand-gradient); transition: width 0.25s ease; }
 .bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent); animation: shine 1.4s linear infinite; }
 @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .pstat { display: flex; justify-content: space-between; margin-top: 10px; color: var(--text-3); font-size: 12.5px; }
-.pstat b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pstat b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 
 /* result */
 .badge { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 14px; }
@@ -113,7 +124,7 @@ p { margin: 0; color: var(--text-2); }
 .badge svg { width: 28px; height: 28px; }
 .note { margin-top: 18px; display: flex; gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--surface-2); }
 .note p { flex: 1; font-size: 12.5px; }
-.errbox { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: 12.5px; max-height: 96px; overflow: auto; user-select: text; word-break: break-word; }
+.errbox { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); font-size: 12.5px; max-height: 96px; overflow: auto; user-select: text; word-break: break-word; unicode-bidi: plaintext; }
 .hidden { display: none !important; }
 </style>
 </head>
@@ -152,14 +163,14 @@ p { margin: 0; color: var(--text-2); }
         <button data-v="machine">Everyone on this PC<small>Asks for admin rights</small></button>
       </div>
       <span class="lab">Folder</span>
-      <div class="field"><input id="o-dir" spellcheck="false"><button class="btn sm" id="o-dirb">Browse…</button></div>
+      <div class="field"><input id="o-dir" spellcheck="false" dir="auto"><button class="btn sm" id="o-dirb">Browse…</button></div>
       <span class="lab">Also</span>
       <div class="checks">
         <label class="chk"><input type="checkbox" id="o-desk">Desktop shortcut</label>
         <label class="chk"><input type="checkbox" id="o-open">Open PDFs with PDF Editor</label>
       </div>
       <span class="lab">Updates from</span>
-      <div class="field"><input id="o-src" spellcheck="false" placeholder="No automatic updates"><button class="btn sm hidden" id="o-srcd" title="The download page this app comes from">Default</button><button class="btn sm" id="o-srcb">Browse…</button></div>
+      <div class="field"><input id="o-src" spellcheck="false" dir="auto" placeholder="No automatic updates"><button class="btn sm hidden" id="o-srcd" title="The download page this app comes from">Default</button><button class="btn sm" id="o-srcb">Browse…</button></div>
       <span class="hint">Where new versions are published (a shared folder or a web address). Empty: no automatic updates.</span>
     </div>
     <div class="err" id="o-err"></div>
@@ -231,6 +242,36 @@ p { margin: 0; color: var(--text-2); }
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
+// ---- language: the texts of every language (installer/i18n.json, put in here by build.py; English is the
+// text itself). The host says which one (state.lang); Arabic is right to left.
+const I18N = {{I18N}};
+let L = 'en';
+const RTL = { ar: true };
+const iso = (s) => (RTL[L] ? '⁨' + s + '⁩' : String(s)); // a path or number keeps its order in right-to-left text
+function T(text, v) {
+  const s = (L !== 'en' && I18N[L] && I18N[L][text]) || text;
+  return s.replace(/\{(\w+)\}/g, (_m, k) => (v && v[k] != null ? iso(v[k]) : ''));
+}
+// the texts written in the markup: found by their English words
+function applyLang() {
+  const root = document.documentElement;
+  root.lang = L;
+  root.dir = RTL[L] ? 'rtl' : 'ltr';
+  const d = I18N[L];
+  if (L === 'en' || !d) return;
+  document.title = T(document.title);
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentNode.tagName !== 'SCRIPT') nodes.push(n);
+  for (const n of nodes) {
+    const s = n.nodeValue.trim();
+    if (s && d[s]) n.nodeValue = n.nodeValue.replace(s, () => d[s]);
+  }
+  document.querySelectorAll('[title],[placeholder]').forEach((el) => ['title', 'placeholder'].forEach((a) => {
+    const s = el.getAttribute(a);
+    if (s && d[s]) el.setAttribute(a, d[s]);
+  }));
+}
 const RPC = { n: 1, p: {} };
 function send(o) {
   const s = JSON.stringify(o);
@@ -267,13 +308,12 @@ function setBusy(b) { busy = b; $('bx').disabled = b; }
 
 function summary() {
   const rows = [];
-  const scope = O.scope === 'machine' ? ['Everyone on this PC', 'Asks for admin rights once'] : ['Just for you', 'No admin rights needed'];
-  rows.push([O.scope === 'machine' ? ICON.pc : ICON.user, scope[0], (scope[1] ? scope[1] + ' · ' : '') + O.dir]);
-  const sc = ['Start menu'];
-  if (O.desktop) sc.push('desktop');
-  rows.push([ICON.links, 'Shortcuts: ' + sc.join(' and '), O.openWith ? 'Listed in "Open with" for PDF files' : 'Not linked to PDF files']);
+  const scope = O.scope === 'machine' ? [T('Everyone on this PC'), T('Asks for admin rights once')] : [T('Just for you'), T('No admin rights needed')];
+  rows.push([O.scope === 'machine' ? ICON.pc : ICON.user, scope[0], (scope[1] ? scope[1] + ' · ' : '') + iso(O.dir)]);
+  const sc = O.desktop ? T('Shortcuts: Start menu and desktop') : T('Shortcuts: Start menu');
+  rows.push([ICON.links, sc, O.openWith ? T('Listed in "Open with" for PDF files') : T('Not linked to PDF files')]);
   const web = /^https?:\/\//i.test(O.source || '');
-  rows.push([ICON.upd, !O.source ? 'No automatic updates' : web ? 'Updates from the download page' : 'Updates from the shared folder', O.source || 'Choose a folder under Options to get new versions automatically']);
+  rows.push([ICON.upd, !O.source ? T('No automatic updates') : web ? T('Updates from the download page') : T('Updates from the shared folder'), O.source ? iso(O.source) : T('Choose a folder under Options to get new versions automatically')]);
   $('w-card').innerHTML = rows.map((r) => '<div class="row">' + r[0] + '<div class="t"><div class="k">' + esc(r[1]) + '</div><div class="v">' + esc(r[2]) + '</div></div></div>').join('');
 }
 
@@ -281,18 +321,18 @@ function welcome() {
   const ex = S.existing;
   $('w-open2').classList.add('hidden');
   if (ex && ex.version === S.version) {
-    $('w-title').textContent = 'PDF Editor ' + S.version + ' is installed';
-    $('w-lead').textContent = 'You can install it again over the same copy (your settings stay), or just open it.';
-    $('w-go').textContent = 'Reinstall';
+    $('w-title').textContent = T('PDF Editor {version} is installed', { version: S.version });
+    $('w-lead').textContent = T('You can install it again over the same copy (your settings stay), or just open it.');
+    $('w-go').textContent = T('Reinstall');
     $('w-open2').classList.remove('hidden');
     what = 'reinstall';
   } else if (ex) {
-    $('w-title').textContent = 'Update PDF Editor';
-    $('w-lead').textContent = 'Version ' + ex.version + ' is on this PC. This replaces it with ' + S.version + '. Your settings, recent files and AI keys stay.';
-    $('w-go').textContent = 'Update';
+    $('w-title').textContent = T('Update PDF Editor');
+    $('w-lead').textContent = T('Version {old} is on this PC. This replaces it with {new}. Your settings, recent files and AI keys stay.', { old: ex.version, new: S.version });
+    $('w-go').textContent = T('Update');
     what = 'update';
   } else {
-    $('w-go').textContent = 'Install';
+    $('w-go').textContent = T('Install');
     what = 'install';
   }
   $('o-go').textContent = $('w-go').textContent;
@@ -309,7 +349,7 @@ function fillOptions() {
   const locked = !!S.existing;
   $('o-dir').disabled = locked; $('o-dirb').disabled = locked;
   document.querySelectorAll('#o-scope button').forEach((b) => (b.disabled = locked));
-  $('o-err').textContent = locked ? 'Installed in this folder. To move it, remove PDF Editor first.' : '';
+  $('o-err').textContent = locked ? T('Installed in this folder. To move it, remove PDF Editor first.') : '';
   $('o-err').style.color = locked ? 'var(--text-3)' : '';
 }
 function readOptions() {
@@ -325,8 +365,8 @@ async function go() {
   const msg = await host('check', O.scope, O.dir);
   if (msg) { show('options'); fillOptions(); $('o-err').style.color = ''; $('o-err').textContent = msg; return; }
   setBusy(true);
-  $('k-title').textContent = what === 'update' ? 'Updating PDF Editor…' : 'Installing PDF Editor…';
-  $('k-lead').textContent = O.scope === 'machine' ? 'Windows may ask for admin rights.' : 'Copying the app to your PC.';
+  $('k-title').textContent = what === 'update' ? T('Updating PDF Editor…') : T('Installing PDF Editor…');
+  $('k-lead').textContent = O.scope === 'machine' ? T('Windows may ask for admin rights.') : T('Copying the app to your PC.');
   progress({ pct: 0, stage: 'Starting' });
   show('work');
   await host('install', O);
@@ -335,36 +375,36 @@ function progress(p) {
   const pct = Math.max(0, Math.min(100, Math.round(p.pct * 100)));
   $('k-bar').style.width = pct + '%';
   $('k-pct').textContent = pct + '%';
-  $('k-stage').textContent = p.stage || '';
+  $('k-stage').textContent = p.stage ? T(p.stage) : ''; // (the stage comes from the host in English)
 }
 on.progress = progress;
 on.done = (r) => {
   setBusy(false);
   if (S.mode === 'uninstall') {
     if (r.ok) {
-      $('d-title').textContent = 'PDF Editor has been removed';
-      $('d-lead').textContent = 'Thanks for using it.';
+      $('d-title').textContent = T('PDF Editor has been removed');
+      $('d-lead').textContent = T('Thanks for using it.');
       $('d-open').classList.add('hidden');
       $('d-def').classList.add('hidden');
       show('done');
-    } else fail('Couldn\'t remove PDF Editor', r);
+    } else fail(T('Couldn\'t remove PDF Editor'), r);
     return;
   }
   if (r.ok) {
-    $('d-title').textContent = what === 'update' ? 'PDF Editor is up to date' : 'PDF Editor is ready';
-    $('d-lead').textContent = 'Find it in the Start menu' + (O.desktop ? ' and on your desktop.' : '.');
+    $('d-title').textContent = what === 'update' ? T('PDF Editor is up to date') : T('PDF Editor is ready');
+    $('d-lead').textContent = O.desktop ? T('Find it in the Start menu and on your desktop.') : T('Find it in the Start menu.');
     $('d-def').classList.toggle('hidden', !O.openWith);
     show('done');
-  } else fail(what === 'update' ? 'Couldn\'t update' : 'Couldn\'t install', r);
+  } else fail(what === 'update' ? T('Couldn\'t update') : T('Couldn\'t install'), r);
 };
 function fail(title, r) {
   $('f-title').textContent = title;
   if (r.running) {
-    $('f-lead').textContent = 'PDF Editor is open. Close it (save your work first), then try again.';
+    $('f-lead').textContent = T('PDF Editor is open. Close it (save your work first), then try again.');
     $('f-err').classList.add('hidden');
   } else {
-    $('f-lead').textContent = 'Nothing was changed. The reason:';
-    $('f-err').textContent = r.err || 'Unknown error';
+    $('f-lead').textContent = T('Nothing was changed. The reason:');
+    $('f-err').textContent = r.err || T('Unknown error');
     $('f-err').classList.remove('hidden');
   }
   show('fail');
@@ -398,8 +438,8 @@ $('r-cancel').onclick = () => post('close');
 $('r-go').onclick = async () => {
   if (busy) return;
   setBusy(true);
-  $('k-title').textContent = 'Removing PDF Editor…';
-  $('k-lead').textContent = S.existing.scope === 'machine' ? 'Windows may ask for admin rights.' : 'Removing the app from your PC.';
+  $('k-title').textContent = T('Removing PDF Editor…');
+  $('k-lead').textContent = S.existing.scope === 'machine' ? T('Windows may ask for admin rights.') : T('Removing the app from your PC.');
   progress({ pct: 0, stage: 'Starting' });
   show('work');
   await host('uninstall', $('r-data').checked);
@@ -419,9 +459,11 @@ document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')
 (async () => {
   S = await host('init');
   O = Object.assign({}, S.opts || {});
+  L = I18N[S.lang] ? S.lang : 'en';
+  applyLang();
   $('ver').textContent = S.version ? 'v' + S.version : '';
   if (S.mode === 'uninstall') {
-    $('r-lead').textContent = 'This removes PDF Editor' + (S.version ? ' ' + S.version : '') + ' from this PC. Your PDF files aren\'t touched.';
+    $('r-lead').textContent = S.version ? T('This removes PDF Editor {version} from this PC. Your PDF files aren\'t touched.', { version: S.version }) : T('This removes PDF Editor from this PC. Your PDF files aren\'t touched.');
     $('r-dir').textContent = S.existing.dir;
     show('remove');
   } else {

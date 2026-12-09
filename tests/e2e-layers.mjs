@@ -93,7 +93,7 @@ try {
   // 1. the list: file's order, nested one indented, locked one with a lock and no tick
   const names = await win.locator('.ly-row .ly-name').allTextContents();
   ok(JSON.stringify(names) === '["Walls","Grid","Furniture","Notes"]', 'layers in the file\'s own order: ' + names.join(', '));
-  const pad = await win.locator('.ly-row').evaluateAll((l) => l.map((x) => parseInt(x.style.paddingLeft)));
+  const pad = await win.locator('.ly-row').evaluateAll((l) => l.map((x) => parseInt(getComputedStyle(x).paddingInlineStart)));
   ok(pad[1] > pad[0] && pad[2] === pad[0], 'Grid is indented under Walls: ' + pad.join(','));
   ok(await row('Notes').locator('.ly-lock').count() === 1 && await row('Notes').locator('input').count() === 0, 'the locked layer shows a lock and has no tick');
   const ticks = await win.locator('.ly-row input').evaluateAll((l) => l.map((x) => x.checked));

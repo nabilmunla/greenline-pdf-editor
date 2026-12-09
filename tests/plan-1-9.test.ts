@@ -40,8 +40,8 @@ test('1.9 (a): original left as a hidden .old file is reported with where it is,
     };
     const oldFiles: string[] = [];
     const logs: string[] = [];
-    const commitFile = new Function('path', 'os', 'fs', 'fsp', 'APP', 'backup', 'log', 'retrying', 'overwriteInPlace', 'oldFiles', 'cleanOld', 'sweepStaging', code)(
-      path, { tmpdir: () => root }, fs, fsp2, 'PDF Editor', async () => '', (l: string) => logs.push(l), (f: () => unknown) => f(), async () => {}, oldFiles, () => {}, () => {}) as (src: string, file: string, keepBackup: boolean) => Promise<unknown>;
+    const commitFile = new Function('path', 'os', 'fs', 'fsp', 'APP', 'backup', 'log', 'retrying', 'overwriteInPlace', 'oldFiles', 'cleanOld', 'sweepStaging', 'i18n', code)(
+      path, { tmpdir: () => root }, fs, fsp2, 'PDF Editor', async () => '', (l: string) => logs.push(l), (f: () => unknown) => f(), async () => {}, oldFiles, () => {}, () => {}, { t: (s: string, v?: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_m: string, k: string) => String(v?.[k] ?? '')), tn: (n: number, a: string, b: string, v?: Record<string, unknown>) => (n === 1 ? a : b).replace(/\{(\w+)\}/g, (_m: string, k: string) => String(({ ...v, n } as Record<string, unknown>)[k] ?? '')) }) as (src: string, file: string, keepBackup: boolean) => Promise<unknown>;
     const work = path.join(root, 'PDF Editor', 'work', 'job'); mkdirSync(work, { recursive: true });
     const src = path.join(work, 'out.pdf'); writeFileSync(src, 'NEW');
     await assert.rejects(() => commitFile(src, file, false), (e: Error & { code?: string }) => {

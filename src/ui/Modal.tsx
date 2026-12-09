@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -63,7 +64,7 @@ export function Modal({ title, sub, onClose, children, wide, actions, className,
     <div className={'scrim' + (see ? ' see' : '')} onPointerDown={(e) => { if (e.target === e.currentTarget && !see) onClose(); }}>
       <div ref={box} tabIndex={-1} className={'modal' + (wide === 'xl' ? ' xl' : wide ? ' wide' : '') + (className ? ' ' + className : '')} role="dialog" aria-modal="true" aria-label={title}
         style={off[0] || off[1] ? { transform: `translate(${off[0]}px, ${off[1]}px)` } : undefined}>
-        <h2 className="mgrab" title="Drag to move this window" onPointerDown={grab} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setOff([0, 0])}>{title}</h2>
+        <h2 className="mgrab" title={t('Drag to move this window')} onPointerDown={grab} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setOff([0, 0])}>{title}</h2>
         {sub && <p className="sub">{sub}</p>}
         {children}
         {actions && <div className="actions">{actions}</div>}

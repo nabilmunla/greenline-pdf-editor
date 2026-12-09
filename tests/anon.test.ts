@@ -23,6 +23,19 @@ test('names and paths with spaces go whole; the app\'s own code locations stay',
   for (const t of ['\\\\srv\\Tenders 2026\\x y.pdf', '/home/john smith/a.pdf', 'unquoted C:\\Users\\John Smith\\Desktop\\a b.pdf']) assert.ok(!/smith|Tenders|a b/i.test(scrub(t, w)), t);
 });
 
+test('Arabic, Russian and Malayalam file names are taken out like Latin ones (PLAN-I18N B12)', () => {
+  const names = ['عقد توريد.pdf', 'جدول الكميات.pdf', 'Ведомость объёмов.pdf', 'Смета работ.pdf', 'പദ്ധതി രേഖ.pdf'];
+  for (const n of names) {
+    const stem = n.replace(/\.pdf$/, '');
+    for (const text of [`opened ${n}: 3 pages`, `ENOENT open "${n}"`, `save failed: EPERM 'C:\\Users\\jdoe\\Bids\\${n}' at x`, `/home/jdoe/${n} bad`, `line one\n${n} failed`]) {
+      const s = scrub(text, who);
+      assert.ok(!s.includes(stem) && !s.includes(n), n + ' left in: ' + s);
+    }
+    assert.ok(!scrub(`see ${stem} here`, { ...who, words: [n, stem] }).includes(stem), 'a recent file\'s name, from the list of known ones: ' + n);
+    assert.ok(!anonymize({ kind: 'problem', text: `it failed on "${n}" today` }, who).text.includes(stem), 'in the person\'s own words, in quotes: ' + n);
+  }
+});
+
 test('a report keeps only what is needed; the time to the hour; the person\'s words as typed', () => {
   const rep = { kind: 'problem', app: 'PDF Editor', version: '0.9.2', runtime: '44.10.2', windows: '10.0.22631', arch: 'x64', user: 'jdoe', pc: 'DESKTOP-7Q2X',
     memoryMB: { total: 16000, free: 4000 }, uptimeMin: 12, time: '2026-11-06T12:34:56.000Z', text: 'The ruler is upside down on page 3 (I am jdoe)', openFiles: 2,
@@ -57,4 +70,49 @@ test('Linux: the app\'s place goes, its code locations stay; files under /run/me
   assert.equal(scrub('at load (/opt/greenline-pdf-editor/resources/app/electron/main.cjs:12:5)', who), 'at load (<app>/electron/main.cjs:12:5)');
   assert.equal(scrub('at load (/tmp/.mount_GreenlAb12Cd/resources/app/electron/main.cjs:3:1)', who), 'at load (<app>/electron/main.cjs:3:1)');
   for (const t of ["ENOENT '/run/media/jdoe/USB Key/Tower B.pdf'", 'saved /opt/jobs/Falcon/x.pdf', "/media/jdoe/Disk/Bids/a.pdf"]) assert.ok(!/jdoe|Tower|Falcon|Bids/.test(scrub(t, who)), t + ' -> ' + scrub(t, who));
+});
+
+// A18 (PLAN-I18N 2.6): "Request a language" goes through Report a problem. Its first line is fixed
+// English ("Language request: <name>") and survives anonymising, so the receiver's list (first line
+// of the text) and a GitHub issue title read it; no log goes with it; the company build's file
+// carries request / language as fields.
+test('a language request: no log, the request as fields, the first line kept when anonymised', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const Module = require('node:module') as { _load: (name: string, ...rest: unknown[]) => unknown };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-lang-'));
+  const logF = path.join(dir, 'app.log');
+  fs.writeFileSync(logF, 'opened C:\\Users\\jdoe\\Tender\\Bid.pdf\nsecret log line\n');
+  const orig = Module._load;
+  Module._load = function (this: unknown, name: string, ...rest: unknown[]) { return name === 'electron' ? { app: { getPath: () => dir }, utilityProcess: {} } : orig.call(this, name, ...rest); };
+  let R: { problem(text: string, png: unknown, extra: unknown): Promise<unknown> };
+  try {
+    R = require('../electron/reports.cjs').create({ version: '0.15.0', readSettings: () => ({}), writeSettings() {}, log() {}, logFile: () => logF, source: () => '', appName: 'PDF Editor', send() {}, endpoint: '' });
+  } finally { Module._load = orig; }
+  await R.problem('Language request: Urdu\nFor the site team in Karachi.\n(interface: en)', null, { openFiles: 1, request: 'language', language: 'Urdu' });
+  const out = path.join(dir, 'reports-outbox');
+  const files = fs.readdirSync(out).filter((n) => n.endsWith('.json'));
+  assert.equal(files.length, 1);
+  const rep = JSON.parse(fs.readFileSync(path.join(out, files[0]), 'utf8'));
+  assert.ok(!rep.log, 'no log with a language request');
+  assert.equal(rep.request, 'language');
+  assert.equal(rep.language, 'Urdu');
+  const a = anonymize(rep, who);
+  assert.equal(String(a.text).split('\n')[0], 'Language request: Urdu');
+  assert.ok(!a.log && !('request' in a), 'anonymised: no log, unknown fields dropped');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+// A27: the public build's language-request form says exactly what anon.cjs keeps of a problem report
+test('the public build\'s language-request wording matches what is sent', async () => {
+  const { readFileSync } = await import('node:fs');
+  const rep = { kind: 'problem', app: 'PDF Editor', version: '0.15.0', runtime: '44', windows: '10.0', arch: 'x64', user: 'jdoe', pc: 'DESKTOP-7Q2X', memoryMB: { total: 8, free: 2 }, uptimeMin: 3, time: new Date().toISOString(), text: 'Language request: Urdu', openFiles: 0, request: 'language', language: 'Urdu' };
+  const kept = Object.keys(anonymize(rep, who)).sort();
+  assert.deepEqual(kept, ['app', 'arch', 'kind', 'memoryMB', 'openFiles', 'runtime', 'text', 'time', 'uptimeMin', 'version', 'windows']);
+  const src = readFileSync('src/ui/Dialogs.tsx', 'utf8');
+  const m = /PUBLIC_REQUEST_HINT = \(\) => t\('([^']+)'\)/.exec(src);
+  assert.ok(m, 'the public wording is in Dialogs.tsx');
+  const h = m![1];
+  for (const w of ['your words', 'app and Windows versions', 'memory', 'hour']) assert.ok(h.includes(w), 'says: ' + w);
+  for (const w of ['user name', 'PC name', 'log', 'picture']) if (h.includes(w)) assert.match(h, new RegExp('no ' + w), 'does not claim ' + w);
 });

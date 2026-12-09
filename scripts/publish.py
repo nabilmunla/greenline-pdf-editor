@@ -229,6 +229,15 @@ for v in sorted((v for v in ALL_NOTES if _vk(v) <= _vk(ver)), key=_vk, reverse=T
     n = ALL_NOTES[v]
     n = {k: xs for k, xs in n.items() if not k.startswith('Public: ')} if isinstance(n, dict) else {'': n}
     if n: history[v] = n
+# the notes in the other interface languages (from 0.15.0, PLAN-I18N A21): release-notes.<lang>.json,
+# the same shape; a copy running in that language shows them, a version they lack in English
+i18n_notes = {}
+for code in ('ar', 'ml', 'ru'):
+    lf = os.path.join(ROOT, f'release-notes.{code}.json')
+    if not os.path.isfile(lf): continue
+    L = json.load(open(lf, encoding='utf-8'))
+    h = {v: {k: xs for k, xs in L[v].items() if not k.startswith('Public: ')} for v in history if isinstance(L.get(v), dict)}
+    if h: i18n_notes[code] = {**({'groups': h[ver]} if ver in h else {}), 'history': h}
 latest = {
     'version': ver,
     'runtime': evr,
@@ -236,6 +245,7 @@ latest = {
     'notes': flat,
     **({'groups': groups} if groups else {}),
     'history': history,
+    **({'i18n': i18n_notes} if i18n_notes else {}),
     'app': {'file': os.path.basename(app), 'sha256': sha(app), 'size': os.path.getsize(app)},
     # (Linux copies take theirs from here - an AppImage or a .deb, each as it was installed;
     # Windows copies before 0.10.0 don't look at it)
@@ -303,6 +313,13 @@ To hold a version back: don't copy latest.json yet (or put the previous one back
 
 latest.json is signed (copies from 0.8.2 on check it): don't edit it by hand - an edited
 one is refused. The signing key stays with the developer copy, never on the share.
+''')
+# (notes still marked "Draft": a build to try out, not a release)
+if isinstance(notes, dict) and 'Draft' in notes:
+    open(os.path.join(out, 'HOW-TO-PUBLISH.txt'), 'w').write(f'''{NAME} {ver} - TEST BUILD - DO NOT PUBLISH
+
+Its release notes are a draft (release-notes.json, the group "Draft"). Nothing of this folder goes to
+GitHub or into an updates folder: installed copies would take it as the release.
 ''')
 # for people outside the company (testers): one zip with the setup, the guides and the source
 import zipfile

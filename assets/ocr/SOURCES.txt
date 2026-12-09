@@ -1,0 +1,28 @@
+Where the Malayalam and Russian scan-reading data comes from (English and Arabic: the npm packages
+@tesseract.js-data/eng and /ara, 4.0.0_best_int)
+
+Official Tesseract data, Apache License 2.0 (the text is in THIRD-PARTY-NOTICES.txt):
+  https://github.com/tesseract-ocr/tessdata, commit ced78752cc61322fb554c280d13360b35b8684e4
+  downloaded 2 Dec 2026. The same kind as the English and Arabic data: the Arabic file of that commit has the
+  same parts as 4.0.0_best_int's (integer LSTM), size for size.
+
+mal.traineddata.gz   the whole file
+  https://raw.githubusercontent.com/tesseract-ocr/tessdata/ced78752cc61322fb554c280d13360b35b8684e4/mal.traineddata
+  5,953,416 bytes, sha256 2dbb63972030c8c6555e57912d99f813aafe7bf59b4fd9b917929a88be8b8128
+  git blob d9dbf0471ba60dcec41333e59ac858c6a519b4c7 (equal to the repository's listing)
+  gzip here: 2,757,956 bytes, sha256 07f34e371016e85419cd91530d7059ac2e3254521ca2039975f288a5eae28a7b
+
+rus.traineddata.gz   the LSTM parts only
+  https://raw.githubusercontent.com/tesseract-ocr/tessdata/ced78752cc61322fb554c280d13360b35b8684e4/rus.traineddata
+  The published file is 19,920,885 bytes (git blob 8b71c2d3814369d85f8ca75e7a265aaa3d3ab9ae); three quarters of it
+  is for Tesseract's old engine, which the app does not use. Fetched: the table (bytes 0-255) and bytes
+  14,867,407-19,920,884 (5,053,478 bytes, sha256 55fad5150971e21fcf674332c4e65e62f9d0fac3ccadd1c306cd78396ed6349a):
+  lstm, its punctuation, word and number lists, unicharset, recoder, version. They are put into a new
+  container (the table with the other entries marked absent): 5,053,674 bytes,
+  sha256 68a315633e21b948216c0ffb3bb63d7f3bfb2e8c8d7e34eb67270a135108b993.
+  checked against the whole file on 2 December 2026 (scripts/check-ocr-source.mjs; the owner approved the one
+  download): the whole published file was fetched once, 19,920,885 bytes, sha256
+  681be2c2bead1bc7bd235df88c44e8e60ae73ae866840c0ad4e3b4c247bd37c2, its git blob hash equal to the repository's
+  listing; the byte range and the container made from it are the ones above, byte for byte. The whole file
+  was deleted after.
+  gzip here: 2,663,511 bytes, sha256 7b0979645a9ca21e9b0413cbc48403fadda24713f8ed7aa4bd180584488e971e

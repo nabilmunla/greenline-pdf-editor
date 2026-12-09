@@ -7,6 +7,10 @@
 //	  --apply ZIP --sha256 H --version V --dir D --wait PID [--relaunch]   app update, from the app
 //	  --rollback --dir D --wait PID [--relaunch] back to the previous app version, from the app
 //	  --uninstall [--dir D] [--silent]           (also: the helper copy started with no arguments)
+//
+// The language of the window and the messages (en ar ml ru): --lang CODE, else the environment variable
+// PDFED_SETUP_LANG (what the app sets when it starts the setup for an update), else Windows' display
+// language, else English.
 package main
 
 import (
@@ -116,7 +120,7 @@ func olderCopy(dir string) string {
 
 func doInstall(p *Payload, o Options, prog progressFn) error {
 	if !p.present {
-		return errors.New("this copy of the setup has no app inside")
+		return newT("this copy of the setup has no app inside")
 	}
 	if o.Dir == "" {
 		o.Dir = defaultDir(o.Scope)
@@ -128,7 +132,7 @@ func doInstall(p *Payload, o Options, prog progressFn) error {
 	}
 	if fileExists(o.Dir) && !looksInstalled(o.Dir) && olderCopy(o.Dir) == "" {
 		if entries, err := os.ReadDir(o.Dir); err != nil || len(entries) > 0 {
-			return fmt.Errorf("%s already has other files in it - choose an empty or new folder", o.Dir)
+			return newT("{dir} already has other files in it - choose an empty or new folder", "dir", o.Dir)
 		}
 	}
 	logf("install %s to %s (%s) desktop=%v openWith=%v source=%q", p.Meta.Version, o.Dir, o.Scope, o.Desktop, o.OpenWith, o.Source)
@@ -147,7 +151,7 @@ func doInstall(p *Payload, o Options, prog progressFn) error {
 		}
 		prog(0.88, "Finishing")
 		if err := p.copyExePart(filepath.Join(tmp, setupName)); err != nil {
-			return fmt.Errorf("can't write the uninstaller: %w", err)
+			return errT("can't write the uninstaller: {err}", err)
 		}
 		if err := writeJSON(filepath.Join(tmp, "install.json"), ii); err != nil {
 			return err
@@ -182,7 +186,7 @@ func doInstall(p *Payload, o Options, prog progressFn) error {
 func doUninstall(dir string, prog progressFn) error {
 	dir = filepath.Clean(dir)
 	if !looksInstalled(dir) {
-		return fmt.Errorf("%s doesn't look like a "+displayName+" installation - nothing was removed", dir)
+		return newT("{dir} doesn't look like a {name} installation - nothing was removed", "dir", dir, "name", displayName)
 	}
 	if exeLocked(filepath.Join(dir, exeName)) {
 		return errRunning
@@ -207,7 +211,7 @@ func doUninstall(dir string, prog progressFn) error {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("some files couldn't be removed: %w", err)
+		return errT("some files couldn't be removed: {err}", err)
 	}
 	prog(1, "Done")
 	logf("uninstalled")
@@ -233,6 +237,7 @@ type Job struct {
 	Zip     string  `json:"zip"`
 	Sha     string  `json:"sha"`
 	Version string  `json:"version"`
+	Lang    string  `json:"lang,omitempty"` // the setup's language (the elevated copy's messages are in it)
 }
 
 type jobResult struct {
@@ -251,7 +256,7 @@ func runJob(p *Payload, j Job, prog progressFn) error {
 		// (checked here too, with admin rights: the job file came through the temp folder - it only
 		// ever changes a PDF Editor install's own app part)
 		if !looksInstalled(j.Dir) {
-			return fmt.Errorf("%s doesn't look like a "+displayName+" installation - nothing was changed", j.Dir)
+			return newT("{dir} doesn't look like a {name} installation - nothing was changed", "dir", j.Dir, "name", displayName)
 		}
 		// (checked here too: an elevated helper also sees copies other people on this PC have open -
 		// and our own copy's last processes still ending: up to 0.8.6 this looked once, a moment
@@ -271,6 +276,9 @@ func runJob(p *Payload, j Job, prog progressFn) error {
 // Windows asks the person; the temp folder's job file could be rewritten by any program of the same
 // user while the prompt is open - its package then installed with admin rights (DeepSeek 0.13.2 #1).
 func jobArg(j Job) string {
+	if j.Lang == "" {
+		j.Lang = uiLang
+	}
 	b, _ := json.Marshal(j)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
@@ -302,6 +310,11 @@ func runWorker(p *Payload, jobFile, arg string) int {
 	if err != nil {
 		logf("worker: %v", err)
 		return 2
+	}
+	// (this copy runs under another token - maybe another account's Windows language: the
+	// messages it hands back are in the language of the setup that asked)
+	if j.Lang != "" {
+		uiLang = chooseLang(j.Lang, "")
 	}
 	progFile := jobFile + ".progress"
 	err = runJob(p, j, func(pct float64, stage string) {
@@ -337,9 +350,11 @@ func needsElevation(dir string, scope string) bool {
 
 func main() {
 	initLog()
+	// (before anything can fail with a message box: --lang is read here, ahead of the flags)
+	uiLang = chooseLang(requestedLang(os.Args[1:], os.Getenv(langEnv)), windowsLang())
 	self, err := os.Executable()
 	if err != nil {
-		fatal("Can't find the setup program: " + err.Error())
+		fatal(T("Can't find the setup program: {err}", "err", err.Error()))
 	}
 	p, err := openPayload(self)
 	if err != nil {
@@ -365,12 +380,13 @@ func main() {
 		jobB64    = fs.String("job", "", "")
 		tempCopy  = fs.Bool("temp-copy", false, "")
 		plain     = fs.Bool("plain", false, "")
+		_         = fs.String("lang", "", "") // (read before the flags: langFromArgs)
 	)
 	if err := fs.Parse(os.Args[1:]); err != nil {
-		fatal("Unknown option: " + strings.Join(os.Args[1:], " "))
+		fatal(T("Unknown option: {args}", "args", strings.Join(os.Args[1:], " ")))
 	}
 	plainUI = *plain
-	logf("start %s %q payload=%v elevated=%v", version, os.Args[1:], p.present, isElevated())
+	logf("start %s %q payload=%v elevated=%v lang=%s", version, os.Args[1:], p.present, isElevated(), uiLang)
 	cleanTemp(self)
 	switch {
 	case *worker != "":
@@ -389,7 +405,7 @@ func main() {
 		// a setup file without its app part (cut short when copied, or changed afterwards): it
 		// says so - it never turns into the uninstaller of whatever is installed
 		logf("no payload, not in an install folder")
-		messageBox("This setup file is incomplete (the app part is missing) - it may not have been copied completely. Get it again from where you got it.", mbWarn)
+		messageBox(T("This setup file is incomplete (the app part is missing) - it may not have been copied completely. Get it again from where you got it."), mbWarn)
 		os.Exit(2)
 	case *uninstall || !p.present:
 		d := *dir
@@ -607,7 +623,7 @@ func cmdApply(p *Payload, zip, sha, ver, dir string, pid int, relaunch bool) int
 	}
 	if err != nil {
 		logf("apply failed: %v", err)
-		messageBox(displayName+" couldn't be updated:\n\n"+err.Error()+"\n\nThe version you had is unchanged.", mbWarn)
+		messageBox(T("{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.", "name", displayName, "err", err.Error()), mbWarn)
 	} else {
 		logf("applied %s", ver)
 		_ = os.Remove(zip)
@@ -623,13 +639,13 @@ func cmdApply(p *Payload, zip, sha, ver, dir string, pid int, relaunch bool) int
 
 func cmdRollback(p *Payload, dir string, pid int, relaunch bool) int {
 	if !waitClosed(dir, pid) {
-		messageBox(displayName+" is still open, so it can't go back to the previous version now. Close it and try again.", mbWarn)
+		messageBox(T("{name} is still open, so it can't go back to the previous version now. Close it and try again.", "name", displayName), mbWarn)
 		return 3
 	}
 	err := runAs(p, Job{Kind: "rollback", Dir: dir}, needsElevation(filepath.Join(dir, "resources"), ""), func(float64, string) {})
 	if err != nil {
 		logf("rollback failed: %v", err)
-		messageBox(displayName+" couldn't go back to the previous version:\n\n"+err.Error(), mbWarn)
+		messageBox(T("{name} couldn't go back to the previous version:\n\n{err}", "name", displayName, "err", err.Error()), mbWarn)
 	}
 	if relaunch {
 		_ = launchApp(filepath.Join(dir, exeName))
@@ -658,7 +674,7 @@ func cmdUpdate(p *Payload, dir string, pid int, relaunch bool) int {
 	err = runAs(p, Job{Kind: "install", Opts: o}, needsElevation(dir, ii.Scope), func(float64, string) {})
 	if err != nil {
 		logf("update failed: %v", err)
-		messageBox(displayName+" couldn't be updated:\n\n"+err.Error()+"\n\nThe version you had is unchanged.", mbWarn)
+		messageBox(T("{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.", "name", displayName, "err", err.Error()), mbWarn)
 	}
 	if relaunch {
 		_ = launchApp(filepath.Join(dir, exeName))
@@ -674,7 +690,7 @@ func cmdUpdate(p *Payload, dir string, pid int, relaunch bool) int {
 func cmdUninstall(self, dir string, silent, tempCopy bool) int {
 	if !looksInstalled(dir) {
 		if !silent {
-			messageBox(displayName+" isn't installed here:\n"+dir, mbInfo)
+			messageBox(T("{name} isn't installed here:\n{dir}", "name", displayName, "dir", dir), mbInfo)
 		}
 		return 2
 	}
@@ -731,6 +747,7 @@ type UIState struct {
 	Source   string            `json:"source"`
 	Opts     Options           `json:"opts"`
 	Feed     string            `json:"feed"` // the build's own updates address ("" = the company build)
+	Lang     string            `json:"lang"` // the window's language: en | ar | ml | ru
 }
 
 type Existing struct {
@@ -741,7 +758,7 @@ type Existing struct {
 }
 
 func installState(p *Payload, self string) UIState {
-	st := UIState{Mode: "install", Version: p.Meta.Version, Dirs: map[string]string{"user": defaultDir("user"), "machine": defaultDir("machine")}, Feed: defaultSource}
+	st := UIState{Mode: "install", Version: p.Meta.Version, Dirs: map[string]string{"user": defaultDir("user"), "machine": defaultDir("machine")}, Feed: defaultSource, Lang: uiLang}
 	st.Source = detectSource(self)
 	// (the public build: its download page filled in - nobody should have to know what to type)
 	st.Opts = Options{Scope: "user", Dir: st.Dirs["user"], Desktop: true, OpenWith: true, Source: orIf(st.Source, defaultSource)}
@@ -777,24 +794,24 @@ func installState(p *Payload, self string) UIState {
 func checkDir(scope, dir string) string {
 	d := strings.TrimSpace(dir)
 	if d == "" || !filepath.IsAbs(d) {
-		return "Enter a full folder path, like C:\\Apps\\PDF Editor."
+		return T("Enter a full folder path, like C:\\Apps\\PDF Editor.")
 	}
 	if strings.HasPrefix(d, `\\`) {
-		return "Install on this PC, not on a network folder."
+		return T("Install on this PC, not on a network folder.")
 	}
 	if filepath.Dir(filepath.Clean(d)) == filepath.Clean(d) {
-		return "Choose a folder, not a whole drive."
+		return T("Choose a folder, not a whole drive.")
 	}
 	if fileExists(d) && !looksInstalled(d) && olderCopy(d) == "" {
 		if entries, err := os.ReadDir(d); err == nil && len(entries) > 0 {
-			return "That folder has other files in it. Choose an empty or new one."
+			return T("That folder has other files in it. Choose an empty or new one.")
 		}
 	}
 	if scope == "user" && !isElevated() && !canWrite(d) {
-		return "That folder needs admin rights. Choose another, or install for everyone."
+		return T("That folder needs admin rights. Choose another, or install for everyone.")
 	}
 	if scope == "user" && otherAdmin() {
-		return "The setup was started with another account's admin rights, so \"Just me\" would install PDF Editor for that account. Choose \"Everyone on this PC\", or start the setup normally (not as administrator)."
+		return T("The setup was started with another account's admin rights, so \"Just me\" would install PDF Editor for that account. Choose \"Everyone on this PC\", or start the setup normally (not as administrator).")
 	}
 	return ""
 }

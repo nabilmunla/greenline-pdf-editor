@@ -8,6 +8,7 @@
 // set - a specification, a scan, prose, a bill of quantities - has no spot like that, and nothing
 // is found (the user, 16 Nov: "it should not break").
 import { drawingNo, drawingNoBare, noZeros, sheetNo, cleanTitle, rightStrip, bottomStrip, sizeKey } from './sheetno';
+import { t } from '../i18n';
 
 const MM = 72 / 25.4;
 /** the spot's grid: 10 mm cells measured from the sheet's bottom-right corner */
@@ -147,7 +148,7 @@ export interface SheetIndex {
 /** the notice for numbers on more than one page ('' when there are none) */
 export function dupLine(dups: string[]): string {
   if (!dups.length) return '';
-  return dups.length === 1 ? `Sheet number ${dups[0]} is on more than one page: links to it go to the first.` : `Sheet numbers ${dups.join(', ')} are on more than one page: links to them go to the first.`;
+  return dups.length === 1 ? t('Sheet number {no} is on more than one page: links to it go to the first.', { no: dups[0] }) : t('Sheet numbers {list} are on more than one page: links to them go to the first.', { list: dups.join(', ') });
 }
 
 const cellOf = (b: Box, w: number, h: number): [number, number] => [Math.floor((w - (b[0] + b[2]) / 2) / CELL), Math.floor((h - (b[1] + b[3]) / 2) / CELL)];
@@ -475,8 +476,8 @@ export async function unlessStopped(work: Promise<void>, stopped: () => boolean)
 /** Link the sheets found no sheet numbers: why, in plain words (14.6 - "No sheet numbers found"
  *  alone left people guessing on a small set) */
 export function nothingFoundText(o: { pages: number; withText: number }): string {
-  if (o.pages <= 1) return 'This file has only one page, so there is nothing to link to. Nothing was changed.';
+  if (o.pages <= 1) return t('This file has only one page, so there is nothing to link to. Nothing was changed.');
   // (the line after it says the pages have no text and to OCR them)
-  if (o.withText === 0) return 'No sheet numbers found. Nothing was changed.';
-  return "No sheet numbers found. Link the sheets looks for a sheet number such as A-101 in each sheet's title block (the box at the bottom or right of a drawing). Nothing was changed.";
+  if (o.withText === 0) return t('No sheet numbers found. Nothing was changed.');
+  return t("No sheet numbers found. Link the sheets looks for a sheet number such as A-101 in each sheet's title block (the box at the bottom or right of a drawing). Nothing was changed.");
 }

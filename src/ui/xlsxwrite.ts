@@ -2,6 +2,7 @@
 // Enough for clean exports: several sheets, bold headings, number formats, column
 // widths, frozen header row, auto-filter.
 import { zipSync, strToU8 } from 'fflate';
+import { t, plain } from '../i18n';
 
 export type XCell = string | number | null | undefined | { v: string | number | null; s?: XStyle };
 export type XStyle = 'h' | 'b' | 'n2' | 'n3' | 'n0' | 'b2' | 'i' | 'pct' | 'n1' | 'n4';
@@ -16,7 +17,8 @@ export interface XSheet {
   noFilter?: boolean;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+// (and no direction marks of the window's sentences in an export - PLAN-I18N A25)
+const esc = (s: string) => plain(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const col = (i: number) => { let s = ''; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
 // style index in cellXfs below
 const STYLE: Record<XStyle, number> = { h: 1, b: 2, n2: 3, n3: 4, n0: 5, b2: 6, i: 7, pct: 8, n1: 9, n4: 10 };
@@ -30,7 +32,7 @@ export function writeXlsx(sheets: XSheet[]): Uint8Array {
   // each one different (Excel ignores case; "History" is its own) - else Excel "repairs" the file
   const names: string[] = [];
   sheets.forEach((s, i) => {
-    const base = s.name.replace(/[\\/?*[\]:]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').slice(0, 31) || 'Sheet' + (i + 1);
+    const base = s.name.replace(/[\\/?*[\]:]/g, ' ').replace(/^[\s']+|[\s']+$/g, '').slice(0, 31) || t('Sheet{n}', { n: i + 1 });
     let n = base;
     for (let k = 2; n.toLowerCase() === 'history' || names.some((x) => x.toLowerCase() === n.toLowerCase()); k++) n = base.slice(0, 31 - ` (${k})`.length) + ` (${k})`;
     names.push(n);

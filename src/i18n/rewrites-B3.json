@@ -1,0 +1,11 @@
+{
+  "removed": [
+    "\"Courier New\", Courier, monospace",
+    "\"Times New Roman\", Times, serif",
+    "\"{}\", Arial, sans-serif",
+    "Helvetica, Arial, sans-serif"
+  ],
+  "added": [
+    "With the letters typed"
+  ]
+}

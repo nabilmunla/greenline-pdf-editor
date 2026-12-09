@@ -2,7 +2,7 @@
 // xvfb-run -a node tests/e2e.mjs [only-step-substring]
 import { _electron as electron } from 'playwright';
 import { resolve, join } from 'node:path';
-import { mkdirSync, rmSync, existsSync, copyFileSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync, existsSync, copyFileSync, readFileSync, statSync, chmodSync } from 'node:fs';
 import * as mupdf from 'mupdf';
 
 const ONLY = process.argv[2] || '';
@@ -18,6 +18,9 @@ const IN = join(TMP, 'in');
 mkdirSync(IN, { recursive: true });
 for (const f of ['tests/real/doc-sheet-50mb.pdf', 'tests/real/ga-l00-19mb.pdf', 'tests/real/door-schedule.pdf', 'tests/data/long-spec.pdf', 'tests/data/scan.pdf']) copyFileSync(f, join(IN, f.split('/').pop()));
 const inp = (f) => join(IN, f.split('/').pop());
+// (a drawing on a server folder that refuses writing: the copy is made read-only here - the step that
+// checks the read-only badge relied on the source file's own mode in the test tree, PLAN-I18N A28)
+chmodSync(inp('ga-l00-19mb.pdf'), 0o444);
 
 const results = [];
 let app, win;
@@ -371,7 +374,7 @@ await step('OCR a scanned letter (offline) – becomes searchable', async () => 
   await until(() => win.locator('.dtab', { hasText: 'scan.pdf' }).count(), 15000, 'opened');
   await tab('OCR');
   await win.locator('.ribbon .rb', { hasText: 'Make searchable' }).click();
-  await win.locator('.modal select').selectOption('eng');
+  for (const l of ['ara', 'mal', 'rus']) await win.locator(`.modal [data-ocr-langs] input[value="${l}"]`).setChecked(false);
   const t = Date.now();
   await win.locator('.modal button', { hasText: 'Start' }).click();
   await until(() => win.locator('.modal').count().then((n) => n === 0), 120000, 'ocr done');

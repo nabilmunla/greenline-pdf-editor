@@ -9,13 +9,15 @@ import * as mupdf from 'mupdf';
 import zlib from 'node:zlib';
 import { sheetLayout, heavyForPrinter, AUTO_PICTURE_MAX_AREA, PICTURE_DPI, type PrintOpts } from './printlayout';
 import { wrapText, TEXT_PAD, TYPE_PAD, AUTO_MIN } from './textwrap';
-import { fontStack, availableFamilies, fontFromBytes, fontBytes, slanted, type FontRef } from './fonts';
+import { fontStack, halfSign, availableFamilies, fontFromBytes, fontBytes, slanted, type FontRef } from './fonts';
 import { layoutText, lineOps, measureLine, toUnicodeCMap, visualOrder, paraLevels, shapePiece, RTL_RE, type Line, type Glyph } from './shape';
 import { runsText, reflowRuns, settle, dropKey, fullStyle, toRC, toDS, fromRC, cleanRuns, type TextRun, type BaseStyle, type FullStyle } from './richtext';
 import type { Reader, ExtraPart } from './files';
 import { overlay } from './overlay';
 import { fixMupdfRefs } from './mupdf-refs';
 import { guardMupdf, guarded } from './mupdf-guard';
+import { t, tn, nt, td } from '../i18n';
+import { withId } from './errtag';
 
 // one reference per wrapped PDF object, so what is let go of is freed (PLAN 10.19; see the file):
 // before guardMupdf, which wraps the methods it reads
@@ -38,6 +40,7 @@ export function heap(): number {
 
 /** typefaces from the PC that text boxes can use (besides the built-in three) */
 export function fontFamilies(): string[] { return availableFamilies(); }
+export { fontScripts } from './fonts';
 
 /** a text box's font: one of the built-in three (Helv, TiRo, Cour) or a family from the PC */
 export interface TextFont { size: number; color: number[]; family?: string; bold?: boolean; italic?: boolean }
@@ -234,7 +237,7 @@ function writeObjects(doc: mupdf.PDFDocument, put: (b: string | Uint8Array) => v
   }
   let pos = 0;
   // (a file of the limit or more would not open again: it is refused while it is written, not after)
-  const grow = (n: number) => { pos += n; if (pos >= saveLimit) throw new Error(TOO_BIG_SAVE); };
+  const grow = (n: number) => { pos += n; if (pos >= saveLimit) throw withId(td(TOO_BIG_SAVE, { limit: TOO_BIG > 2 ** 31 ? 4 : 2 }), 'could not be opened again'); };
   const w = (b: string | Uint8Array) => { put(b); grow(b.length); };
   w('%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n');
   const offs: number[] = [0];
@@ -353,7 +356,7 @@ if (!REFS.fixed) console.error('MuPDF.js references: ' + REFS.note);
 export const TOO_BIG = PATCH.unsigned ? 2 ** 32 - 1 : 2 ** 31;
 const LIMIT_GB = PATCH.unsigned ? 4 : 2;
 /** what a save that would reach TOO_BIG says (the file is not written at all) */
-const TOO_BIG_SAVE = `The saved file would be ${TOO_BIG > 2 ** 31 ? 4 : 2} GB or more and could not be opened again, so nothing was saved. Split the file first (Organize › Split).`;
+const TOO_BIG_SAVE = nt('The saved file would be {limit} GB or more and could not be opened again, so nothing was saved. Split the file first (Organize › Split).');
 /** the limit a save is refused at, and the size from which a save is written in pieces (tests only lower them: setTooBigForTests) */
 let saveLimit = TOO_BIG;
 let pieceWiseFrom = STREAM_SAVE;
@@ -376,12 +379,12 @@ function lockedBigOf(size: number, isProtected: boolean, isSigned: boolean): Loc
   return isProtected && isSigned ? 'both' : isProtected ? 'protected' : 'signed';
 }
 /** what a save that ran out of memory says on a big protected or signed file (the file is as it was) */
-export const LOCKED_BIG_SAVE = 'This file is protected or signed, and too big to save here. Nothing was saved. To keep your work, print the pages you need to a PDF, or ask for an unprotected, unsigned copy.';
+export const LOCKED_BIG_SAVE = nt('This file is protected or signed, and too big to save here. Nothing was saved. To keep your work, print the pages you need to a PDF, or ask for an unprotected, unsigned copy.');
 /** the biggest file Compress takes (MuPDF's own writer builds the whole result in memory) */
 const COMPRESS_MAX = 1e9;
 let compressFrom = COMPRESS_MAX;
-const tooBigToReduce = () => `This file is too big to reduce here (over ${compressFrom >= 1e9 ? `${+(compressFrom / 1e9).toFixed(1)} GB` : `${Math.round(compressFrom / 1e6)} MB`}). Split it first (Organize › Split).`;
-export const tooBigText = (size: number) => `This file is ${(size / 2 ** 30).toFixed(1)} GB: files of ${LIMIT_GB} GB or more can't be opened here. Other PDF programs can; to work on it here, split it into smaller files there first.`;
+const tooBigToReduce = () => t('This file is too big to reduce here (over {size}). Split it first (Organize › Split).', { size: compressFrom >= 1e9 ? `${+(compressFrom / 1e9).toFixed(1)} GB` : `${Math.round(compressFrom / 1e6)} MB` });
+export const tooBigText = (size: number) => t("This file is {size} GB: files of {limit} GB or more can't be opened here. Other PDF programs can; to work on it here, split it into smaller files there first.", { size: (size / 2 ** 30).toFixed(1), limit: LIMIT_GB });
 /** the largest file this engine opens (the window says so before a merge it couldn't open) */
 export function openLimit(): number { return TOO_BIG; }
 if (PATCH.unsigned) {
@@ -465,7 +468,7 @@ export interface AnnotData {
 }
 
 /** maxLen: the most characters a text field takes (its /MaxLen) */
-export interface FieldData { name: string; ftype: string; value: string; options?: string[]; readOnly: boolean; multiline: boolean; checked?: boolean; maxLen?: number }
+export interface FieldData { name: string; ftype: string; value: string; options?: string[]; readOnly: boolean; multiline: boolean; checked?: boolean; maxLen?: number; password?: boolean }
 
 export interface PageInfo { w: number; h: number; rot: number; label: string }
 
@@ -652,7 +655,7 @@ export function open(id: string, bytes: In, password?: string, author = ''): Ope
   // another kind of file with a .pdf name (or an empty one): said so, not MuPDF's "no objects
   // found" - office files, archives and pictures are told by their first bytes without asking
   // MuPDF (each of its errors costs a little of its memory); anything else MuPDF tries to repair
-  const notPdf = () => { if (!(bytes instanceof Uint8Array)) bytes.close(); return new Error(inSize(bytes) ? 'Not a PDF file (it may be another kind of file with a .pdf name).' : 'This file is empty (0 bytes).'); };
+  const notPdf = () => { if (!(bytes instanceof Uint8Array)) bytes.close(); return new Error(inSize(bytes) ? t('Not a PDF file (it may be another kind of file with a .pdf name).') : t('This file is empty (0 bytes).')); };
   if (!looksLikePdf(bytes) && (!inSize(bytes) || otherKind(bytes))) throw notPdf();
   let d: mupdf.Document;
   try { d = openIn(bytes); } catch (e) {
@@ -667,7 +670,7 @@ export function open(id: string, bytes: In, password?: string, author = ''): Ope
     }
   }
   const doc = d.asPDF();
-  if (!doc) { d.destroy?.(); if (!(bytes instanceof Uint8Array)) bytes.close(); throw new Error('Not a PDF file'); }
+  if (!doc) { d.destroy?.(); if (!(bytes instanceof Uint8Array)) bytes.close(); throw new Error(t('Not a PDF file')); }
   const o: Open = { doc, pages: new Map(), undo: [], redo: [], fonts: new Map(), author, changedContent: false, password, reader: bytes instanceof Uint8Array ? undefined : bytes, origXref: startXref(bytes) };
   try { o.fileObjs = doc.countObjects(); } catch { /* unknown */ }
   o.signed = isSigned(doc);
@@ -942,7 +945,7 @@ export async function simplifyPage(id: string, page: number): Promise<boolean> {
   const o = O(id);
   // (the same line work as the look's - a page numbered or redacted in this session too)
   const f = mergeContent && storeDisplay ? await oneAtATime(() => mergePage(o, page, true)).catch(() => null) : null;
-  if (!f) throw new Error("This page's drawing can't be simplified (it isn't made of separate line pieces).");
+  if (!f) throw new Error(t("This page's drawing can't be simplified (it isn't made of separate line pieces)."));
   // other pages showing the same content (one stream for several pages) are drawn from it too
   const key = lineKey(o, o.doc.findPage(page));
   const d = o.display!.get(key)!;
@@ -1255,7 +1258,7 @@ export function saveLayerState(id: string): PageInfo[] | null {
   const d = layerDefaults(o);
   if (!d || !o.layerShow?.size) return null;
   const show = new Map(o.layerShow);
-  const r = op(o, 'Save the layer state', 'c', () => {
+  const r = op(o, nt('Save the layer state'), 'c', () => {
     writeLayerState(o.doc, show, d, (n) => o.doc.newIndirect(n), show);
     resetPages(o);
     return pageInfos(o);
@@ -1898,6 +1901,8 @@ function readField(w: mupdf.PDFWidget): FieldData {
   try { f.value = w.getValue(); } catch { /* none */ }
   try { f.readOnly = w.isReadOnly(); } catch { /* none */ }
   try { f.multiline = w.isMultiline(); } catch { /* none */ }
+  // (a password field: what is typed into it is not shown - D4)
+  try { if (w.isPassword()) f.password = true; } catch { /* none */ }
   try {
     if (w.isChoice()) {
       // options as shown; the field keeps the option's export value (/Opt pairs), shown here as
@@ -1978,7 +1983,7 @@ function findToChange(o: Open, page: number, aid: number): mupdf.PDFAnnotation {
 }
 function find(o: Open, page: number, aid: number): mupdf.PDFAnnotation {
   // (0.14.3 fix: id 0 is every markup stored straight in /Annots - which one is meant can't be told)
-  if (aid === 0) throw new Error("This markup can't be changed here (the file stores it in an unusual way)");
+  if (aid === 0) throw new Error(t("This markup can't be changed here (the file stores it in an unusual way)"));
   const p = pg(o, page);
   const a = indexOf(p).byId.get(aid);
   if (a) return a;
@@ -2840,35 +2845,86 @@ function embedFont(o: Open, f: FontRef): mupdf.PDFObject {
   const fresh = !(had.isString() && had.asString() === mark);
   obj.resolve().put('GCCFont', o.doc.newString(mark));
   o.fonts.set(key, obj);
-  if (fresh) o.toUni?.delete(f.key);
+  if (fresh) o.toUni?.delete(objKey(obj));
   o.bigFont = true;
   return obj;
 }
 
-/** note the letters behind the glyphs just written, and rewrite those fonts' ToUnicode */
-function noteGlyphs(o: Open, lines: Line[]) {
-  const used = new Set<FontRef>();
+/** the same font with no letters list, for glyphs whose text is marked in the page (lineOps): another
+ *  font object over the same embedded file */
+function fontObj(o: Open, f: FontRef, silent?: boolean): mupdf.PDFObject {
+  const base = embedFont(o, f);
+  if (!silent) return base;
+  const key = 'silent:' + f.key, mark = fontMark(f) + '|silent';
+  const b = base.resolve(), of = (x: mupdf.PDFObject) => String(x.get('DescendantFonts').get(0).asIndirect());
+  let obj = o.fonts.get(key);
+  if (ourObj(o, obj, 'GCCFont', mark) && of(obj!.resolve()) === of(b)) return obj!;
+  const d = o.doc.newDictionary();
+  for (const k of ['Type', 'Subtype', 'BaseFont', 'Encoding', 'DescendantFonts']) d.put(k, b.get(k));
+  d.put('GCCFont', o.doc.newString(mark));
+  obj = o.doc.addObject(d);
+  o.fonts.set(key, obj);
+  return obj;
+}
+
+/** a PDF font object's number: the glyph -> letters lists are kept per object */
+const objKey = (obj: mupdf.PDFObject) => String(obj.asIndirect());
+/** the letters behind a font object's glyphs as its ToUnicode says (a file reopened, an object an
+ *  undo brought back): the list goes on from there instead of starting empty */
+function readToUnicode(fo: mupdf.PDFObject): Map<number, string> {
+  const m = new Map<number, string>();
+  try {
+    // (only a list this app wrote: MuPDF's own one for a font it just added maps a glyph to one of its
+    // letters - the space to another space - and the letters written now must win)
+    if (!fo.get('GCCToU').isNumber()) return m;
+    const tu = fo.get('ToUnicode');
+    if (!tu.isStream()) return m;
+    const s = tu.readStream().asString();
+    const uni = (h: string) => { let u = ''; for (let i = 0; i + 4 <= h.length; i += 4) u += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return u; };
+    for (const blk of s.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const e of blk[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>/g)) m.set(parseInt(e[1], 16), uni(e[2]));
+    for (const blk of s.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const e of blk[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+      const a = parseInt(e[1], 16), z = parseInt(e[2], 16), u0 = e[3];
+      for (let g = a; g <= z && g - a < 65536; g++) { const last = parseInt(u0.slice(-4), 16) + (g - a); m.set(g, uni(u0.slice(0, -4)) + String.fromCharCode(last)); }
+    }
+  } catch { /* none readable: an empty list */ }
+  return m;
+}
+
+/** a font's letters list in this document: one per PDF font object, not per font record (0.15 B2) -
+ *  Edit text's font and the fallback stack's can be the same file - the same object - and each record
+ *  writing its own list over the object's lost the other's letters (U+FFFD); a reopened file or an
+ *  undone object starts from its own list */
+function lettersOf(o: Open, f: FontRef, silent?: boolean): { m: Map<number, string>; k: string; fo: mupdf.PDFObject } {
   o.toUni ??= new Map();
-  for (const l of lines) for (const g of l.glyphs) {
-    used.add(g.f);
-    let m = o.toUni.get(g.f.key);
-    if (!m) { m = new Map(); o.toUni.set(g.f.key, m); }
-    // (right-to-left runs are marked /ReversedChars: readers turn the whole run round, the
-    // letters behind one glyph too - a lam-alef stored as "لا" came out "ال", so it is stored the
-    // other way round)
-    if (g.u && !m.has(g.gid)) m.set(g.gid, g.rtl && g.u.length > 1 ? [...g.u].reverse().join('') : g.u);
+  const fo = fontObj(o, f, silent), k = objKey(fo);
+  let m = o.toUni.get(k);
+  if (!m) { m = readToUnicode(fo.resolve()); o.toUni.set(k, m); }
+  return { m, k, fo };
+}
+/** for lineOps: the letters a glyph reads as, noted if it had none yet (noteGlyphs writes the lists) */
+const saysIn = (o: Open) => (f: FontRef, gid: number, u: string, silent?: boolean): string => {
+  const { m } = lettersOf(o, f, silent);
+  if (u && !m.has(gid)) m.set(gid, u);
+  return m.get(gid) ?? '';
+};
+/** rewrite the letters lists (ToUnicode) of the fonts just drawn with */
+function noteGlyphs(o: Open, lines: Line[]) {
+  const used = new Map<string, mupdf.PDFObject>();
+  for (const f of new Set(lines.flatMap((l) => l.glyphs.map((g) => g.f)))) {
+    const { k, fo } = lettersOf(o, f);
+    used.set(k, fo);
+    if (o.fonts.has('silent:' + f.key)) { const s = lettersOf(o, f, true); if (s.m.size) used.set(s.k, s.fo); }
   }
   // (rewritten when it has new glyphs - or the font object is new, e.g. after an undo)
-  for (const f of used) {
-    const fo = embedFont(o, f).resolve();
-    const m = o.toUni.get(f.key)!;
+  for (const [k, obj] of used) {
+    const fo = obj.resolve();
+    const m = o.toUni!.get(k)!;
     const done = fo.get('GCCToU');
-    if (done.isNumber() && done.asNumber() === m.size) continue;
+    if (done.isNumber() && done.asNumber() === m.size && fo.get('ToUnicode').isStream()) continue;
     fo.put('ToUnicode', o.doc.addStream(toUnicodeCMap(m), o.doc.newDictionary()));
     fo.put('GCCToU', m.size);
   }
 }
-
 /** one laid-out line of a text box, either in a built-in font or shaped in PC fonts */
 interface SetLine { w: number; rtl: boolean; s?: string; line?: Line }
 
@@ -2967,7 +3023,7 @@ function layoutFreeText(o: Open, a: mupdf.PDFAnnotation, text: string, pc: boole
       const al = l.rtl && q === 0 ? 2 : q;
       const x = x0 + px + (al === 1 ? (avail - l.w) / 2 : al === 2 ? avail - l.w : 0);
       const y = y1 - pt - size * asc - i * lh;
-      if (l.line) ops.push(...lineOps(l.line, x, y, size, (f) => resName(f.key, () => embedFont(o, f)), (f) => slanted(f, st.italic)));
+      if (l.line) ops.push(...lineOps(l.line, x, y, size, (f, silent) => resName(f.key + (silent ? '|silent' : ''), () => fontObj(o, f, silent)), (f) => slanted(f, st.italic), saysIn(o)));
       else if (l.s) ops.push(`1 0 0 1 ${+x.toFixed(3)} ${+y.toFixed(3)} Tm ${pdfString(l.s)} Tj`);
     });
     ops.push('ET', 'Q');
@@ -3208,7 +3264,7 @@ function layoutRich(o: Open, a: mupdf.PDFAnnotation, text0: string, runs0: TextR
         const xi = x + it.x;
         if (it.glyphs) {
           const line: Line = { glyphs: it.glyphs, width: it.w / size, text: '', rtl: it.lv % 2 === 1 };
-          ops.push(...lineOps(line, xi, y, size, (f) => resName(f.key, () => embedFont(o, f)), (f) => slanted(f, R.st.italic)));
+          ops.push(...lineOps(line, xi, y, size, (f, silent) => resName(f.key + (silent ? '|silent' : ''), () => fontObj(o, f, silent)), (f) => slanted(f, R.st.italic), saysIn(o)));
           shaped.push(line);
         } else ops.push(`/${resName(R.variant, () => stdFont(o, R.variant))} ${+size.toFixed(3)} Tf`, `1 0 0 1 ${+xi.toFixed(3)} ${+y.toFixed(3)} Tm ${pdfString(text.slice(it.s, it.e))} Tj`);
         if (R.st.underline && it.w > 0) under.push(`${c} ${+xi.toFixed(3)} ${+(y - 0.125 * size).toFixed(3)} ${+it.w.toFixed(3)} ${+Math.max(0.4, 0.05 * size).toFixed(3)} re f`);
@@ -3333,7 +3389,7 @@ function rotateAppearance(o: Open, a: mupdf.PDFAnnotation, deg: number) {
 
 export function createAnnot(id: string, page: number, s: AnnotSpec): AnnotData {
   const o = O(id);
-  return op(o, 'Add ' + (s.kind || s.type).toLowerCase(), 'a', () => {
+  return op(o, t('Add {kind}', { kind: (s.kind || s.type).toLowerCase() }), 'a', () => {
     const p = pg(o, page);
     const a = p.createAnnotation(s.type);
     dropIndex(p);
@@ -3355,7 +3411,7 @@ export function createAnnot(id: string, page: number, s: AnnotSpec): AnnotData {
 }
 
 /** several markups in one go (one undo step), e.g. every hit of a redaction search */
-export function createAnnots(id: string, items: { page: number; spec: AnnotSpec }[], name = 'Add markups'): AnnotData[] {
+export function createAnnots(id: string, items: { page: number; spec: AnnotSpec }[], name = nt('Add markups')): AnnotData[] {
   const o = O(id);
   const make = ({ page, spec }: { page: number; spec: AnnotSpec }) => {
     const pp = pg(o, page);
@@ -3382,7 +3438,7 @@ function opParts<I, R>(o: Open, name: string, items: I[], each: (x: I) => R, fir
 
 /** join: part of the step before (measurements pasted or moved, their numbers worked out again
  *  where they now are: one Undo for both) */
-export function updateAnnots(id: string, items: { page: number; id: number; patch: Partial<AnnotSpec> }[], name = 'Change markup', data?: Record<string, unknown>, join = false): AnnotData[] {
+export function updateAnnots(id: string, items: { page: number; id: number; patch: Partial<AnnotSpec> }[], name = nt('Change markup'), data?: Record<string, unknown>, join = false): AnnotData[] {
   const o = O(id);
   // (with the file's own settings changed in the same step: one Undo for both)
   return opParts(o, name, items, ({ page, id: aid, patch }) => {
@@ -3400,7 +3456,7 @@ export function updateAnnots(id: string, items: { page: number; id: number; patc
  */
 export function copyAnnots(fromId: string, items: { page: number; id: number }[], id: string, page: number, dx: number, dy: number): AnnotData[] {
   const src = O(fromId), o = O(id);
-  return op(o, items.length > 1 ? 'Paste markups' : 'Paste markup', 'a', () => copyInto(src, o, items, page, dx, dy));
+  return op(o, items.length > 1 ? nt('Paste markups') : nt('Paste markup'), 'a', () => copyInto(src, o, items, page, dx, dy));
 }
 
 /**
@@ -3416,7 +3472,7 @@ export function copyToPages(id: string, groups: { items: { page: number; id: num
   const PART = Math.max(1, Math.floor(60 / Math.max(1, Math.max(...groups.map((g) => g.items.length)))));
   for (let i = 0; i < jobs.length; i += PART) {
     const part = jobs.slice(i, i + PART);
-    out.push(...op(o, 'Copy to pages', 'a', () => part.flatMap((j) => copyInto(o, o, j.items, j.t.page, j.t.dx, j.t.dy)), i > 0));
+    out.push(...op(o, nt('Copy to pages'), 'a', () => part.flatMap((j) => copyInto(o, o, j.items, j.t.page, j.t.dx, j.t.dy)), i > 0));
   }
   return out;
 }
@@ -3556,7 +3612,7 @@ export function clipStore(fromId: string, items: { page: number; id: number }[])
 /** move markups by (dx, dy) points */
 export function moveAnnots(id: string, items: { page: number; id: number }[], dx: number, dy: number): AnnotData[] {
   const o = O(id);
-  return opParts(o, 'Move', items, ({ page, id: aid }) => {
+  return opParts(o, nt('Move'), items, ({ page, id: aid }) => {
     const a = findToChange(o, page, aid);
     const obj = a.getObject();
     // moving keeps the markup's own drawing, just shifted: markups made in other programs
@@ -3584,7 +3640,7 @@ export function moveAnnots(id: string, items: { page: number; id: number }[], dx
 /** resize one markup from its old box to a new box */
 export function resizeAnnot(id: string, page: number, aid: number, to: Rect): AnnotData {
   const o = O(id);
-  return op(o, 'Resize', 'a', () => {
+  return op(o, nt('Resize'), 'a', () => {
     const a = findToChange(o, page, aid);
     // a text box given a size by hand keeps it (no longer fits itself to the text)
     // another program's text box: its text is set again to the new width, by this app
@@ -3642,7 +3698,7 @@ function transformAnnot(a: mupdf.PDFAnnotation, f: (p: Pt) => Pt, newRect?: Rect
 
 export function deleteAnnots(id: string, items: { page: number; id: number }[]): number {
   const o = O(id);
-  return op(o, items.length > 1 ? 'Delete ' + items.length + ' markups' : 'Delete markup', 'a', () => {
+  return op(o, items.length > 1 ? t('Delete {n} markups', { n: items.length }) : nt('Delete markup'), 'a', () => {
     let n = 0;
     /** deleted widgets: a field left with none leaves the form's lists (0.14.3 fix) */
     const gone = new Set<number>();
@@ -3852,7 +3908,7 @@ function stampOps(o: Open, d: StampDesign, W: number, H: number, fonts: mupdf.PD
   s.push('Q');
   s.push(`${TEXT_STATE} BT ${c} rg`);
   let y = H - 8 - (d.border === 'double' ? 3 : 0);
-  const pc = (f: FontRef) => fontName(o, fonts, f);
+  const pc = (f: FontRef, silent?: boolean) => fontName(o, fonts, f, silent);
   for (const l of d.lines) {
     y -= l.size;
     const run = textRun(o, l.text, l.size, !!l.bold, { base: () => (l.bold ? 'FB' : 'FR'), pc });
@@ -3864,8 +3920,8 @@ function stampOps(o: Open, d: StampDesign, W: number, H: number, fonts: mupdf.PD
 }
 
 /** the name a font from the PC has (or is given) in a font resource dictionary */
-function fontName(o: Open, fonts: mupdf.PDFObject, f: FontRef): string {
-  const ref = embedFont(o, f);
+function fontName(o: Open, fonts: mupdf.PDFObject, f: FontRef, silent?: boolean): string {
+  const ref = fontObj(o, f, silent);
   let found = '';
   fonts.forEach((v: mupdf.PDFObject, k: string | number) => { if (!found && v.isIndirect() && v.asIndirect() === ref.asIndirect()) found = String(k); });
   if (found) return found;
@@ -3892,10 +3948,10 @@ function runWidth(text: string, size: number, bold: boolean): number {
  * every such letter into "?". names: the resource names to draw with. w = its width; ops(x, y) =
  * its drawing from the left end of its baseline (inside BT ... ET, y up).
  */
-function textRun(o: Open, text: string, size: number, bold: boolean, names: { base: () => string; pc: (f: FontRef) => string }): { w: number; ops: (x: number, y: number) => string } {
+function textRun(o: Open, text: string, size: number, bold: boolean, names: { base: () => string; pc: (f: FontRef, silent?: boolean) => string }): { w: number; ops: (x: number, y: number) => string } {
   const st = pcStack(text, bold);
   const l = st ? layoutText(text, Infinity, st)[0] : null;
-  if (l && l.glyphs.length) return { w: l.width * size, ops: (x, y) => { const s = lineOps(l, x, y, size, names.pc).join(' '); noteGlyphs(o, [l]); return s; } };
+  if (l && l.glyphs.length) return { w: l.width * size, ops: (x, y) => { const s = lineOps(l, x, y, size, names.pc, undefined, saysIn(o)).join(' '); noteGlyphs(o, [l]); return s; } };
   return { w: measure(bold ? 'Helvetica-Bold' : 'Helvetica', text, size), ops: (x, y) => `/${names.base()} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm ${pdfString(text)} Tj` };
 }
 
@@ -3926,7 +3982,7 @@ const NOT_FLATTENED = new Set(['FileAttachment', 'Sound', 'Movie', 'Screen', '3D
  */
 export function flatten(id: string, items: { page: number; id: number }[] | null, opts: { widgets?: boolean; types?: string[] } = {}): number {
   const o = O(id);
-  return op(o, items ? 'Flatten ' + items.length : 'Flatten all', 'c', () => flattenIn(o, items, opts));
+  return op(o, items ? t('Flatten {n}', { n: items.length }) : nt('Flatten all'), 'c', () => flattenIn(o, items, opts));
 }
 /** Flatten's work (also Flatten files - the batch job, 0.14.3 F3) */
 function flattenIn(o: Open, items: { page: number; id: number }[] | null, opts: { widgets?: boolean; types?: string[] }): number {
@@ -4017,7 +4073,10 @@ function drawField(o: Open, w: mupdf.PDFWidget) {
   try { const na = o.doc.getTrailer().get('Root', 'AcroForm', 'NeedAppearances'); if (na.isBoolean() && na.asBoolean()) need = true; } catch { /* no form */ }
   if (!need) return;
   try {
-    if (w.isText()) w.setTextValue(w.getValue());
+    if (w.isText()) {
+      w.setTextValue(w.getValue());
+      if (drawnHere(w, w.getValue())) { (w as unknown as mupdf.PDFAnnotation).update(); drawFieldShaped(o, w, w.getValue()); return; }
+    }
     else if (w.isChoice()) {
       const v = fieldOf(obj).getInheritable('V');
       if (v.isArray() && v.length > 1) return; // several chosen: MuPDF draws one
@@ -4228,7 +4287,7 @@ function followPage(o: Open, i: number, C0: number[], delta: number) {
 
 export function rotatePages(id: string, pages: number[], delta: number): PageInfo[] {
   const o = O(id);
-  return op(o, 'Rotate pages', 'c', () => {
+  return op(o, nt('Rotate pages'), 'c', () => {
     for (const i of pages) {
       const C0 = pg(o, i).getTransform() as unknown as number[];
       const po = pg(o, i).getObject();
@@ -4383,9 +4442,9 @@ function carryScales(dst: mupdf.PDFDocument, src: mupdf.PDFDocument, pairs: [num
   dst.getTrailer().get('Root').put('GCCData', dst.newString(JSON.stringify({ ...d, scales, viewports: vps })));
 }
 
-export function arrangePages(id: string, order: number[], name = 'Rearrange pages'): PageInfo[] {
+export function arrangePages(id: string, order: number[], name = nt('Rearrange pages')): PageInfo[] {
   const o = O(id);
-  if (!order.length) throw new Error('A PDF needs at least one page');
+  if (!order.length) throw new Error(t('A PDF needs at least one page'));
   const n = o.doc.countPages();
   const removes = order.length < n || [...Array(n).keys()].some((i) => !order.includes(i));
   const old = pageInfos(o);
@@ -4474,12 +4533,12 @@ export function deletePages(id: string, pages: number[]): PageInfo[] {
   const n = O(id).doc.countPages();
   const del = new Set(pages);
   const keep = [...Array(n).keys()].filter((i) => !del.has(i));
-  return arrangePages(id, keep, pages.length > 1 ? `Delete ${pages.length} pages` : 'Delete page');
+  return arrangePages(id, keep, pages.length > 1 ? t('Delete {n} pages', { n: pages.length }) : nt('Delete page'));
 }
 
 export function insertBlank(id: string, at: number, w: number, h: number, count = 1): PageInfo[] {
   const o = O(id);
-  return op(o, 'Insert blank page', 'c', () => {
+  return op(o, nt('Insert blank page'), 'c', () => {
     const old = pageInfos(o);
     keepLabels(o, (l) => [...l.slice(0, at), ...Array(count).fill(null), ...l.slice(at)], () => { for (let i = 0; i < count; i++) o.doc.insertPage(at + i, o.doc.addPage([0, 0, w, h], 0, {}, '')); });
     resetPages(o);
@@ -4550,9 +4609,9 @@ export function insertFrom(id: string, at: number, bytes: In, pages?: number[], 
  *  file opened with a password is already open - nothing to ask) */
 export function insertFromOpen(id: string, at: number, srcId: string, pages?: number[]): PageInfo[] {
   const o = O(id), s = O(srcId);
-  if (o === s) throw new Error('Those pages are in this file already – use Duplicate, or drag them in the Pages panel.');
+  if (o === s) throw new Error(t('Those pages are in this file already – use Duplicate, or drag them in the Pages panel.'));
   const n = s.doc.countPages();
-  if (pages?.some((i) => i < 0 || i >= n)) throw new Error(`That file has ${n} page${n === 1 ? '' : 's'}.`);
+  if (pages?.some((i) => i < 0 || i >= n)) throw new Error(tn(n, 'That file has {n} page.', 'That file has {n} pages.'));
   const r = insertPagesOf(o, at, s.doc, pages);
   lookFrom(o, { open: s });
   grewBy(o, docSize(s), (pages?.length ?? n) / Math.max(1, n));
@@ -4618,24 +4677,24 @@ export function replacePages(id: string, targets: number[], from: { open?: strin
   let own = false;
   if (from.open) {
     const s = O(from.open);
-    if (s === o) throw new Error('Choose another file to take the new pages from.');
+    if (s === o) throw new Error(t('Choose another file to take the new pages from.'));
     src = s.doc;
   } else { src = openOther(from.bytes!, from.password); own = true; }
   try {
     const n0 = o.doc.countPages(), ns = src.countPages();
     const list = pages ?? [...Array(ns).keys()];
-    if (!targets.length) throw new Error('Which pages of this file are to be replaced?');
-    if (!list.length) throw new Error('Which pages are to go in?');
-    if (targets.some((t) => t < 0 || t >= n0)) throw new Error(`This file has ${n0} page${n0 === 1 ? '' : 's'}.`);
-    if (list.some((i) => i < 0 || i >= ns)) throw new Error(`That file has ${ns} page${ns === 1 ? '' : 's'}.`);
-    if (new Set(targets).size !== targets.length) throw new Error('A page to replace is listed twice.');
+    if (!targets.length) throw new Error(t('Which pages of this file are to be replaced?'));
+    if (!list.length) throw new Error(t('Which pages are to go in?'));
+    if (targets.some((t) => t < 0 || t >= n0)) throw new Error(tn(n0, 'This file has {n} page.', 'This file has {n} pages.'));
+    if (list.some((i) => i < 0 || i >= ns)) throw new Error(tn(ns, 'That file has {n} page.', 'That file has {n} pages.'));
+    if (new Set(targets).size !== targets.length) throw new Error(t('A page to replace is listed twice.'));
     const run = targets.every((t, k) => k === 0 || t === targets[k - 1] + 1);
-    if (targets.length !== list.length && !run) throw new Error(`${targets.length} pages to replace and ${list.length} to put in: give as many of each, or replace a run of pages (e.g. 5-8).`);
-    if (targets.length > list.length && n0 - (targets.length - list.length) < 1) throw new Error('A PDF needs at least one page');
+    if (targets.length !== list.length && !run) throw new Error(t('{n} pages to replace and {m} to put in: give as many of each, or replace a run of pages (e.g. 5-8).', { n: targets.length, m: list.length }));
+    if (targets.length > list.length && n0 - (targets.length - list.length) < 1) throw new Error(t('A PDF needs at least one page'));
     const both = Math.min(targets.length, list.length);
     roomFor(src, list);
     const old = pageInfos(o);
-    const r = op(o, targets.length === 1 && list.length === 1 ? 'Replace page' : 'Replace pages', 'c', () => {
+    const r = op(o, targets.length === 1 && list.length === 1 ? nt('Replace page') : nt('Replace pages'), 'c', () => {
       // (set inside the operation: Undo / Redo and a failure put it back - #5)
       o.removedContent = true;
       const lastT = targets[targets.length - 1];
@@ -4731,7 +4790,7 @@ export function replacePages(id: string, targets: number[], from: { open?: strin
 const ROOM = { refuse: 1.7 * 2 ** 30, stop: 1.8 * 2 ** 30 };
 /** a markup object copied into an open file, with what it holds (a link and its action) */
 const MARKUP_BYTES = 1400;
-export const TOO_MANY_MARKUPS = 'These pages hold too many links and markups to insert into an open file, so nothing was inserted. Merge the files instead (Organize › Merge files).';
+export const TOO_MANY_MARKUPS = nt('These pages hold too many links and markups to insert into an open file, so nothing was inserted. Merge the files instead (Organize › Merge files).');
 /** tests: other limits (bytes of MuPDF's memory); no arguments - as built */
 export function setInsertRoom(refuse = 1.7 * 2 ** 30, stop = 1.8 * 2 ** 30) { ROOM.refuse = refuse; ROOM.stop = stop; }
 /** markup objects on these pages (their /Annots lists, a page listed twice counted twice) */
@@ -4741,22 +4800,22 @@ function markupsOf(doc: mupdf.PDFDocument, pages: number[]): number {
   return n;
 }
 /** refused for the engine's own memory (PLAN 14.5): the markups are not the reason, so this is what the person is told */
-export const MEMORY_INSERT = 'The editing engine is nearly out of memory, so nothing was inserted. Restart it (the app asks; the line in the status bar does the same), then insert again.';
+export const MEMORY_INSERT = nt('The editing engine is nearly out of memory, so nothing was inserted. Restart it (the app asks; the line in the status bar does the same), then insert again.');
 function roomFor(src: mupdf.PDFDocument, list: number[]) {
   const h = heap();
-  if (h > ROOM.refuse) throw new Error(MEMORY_INSERT);
-  if (markupsOf(src, list) * MARKUP_BYTES + h > ROOM.refuse) throw new Error(TOO_MANY_MARKUPS);
+  if (h > ROOM.refuse) throw new Error(td(MEMORY_INSERT));
+  if (markupsOf(src, list) * MARKUP_BYTES + h > ROOM.refuse) throw new Error(td(TOO_MANY_MARKUPS));
 }
 /** the markups of inserted pages, copied ANNOT_STEP pages at a time: each step its own part of the
  *  undo step (opMore - one part for all took the journal's time up with the square of its size) */
 function carryAnnotsInto(o: Open, gm: mupdf.PDFGraftMap, src: mupdf.PDFDocument, pairs: [number, number][]) {
   for (const _ of carryAnnotsSteps(o.doc, gm, src, pairs)) {
     opMore(o);
-    if (heap() > ROOM.stop) throw new Error(TOO_MANY_MARKUPS);
+    if (heap() > ROOM.stop) throw new Error(td(TOO_MANY_MARKUPS));
   }
 }
 
-function insertPagesOf(o: Open, at: number, src: mupdf.PDFDocument, pages?: number[], label = 'Insert pages'): PageInfo[] {
+function insertPagesOf(o: Open, at: number, src: mupdf.PDFDocument, pages?: number[], label = nt('Insert pages')): PageInfo[] {
   const list = pages ?? [...Array(src.countPages()).keys()];
   roomFor(src, list);
   return op(o, label, 'c', () => {
@@ -4783,9 +4842,9 @@ function openOther(bytes: In, password?: string): mupdf.PDFDocument {
   // (a document that can't be used - wrong password, not a PDF - is freed here: the caller never
   // gets it to destroy. The reader stays the caller's: the engine host closes it when the call fails)
   try {
-    if (d.needsPassword() && !(password && d.authenticatePassword(password))) throw new Error('That PDF needs a password');
+    if (d.needsPassword() && !(password && d.authenticatePassword(password))) throw new Error(t('That PDF needs a password'));
     const p = d.asPDF();
-    if (!p) throw new Error('Not a PDF file');
+    if (!p) throw new Error(t('Not a PDF file'));
     return p;
   } catch (e) { d.destroy?.(); throw e; }
 }
@@ -4795,7 +4854,7 @@ function openOther(bytes: In, password?: string): mupdf.PDFDocument {
 export function extract(id: string, pages: number[]): Uint8Array {
   const o = O(id);
   // (a PDF with no pages is no file - 0.14.3 fix)
-  if (!pages.length) throw new Error('No pages to extract.');
+  if (!pages.length) throw new Error(t('No pages to extract.'));
   const out = new mupdf.PDFDocument();
   // (the graft map is let go however this ends: a copy that throws keeps no map alive)
   let gm: mupdf.PDFGraftMap | null = null;
@@ -5367,7 +5426,7 @@ function isSigField(f: mupdf.PDFObject): boolean {
 
 export function cropPages(id: string, pages: number[], rect: Rect): PageInfo[] {
   const o = O(id);
-  return op(o, 'Crop pages', 'c', () => {
+  return op(o, nt('Crop pages'), 'c', () => {
     for (const i of pages) {
       const p = pg(o, i);
       // rect is in page space of page `pages[0]`; convert per page
@@ -5563,7 +5622,7 @@ function buildOutline(doc: mupdf.PDFDocument, items: BuildItem[], current: Set<n
  * named place, a web address, an action) unless it was pointed at another page; a new one goes to
  * its page. (MuPDF's outline iterator took 23 s for 3,000 bookmarks - every insert walks them.)
  */
-export function setOutline(id: string, items: OutNode[], name = 'Edit bookmarks'): OutNode[] {
+export function setOutline(id: string, items: OutNode[], name = nt('Edit bookmarks')): OutNode[] {
   const o = O(id);
   const n = o.doc.countPages();
   op(o, name, 'm', () => {
@@ -5592,7 +5651,7 @@ export function textBlocks(id: string, page: number): TBlock[] {
   const blocks: TBlock[] = [];
   let cur: TBlock | null = null;
   let line: TLine | null = null;
-  let leanSeen = false;
+  let leanSeen = false, tail = 0;
   st.walk({
     beginTextBlock(b) { cur = { bbox: b as Rect, lines: [] }; },
     beginLine(b, _w, dir) { leanSeen = false; line = { bbox: b as Rect, text: '', font: '', size: 0, color: [0, 0, 0], origin: [0, 0], dir: [dir[0], dir[1]], bold: false, italic: false, serif: false, mono: false, chars: [] }; },
@@ -5622,13 +5681,104 @@ export function textBlocks(id: string, page: number): TBlock[] {
         }
       }
       // (all four corners: on turned / upside-down text the "upper left" corner is not upper left)
+      // (the line reaches to the end of a two-part vowel sign, or Edit text left its right half on the page)
+      tail = halfSign(font, c) * size;
       line.chars.push([Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7])]);
     },
-    endLine() { if (cur && line && line.text.trim()) cur.lines.push(line); line = null; },
+    endLine() { if (cur && line && line.text.trim()) { if (tail && line.dir[0] > 0.99) line.bbox = [line.bbox[0], line.bbox[1], line.bbox[2] + tail, line.bbox[3]]; cur.lines.push(line); } line = null; tail = 0; },
     endTextBlock() { if (cur && cur.lines.length) blocks.push(cur); cur = null; },
   });
   st.destroy?.();
-  return blocks;
+  return joinLines(blocks);
+}
+
+/**
+ * A line mixing directions - Arabic with a number or Latin letters - comes from MuPDF as one piece
+ * per direction run, sometimes in different blocks. Pieces on one baseline, next to each other, at
+ * least one of them right to left, are one line again, in reading order (0.15 B5): Edit text edits
+ * the whole line, and its text reads as typed. Lines with no right-to-left letters are left exactly
+ * as they were (a table's columns, a bold word).
+ * The same for Malayalam (0.15 B4), where letter groups marked with their text are drawn with the font's
+ * twin, each a piece of its own: there the pieces are equally bold.
+ * A page with no letter of the script is not touched, after one look at its lines; on others the
+ * search starts from the lines that have one and looks only along their own baseline (C1: a sheet
+ * with 20,000 labels took seconds at every edit).
+ */
+export const joinLines = (blocks: TBlock[]) => joinPieces(joinPieces(blocks, RTL_RE), /[\u0D00-\u0D7F]/);
+/** the widest gap between two pieces of one line, in letter sizes: a justified line's word gaps are
+ *  about a half; two cells of a table are further apart (0.8 and more - C1) */
+const JOIN_GAP = 0.65;
+/** a piece's own space at its left or right end, as seen (right-to-left text starts on the right) */
+const spaceAt = (l: TLine, side: 'left' | 'right') => ((side === 'left') === RTL_RE.test(l.text) ? /\s$/ : /^\s/).test(l.text);
+function joinPieces(blocks: TBlock[], script: RegExp): TBlock[] {
+  type Piece = { l: TLine; b: TBlock };
+  if (!blocks.some((b) => b.lines.some((l) => script.test(l.text)))) return blocks;
+  // the flat pieces from the top of the page down
+  const all: Piece[] = blocks.flatMap((b) => b.lines.map((l) => ({ l, b }))).filter((p) => p.l.dir[0] > 0.99 && Math.abs(p.l.dir[1]) < 0.01).sort((a, b) => a.l.origin[1] - b.l.origin[1]);
+  const near = (a: TLine, b: TLine) => {
+    const sz = Math.max(a.size, b.size) || 10;
+    return Math.abs(a.origin[1] - b.origin[1]) < sz * 0.3 && Math.abs(a.size - b.size) < sz * 0.35 && Math.max(b.bbox[0] - a.bbox[2], a.bbox[0] - b.bbox[2]) < sz * JOIN_GAP && (script === RTL_RE || a.bold === b.bold);
+  };
+  const groups: Piece[][] = [];
+  for (let s = 0, e = 0; s < all.length; s = e) {
+    // pieces whose baselines can belong together (two sizes of one line differ by a third at most, so a
+    // baseline further than half a letter size below a piece is never of its line)
+    let reach = -Infinity;
+    for (e = s; e < all.length && (e === s || all[e].l.origin[1] <= reach); e++) reach = Math.max(reach, all[e].l.origin[1] + (all[e].l.size || 10) * 0.5);
+    if (e - s < 2) continue;
+    const band = all.slice(s, e);
+    if (!band.some((p) => script.test(p.l.text))) continue;
+    // from left to right: each piece against those that end near where it starts
+    band.sort((a, b) => a.l.bbox[0] - b.l.bbox[0]);
+    const of = band.map((_p, i) => [i]);
+    let open: number[] = [];
+    for (let i = 0; i < band.length; i++) {
+      const q = band[i].l;
+      open = open.filter((k) => q.bbox[0] - band[k].l.bbox[2] < (band[k].l.size || 10) * 1.1);
+      for (const k of open) {
+        if (of[k] === of[i] || !near(band[k].l, q)) continue;
+        const [big, small] = of[k].length >= of[i].length ? [of[k], of[i]] : [of[i], of[k]];
+        for (const x of small) { big.push(x); of[x] = big; }
+      }
+      open.push(i);
+    }
+    for (const g of new Set(of)) if (g.length > 1 && g.some((x) => script.test(band[x].l.text))) groups.push(g.map((x) => band[x]));
+  }
+  const moved = new Map<TLine, TLine | null>();
+  for (const group of groups) {
+    // reading order: a paragraph is right to left when its right-hand piece is (its first letter is
+    // there); then the pieces read from right to left, numbers and Latin each in their own order
+    group.sort((a, b) => a.l.bbox[0] - b.l.bbox[0]);
+    const rtl = RTL_RE.test(group[group.length - 1].l.text);
+    const order = rtl ? group.slice().reverse() : group;
+    const first = order[0].l;
+    let text = '';
+    const chars: Rect[] = [];
+    order.forEach((g, k) => {
+      const t = g.l.text.replace(/\s+$/, '').replace(/^\s+/, '');
+      if (k > 0 && t) {
+        const prev = order[k - 1].l;
+        const gap = rtl ? prev.bbox[0] - g.l.bbox[2] : g.l.bbox[0] - prev.bbox[2];
+        // (a space between the pieces: either one's own space at the joint, or room for one)
+        const [lp, rp] = rtl ? [g.l, prev] : [prev, g.l];
+        const spaced = spaceAt(lp, 'right') || spaceAt(rp, 'left') || gap > (first.size || 10) * 0.12;
+        if (spaced && !text.endsWith(' ')) { text += ' '; chars.push(rtl ? [g.l.bbox[2], g.l.bbox[1], prev.bbox[0], g.l.bbox[3]] : [prev.bbox[2], g.l.bbox[1], g.l.bbox[0], g.l.bbox[3]]); }
+      }
+      const lead = g.l.text.length - g.l.text.replace(/^\s+/, '').length;
+      text += t;
+      chars.push(...g.l.chars.slice(lead, lead + t.length));
+    });
+    const bbox: Rect = [Math.min(...group.map((g) => g.l.bbox[0])), Math.min(...group.map((g) => g.l.bbox[1])), Math.max(...group.map((g) => g.l.bbox[2])), Math.max(...group.map((g) => g.l.bbox[3]))];
+    const joined: TLine = { ...first, bbox, text, chars, origin: [group[0].l.bbox[0], first.origin[1]] };
+    // (into the first piece's place; the others leave their blocks)
+    const home = order[0].b;
+    for (const g of group) moved.set(g.l, null);
+    moved.set(first, joined);
+    home.bbox = [Math.min(home.bbox[0], bbox[0]), Math.min(home.bbox[1], bbox[1]), Math.max(home.bbox[2], bbox[2]), Math.max(home.bbox[3], bbox[3])];
+  }
+  if (!moved.size) return blocks;
+  for (const b of blocks) if (b.lines.some((l) => moved.has(l))) b.lines = b.lines.flatMap((l) => { const m = moved.get(l); return m === undefined ? [l] : m ? [m] : []; });
+  return blocks.filter((b) => b.lines.length);
 }
 
 export function hasText(id: string, page: number): boolean {
@@ -5717,9 +5867,10 @@ function writeTextShaped(o: Open, p: mupdf.PDFPage, lines: string[], origin: Pt,
   const u = toUser(p);
   const lead = s.size * 1.2;
   const names = new Map<string, string>();
-  const nameOf = (f: FontRef) => {
-    let n = names.get(f.key);
-    if (!n) { n = addResource(o, p, 'Font', 'GCCu', embedFont(o, f)); names.set(f.key, n); }
+  const nameOf = (f: FontRef, silent?: boolean) => {
+    const k = f.key + (silent ? '|silent' : '');
+    let n = names.get(k);
+    if (!n) { n = addResource(o, p, 'Font', 'GCCu', fontObj(o, f, silent)); names.set(k, n); }
     return n;
   };
   const parts: string[] = [];
@@ -5732,7 +5883,7 @@ function writeTextShaped(o: Open, p: mupdf.PDFPage, lines: string[], origin: Pt,
     if (l.rtl && right !== undefined && dir[0] === 1 && dir[1] === 0) ox = right - l.width * s.size;
     // the line's own frame: page space, upright text, unit size (the font size goes in Tf)
     const L = mul([dir[0], dir[1], dir[1], -dir[0], ox, oy], u);
-    parts.push(`q ${fmt(L)} cm BT ${s.color.map((v) => +v.toFixed(3)).join(' ')} rg ${lineOps(l, 0, 0, s.size, nameOf, (f) => slanted(f, !!s.italic)).join(' ')} ET Q`);
+    parts.push(`q ${fmt(L)} cm BT ${s.color.map((v) => +v.toFixed(3)).join(' ')} rg ${lineOps(l, 0, 0, s.size, nameOf, (f) => slanted(f, !!s.italic), saysIn(o)).join(' ')} ET Q`);
   });
   if (parts.length) { appendContent(o, p, `q ${TEXT_STATE}\n${parts.join('\n')}\nQ`); noteGlyphs(o, done); }
 }
@@ -5743,7 +5894,7 @@ function writeTextShaped(o: Open, p: mupdf.PDFPage, lines: string[], origin: Pt,
  */
 export function replaceText(id: string, page: number, area: Rect[], text: string, origin: Pt, style: TextStyle, dir: Pt = [1, 0], fontBytes?: Uint8Array): void {
   const o = O(id);
-  op(o, 'Edit text', 'c', () => {
+  op(o, nt('Edit text'), 'c', () => {
     // (set inside the operation: Undo / Redo and a failure put it back - #5)
     o.removedContent = true;
     const p = pg(o, page);
@@ -5783,7 +5934,7 @@ export function replaceText(id: string, page: number, area: Rect[], text: string
 /** add new text straight into the page (permanent, like a typewriter flattened) */
 export function addText(id: string, page: number, text: string, origin: Pt, style: TextStyle): void {
   const o = O(id);
-  op(o, 'Add text', 'c', () => {
+  op(o, nt('Add text'), 'c', () => {
     const p = pg(o, page);
     writeText(o, p, text.split('\n'), origin, style);
     p.update();
@@ -5821,7 +5972,7 @@ export function searchQuads(id: string, page: number, needle: string): Rect[] {
  */
 export function applyRedactions(id: string, opts: { black?: boolean; lineArt?: boolean; markups?: boolean } = {}): number {
   const o = O(id);
-  return op(o, 'Apply redactions', 'c', () => {
+  return op(o, nt('Apply redactions'), 'c', () => {
     // (set inside the operation: Undo / Redo and a failure put it back - #5)
     o.removedContent = true;
     let n = 0, withMarks = 0;
@@ -5896,9 +6047,141 @@ function removeUnder(o: Open, p: mupdf.PDFPage, marks: mupdf.PDFAnnotation[], go
 
 // ---------------------------------------------------------------- forms
 
+/** a text field's value MuPDF cannot draw with the field's own font: letters past Latin, Greek and
+ *  Cyrillic (Arabic, Malayalam...) - it drew them as glyph 0, blank (AUDIT-I18N 6) */
+const NEEDS_SHAPED_FIELD = /[^\u0000-ԯḀ-῿ -⁯₠-⃏℀-⅏]/;
+/**
+ * The field's drawing made by the app (0.15 B6): the value shaped in fonts from the PC (Arabic joined
+ * and right to left), with the field's size and colour (DA), alignment (Q), several lines, or one
+ * letter a cell for a comb field - in place of MuPDF's, which had no glyphs for these letters. Only
+ * the words are ours: MuPDF draws the field, and its background, border, comb lines, clip,
+ * box and turn stay as they are (C2). A password field shows dots, in any letters; automatic size is as tall as the
+ * field, smaller until the value fits, 4 pt at least.
+ */
+function drawFieldShaped(o: Open, w: mupdf.PDFWidget, value: string) {
+  if (!value) return;
+  const all = placesOf(o, w);
+  // MuPDF's drawing of the field with a value it can draw: all of it but the words (BT ... ET) is kept -
+  // with a value it cannot, it leaves out the comb lines and sets the words another way. (The field's
+  // other places are drawn by MuPDF at the same time, and must be ours too: they showed nothing.)
+  const update = (x: mupdf.PDFWidget) => { try { (x as unknown as mupdf.PDFAnnotation).update(); return true; } catch { return false; } };
+  let frames: string[] = [];
+  try {
+    w.setTextValue('0');
+    frames = all.map((x) => { if (!update(x)) return ''; const a = x.getObject().get('AP', 'N'); return a.isStream() ? a.readStream().asString() : ''; });
+  } finally {
+    // (whatever happened: the stand-in is never left as the value - flattened, it would be on the page - C6)
+    try { w.setTextValue(value); } catch { fieldOf(w.getObject()).put('V', o.doc.newString(value)); }
+  }
+  // (a place that cannot be drawn stays as MuPDF drew it for the real value - a password's is emptied)
+  all.forEach((x, i) => {
+    let ours = false;
+    if (update(x) && frames[i]) try { ours = drawShapedWords(o, x.getObject(), frames[i], value); } catch { /* MuPDF's drawing */ }
+    if (!ours && isPassword(x.getObject())) { const ap = x.getObject().get('AP', 'N'); if (ap.isStream()) ap.writeStream(''); }
+  });
+}
+/** a password field: what it says is not to be read off the page */
+function isPassword(obj: mupdf.PDFObject): boolean {
+  const v = obj.getInheritable('Ff'), ff = v.isNumber() ? v.asNumber() : 0;
+  return (ff & (1 << 13)) !== 0 && (ff & (1 << 12)) === 0;
+}
+/** the app draws the field itself: letters MuPDF has no glyphs for, or a password - MuPDF shows its letters */
+const drawnHere = (w: mupdf.PDFWidget, value: string) => NEEDS_SHAPED_FIELD.test(value) || isPassword(w.getObject());
+/** every place a field has in the file (a client's name on each sheet is one field), this one first */
+function placesOf(o: Open, w: mupdf.PDFWidget): mupdf.PDFWidget[] {
+  const obj = w.getObject(), kids = fieldOf(obj).get('Kids');
+  if (!kids.isArray() || kids.length < 2) return [w];
+  const want = new Set<number>();
+  kids.forEach((k: mupdf.PDFObject) => { if (k.isIndirect() && k.asIndirect() !== obj.asIndirect()) want.add(k.asIndirect()); });
+  const out = [w];
+  for (let i = 0; i < o.doc.countPages() && want.size; i++) {
+    const an = o.doc.findPage(i).get('Annots');
+    let here = false;
+    if (an.isArray()) an.forEach((a: mupdf.PDFObject) => { if (a.isIndirect() && want.has(a.asIndirect())) here = true; });
+    if (here) for (const x of pg(o, i).getWidgets()) if (want.delete(x.getObject().asIndirect())) out.push(x);
+  }
+  return out;
+}
+function drawShapedWords(o: Open, obj: mupdf.PDFObject, src: string, value: string): boolean {
+  const ap = obj.get('AP', 'N');
+  const at = src.indexOf('BT\n'), end = src.lastIndexOf('ET\n');
+  const clip = /([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re\nW\nn\n/.exec(src);
+  if (at < 0 || end < at || !clip || !ap.isStream()) return false;
+  const [cx, cy, CW, CH] = clip.slice(1, 5).map(Number);
+  const daObj = obj.getInheritable('DA');
+  const da = daObj.isString() ? daObj.asString() : (() => { try { const v = o.doc.getTrailer().get('Root', 'AcroForm', 'DA'); return v.isString() ? v.asString() : ''; } catch { return ''; } })();
+  const sz = Number((/([\d.]+)\s+Tf/.exec(da) || [])[1]) || 0;
+  const rgb = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg/.exec(da);
+  const gray = /([\d.]+)\s+g(\s|$)/.exec(da);
+  const colour = rgb ? `${rgb[1]} ${rgb[2]} ${rgb[3]} rg` : gray ? `${gray[1]} g` : '0 g';
+  const qv = obj.getInheritable('Q');
+  const q = qv.isNumber() ? qv.asNumber() : 0;
+  const ffv = obj.getInheritable('Ff');
+  const ff = ffv.isNumber() ? ffv.asNumber() : 0;
+  const multi = (ff & (1 << 12)) !== 0;
+  const secret = isPassword(obj);
+  if (secret) value = '\u2022'.repeat([...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].length);
+  const mlv = obj.getInheritable('MaxLen');
+  const maxLen = mlv.isNumber() ? mlv.asNumber() : 0;
+  const comb = (ff & (1 << 24)) !== 0 && maxLen > 0 && !multi;
+  const stack = fontStack('Helv', false, false);
+  // (a PC without a single font we can read: MuPDF's drawing stays - but never a password's letters)
+  if (!stack.length && !secret) return false;
+  // (the border's width again between the border and the words, as MuPDF leaves it)
+  const pad = Math.max(1, cx), avail = Math.max(1, CW - 2 * pad);
+  const paras = multi ? value.split(/\r?\n/) : [value.replace(/\r?\n/g, ' ')];
+  // (dots: the built-in font has them)
+  const dotW = secret ? measure('Helvetica', '\u2022', 1) : 0;
+  const linesAt = (size: number) => secret ? [{ width: dotW * [...value].length, glyphs: [], text: value, rtl: false } as Line] : paras.flatMap((p) => (multi ? layoutText(p, avail / size, stack) : layoutText(p, Infinity, stack).slice(0, 1)));
+  const LEAD = 1.15;
+  let size = sz;
+  if (!(size > 0)) {
+    // as tall as the field (several lines: 12 pt), then smaller until it fits
+    size = multi ? 12 : Math.max(4, CH / 1.0769);
+    if (!comb) {
+      const fits = (v: number) => { const ls = linesAt(v); return ls.every((l) => l.width * v <= avail) && (!multi || ls.length * v * LEAD <= CH); };
+      if (!multi) size = Math.max(4, Math.min(size, avail / Math.max(0.01, ...linesAt(size).map((l) => l.width))));
+      else while (size > 4 && !fits(size)) size = Math.max(4, size - 0.5);
+    }
+  }
+  const names = new Map<string, string>();
+  const res = o.doc.newDictionary();
+  const fonts = o.doc.newDictionary();
+  res.put('Font', fonts);
+  const nameOf = (f: FontRef, silent?: boolean) => { const k = f.key + (silent ? '|silent' : ''); let n = names.get(k); if (!n) { n = 'GCCf' + names.size; names.set(k, n); fonts.put(n, fontObj(o, f, silent)); } return n; };
+  const drawn: Line[] = [];
+  const parts: string[] = [];
+  const place = (l: Line, x: number, y: number) => {
+    if (secret) { fonts.put('GCCdot', stdFont(o, 'Helvetica')); parts.push(`/GCCdot ${+size.toFixed(3)} Tf 1 0 0 1 ${+x.toFixed(3)} ${+y.toFixed(3)} Tm ${pdfString(l.text)} Tj`); return; }
+    drawn.push(l); parts.push(...lineOps(l, x, y, size, nameOf, undefined, saysIn(o)));
+  };
+  if (comb) {
+    // one letter (letter group) a cell, centred in it. A value that starts right to left fills the boxes as
+    // its line is seen - the first letter in the right-hand box, numbers inside it in their own order (C6)
+    const cell = CW / maxLen;
+    const para = paraLevels(value);
+    let groups = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].slice(0, maxLen).map((s) => ({ t: s.segment, lv: para.levels[s.index] ?? 0 }));
+    const first = para.rtl ? maxLen - groups.length : 0;
+    if (para.rtl) groups = reorderL2(groups);
+    groups.forEach((g, i) => { const k = i + first, l = secret ? ({ width: dotW, glyphs: [], text: g.t, rtl: false } as Line) : layoutText(g.t, Infinity, stack)[0]; if (l) place(l, cx + k * cell + (cell - l.width * size) / 2, cy + (CH - size) / 2 + size * 0.2); });
+  } else {
+    linesAt(size).forEach((l, k) => {
+      const lw = l.width * size;
+      const x = cx + (q === 1 ? (CW - lw) / 2 : q === 2 ? CW - pad - lw : pad);
+      place(l, x, multi ? cy + CH - size * 0.9 - k * size * LEAD : cy + (CH - size) / 2 + size * 0.2);
+    });
+  }
+  const old = ap.get('Resources');
+  if (old.isDictionary()) old.forEach((v: mupdf.PDFObject, k: string | number) => { if (k !== 'Font') res.put(k as string, v); });
+  ap.put('Resources', res);
+  ap.writeStream(`${src.slice(0, at)}BT\n${colour}\n${parts.join('\n')}\n${src.slice(end)}`);
+  noteGlyphs(o, drawn);
+  return true;
+}
+
 export function setField(id: string, page: number, aid: number, value: string | boolean): AnnotData {
   const o = O(id);
-  return op(o, 'Fill form field', 'a', () => {
+  return op(o, nt('Fill form field'), 'a', () => {
     const w = find(o, page, aid) as unknown as mupdf.PDFWidget;
     if (w.isCheckbox() || w.isRadioButton()) {
       const on = !!value && value !== 'Off';
@@ -5923,6 +6206,10 @@ export function setField(id: string, page: number, aid: number, value: string | 
       let t = String(value);
       try { const m = w.getMaxLen(); if (m > 0 && [...t].length > m) t = [...t].slice(0, m).join(''); } catch { /* no limit */ }
       w.setTextValue(t);
+      (w as unknown as mupdf.PDFAnnotation).update();
+      // (letters MuPDF has no glyphs for in the field's font: drawn by the app instead)
+      if (drawnHere(w, t)) drawFieldShaped(o, w, t);
+      return readAnnot(w as unknown as mupdf.PDFAnnotation, page, o);
     }
     (w as unknown as mupdf.PDFAnnotation).update();
     return readAnnot(w as unknown as mupdf.PDFAnnotation, page, o);
@@ -5935,7 +6222,7 @@ export function setField(id: string, page: number, aid: number, value: string | 
 function ocrFont(o: Open): mupdf.PDFObject {
   let f = o.fonts.get('\u0000ocr');
   if (f) return f;
-  if (!glyphless) throw new Error('OCR font missing');
+  if (!glyphless) throw new Error(t('OCR font missing'));
   const ff = o.doc.addStream(glyphless, { Length1: glyphless.length });
   const desc = o.doc.addObject({ Type: 'FontDescriptor', FontName: o.doc.newName('GlyphLessFont'), Flags: 5, FontBBox: [0, 0, 500, 1000], ItalicAngle: 0, Ascent: 1000, Descent: 0, CapHeight: 1000, StemV: 80, FontFile2: ff });
   const map = new Uint8Array(65536 * 2);
@@ -5964,7 +6251,7 @@ export interface OcrWord { text: string; box: Rect }
 /** join: part of the step before (one OCR run is one undo step, however many pages it read) */
 export function addTextLayer(id: string, page: number, words: OcrWord[], replace = true, join = false): number {
   const o = O(id);
-  return op(o, 'Recognise text', 'c', () => {
+  return op(o, nt('Recognise text'), 'c', () => {
     const p = pg(o, page);
     if (replace) removeOcrLayer(o, p);
     const name = addResource(o, p, 'Font', 'GCCocr', ocrFont(o));
@@ -6079,7 +6366,7 @@ export interface MarkContext { file: string; date: string; batesPrefix?: string;
 /** stamp / number / watermark pages (permanent page content) */
 export function markPages(id: string, marks: PageMark[], ctx: MarkContext): number {
   const o = O(id);
-  return op(o, 'Add page marks', 'c', () => markDoc(o, marks, ctx));
+  return op(o, nt('Add page marks'), 'c', () => markDoc(o, marks, ctx));
 }
 
 function markDoc(o: Open, marks: PageMark[], ctx: MarkContext): number {
@@ -6110,7 +6397,7 @@ function markDoc(o: Open, marks: PageMark[], ctx: MarkContext): number {
         const lines = fill(m.text || '').split('\n');
         const fname = m.bold ? 'Helvetica-Bold' : 'Helvetica';
         // (Arabic and other letters the built-in font lacks: shaped in a font from the PC)
-        const names = { base: () => addResource(o, p, 'Font', 'GCCf', stdFont(o, fname)), pc: (f: FontRef) => addResource(o, p, 'Font', 'GCCu', embedFont(o, f)) };
+        const names = { base: () => addResource(o, p, 'Font', 'GCCf', stdFont(o, fname)), pc: (f: FontRef, silent?: boolean) => addResource(o, p, 'Font', 'GCCu', fontObj(o, f, silent)) };
         const runs = lines.map((l) => textRun(o, l, size, !!m.bold, names));
         w = Math.max(...runs.map((r) => r.w));
         h = size * 1.2 * lines.length;
@@ -6211,7 +6498,7 @@ export function save(id: string, s: SaveOpts = {}): Uint8Array {
   try { return saveFile(id, s); } catch (e) {
     // (MuPDF's "realloc (1861718086 bytes) failed": said in words, with what to do instead)
     const o = docs.get(id);
-    if (o && /malloc|realloc|memory/i.test(String(e)) && lockedBigOf(o.reader?.size ?? 0, encrypted(o), !!o.signed)) throw new Error(LOCKED_BIG_SAVE);
+    if (o && /malloc|realloc|memory/i.test(String(e)) && lockedBigOf(o.reader?.size ?? 0, encrypted(o), !!o.signed)) throw withId(td(LOCKED_BIG_SAVE), 'too big to save here');
     throw e;
   }
 }
@@ -6263,7 +6550,7 @@ function saveFile(id: string, s: SaveOpts): Uint8Array {
     if (s.password && (s.password.user || s.password.owner)) {
       opts.push('encrypt=aes-256');
       // (MuPDF's option list is split at commas - the password box refuses them)
-      if (/,/.test((s.password.user || '') + (s.password.owner || ''))) throw new Error('A password can\'t contain a comma.');
+      if (/,/.test((s.password.user || '') + (s.password.owner || ''))) throw new Error(t("A password can't contain a comma."));
       if (s.password.user) opts.push('user-password=' + s.password.user);
       opts.push('owner-password=' + (s.password.owner || s.password.user || ''));
       opts.push('permissions=' + (s.password.permissions ?? -1));
@@ -6359,14 +6646,14 @@ export function getData(id: string): Record<string, unknown> {
     return v.isNull() ? {} : JSON.parse(v.asString());
   } catch { return {}; }
 }
-export function setData(id: string, data: Record<string, unknown>, name = 'Change settings') {
+export function setData(id: string, data: Record<string, unknown>, name = nt('Change settings')) {
   const o = O(id);
   op(o, name, 'a', () => { o.doc.getTrailer().get('Root').put('GCCData', o.doc.newString(JSON.stringify(data))); });
 }
 
 export function setMeta(id: string, meta: Record<string, string>) {
   const o = O(id);
-  op(o, 'Document properties', 'a', () => {
+  op(o, nt('Document properties'), 'a', () => {
     for (const [k, v] of Object.entries(meta)) o.doc.setMetaData('info:' + k, v);
     // the file's XMP packet too, where it has these: other PDF programs show the title / author
     // from there (an edit here looked as if it hadn't worked)
@@ -6504,11 +6791,11 @@ export function repair(bytes: In): { bytes: Uint8Array; repaired: boolean } {
 export interface LinkSpec { uri?: string; page?: number }
 export interface LinkInfoMu { k: number; rect: Rect; uri: string | null; page: number }
 
-function linkUri(o: Open, t: LinkSpec): string {
-  if (t.page != null) return '#page=' + (Math.max(0, Math.min(o.doc.countPages() - 1, Math.round(t.page))) + 1);
-  const u = String(t.uri ?? '').trim();
+function linkUri(o: Open, spec: LinkSpec): string {
+  if (spec.page != null) return '#page=' + (Math.max(0, Math.min(o.doc.countPages() - 1, Math.round(spec.page))) + 1);
+  const u = String(spec.uri ?? '').trim();
   // (only what the app itself would open: never a program, a file or a network share)
-  if (!/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u) || u.length > 2000) throw new Error('A link goes to a web address (https://…), an e-mail address or a page of this file.');
+  if (!/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u) || u.length > 2000) throw new Error(t('A link goes to a web address (https://…), an e-mail address or a page of this file.'));
   return u;
 }
 
@@ -6524,10 +6811,10 @@ export function linksOf(id: string, page: number): LinkInfoMu[] {
 }
 
 /** a new link over `rect` (as the page is shown); one undo step */
-export function addLink(id: string, page: number, rect: Rect, t: LinkSpec): PageInfo[] {
+export function addLink(id: string, page: number, rect: Rect, to: LinkSpec): PageInfo[] {
   const o = O(id);
-  const uri = linkUri(o, t);
-  return op(o, 'Add link', 'c', () => {
+  const uri = linkUri(o, to);
+  return op(o, nt('Add link'), 'c', () => {
     const r: Rect = [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3])];
     pg(o, page).createLink(r, uri);
     resetPages(o);
@@ -6536,14 +6823,14 @@ export function addLink(id: string, page: number, rect: Rect, t: LinkSpec): Page
 }
 
 /** link k of the page pointed elsewhere, or deleted (t null); one undo step */
-export function setLink(id: string, page: number, k: number, t: LinkSpec | null): PageInfo[] {
+export function setLink(id: string, page: number, k: number, to: LinkSpec | null): PageInfo[] {
   const o = O(id);
-  const uri = t ? linkUri(o, t) : '';
-  return op(o, t ? 'Change link' : 'Delete link', 'c', () => {
+  const uri = to ? linkUri(o, to) : '';
+  return op(o, to ? nt('Change link') : nt('Delete link'), 'c', () => {
     const p = pg(o, page);
     const l = p.getLinks()[k];
-    if (!l) throw new Error('That link is no longer there.');
-    if (t) l.setURI(uri);
+    if (!l) throw new Error(t('That link is no longer there.'));
+    if (to) l.setURI(uri);
     else {
       // MuPDF.js's deleteLink takes a link read from the file out of the page, but one made in
       // this session only out of its own list - the file kept it. So the page's link annotation
@@ -6634,7 +6921,7 @@ export function linkSheets(id: string, links: SheetLink[] | null, marks: SheetMa
   if (!want.length && !old && !(sheets && (sheets.length || oldGroups))) return { links: 0, skipped: 0, removed: 0, bookmarks: 0, pages: null, touched: [] };
   let made = 0, skipped = 0, objs = 0;
   const touched = new Set<number>();
-  const pages = op(o, 'Link the sheets', 'c', () => {
+  const pages = op(o, nt('Link the sheets'), 'c', () => {
     // 1. the links of the run before
     if (old) for (let p = 0; p < n; p++) {
       const an = doc.findPage(p).get('Annots');
@@ -6771,12 +7058,12 @@ const IMAGE_EXT = /\.(jpe?g|jfif|png|tiff?|bmp|gif|jxr|webp)$/i;
 const PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], a3: [841.89, 1190.55], letter: [612, 792] };
 function bytesOf(b: In): Uint8Array {
   if (b instanceof Uint8Array) return b;
-  if (b.size > 1.5e9) throw new Error('That picture is too big (over 1.5 GB).');
+  if (b.size > 1.5e9) throw new Error(t('That picture is too big (over 1.5 GB).'));
   const outB = new Uint8Array(b.size);
   let at = 0;
   while (at < b.size) { const n = b.read(outB, at, b.size - at, at); if (n <= 0) break; at += n; }
   // (read short: its tail would be zeros - 0.14.3 fix)
-  if (at !== b.size) throw new Error('The picture could not be read to its end.');
+  if (at !== b.size) throw new Error(t('The picture could not be read to its end.'));
   return outB;
 }
 
@@ -6785,7 +7072,7 @@ const PICTURES_MAX = 1e9;
 let picturesMax = PICTURES_MAX;
 /** tests only: pictures that add up to over n bytes are refused before any is opened (0: the real limit again) */
 export function setPicturesLimitForTests(n: number) { picturesMax = n > 0 ? n : PICTURES_MAX; }
-const tooManyPictures = (est: number) => `These pictures are too big for one PDF (about ${(est / 1e9).toFixed(1)} GB). Make two or more PDFs, then merge them (Organize › Merge files).`;
+const tooManyPictures = (est: number) => t('These pictures are too big for one PDF (about {size} GB). Make two or more PDFs, then merge them (Organize › Merge files).', { size: (est / 1e9).toFixed(1) });
 /** a memory failure at close or when the file is copied out (MuPDF's writer holds the whole file in memory) */
 const memoryFailed = (e: unknown) => /malloc|realloc|memory/i.test(String((e as Error)?.message ?? e));
 
@@ -6809,16 +7096,16 @@ export function picturesToPdf(files: { bytes: In; name: string }[], o: { size: '
     for (const f of files) {
       let d: mupdf.Document | null = null;
       try {
-        if (!IMAGE_EXT.test(f.name)) throw new Error('not a picture');
+        if (!IMAGE_EXT.test(f.name)) throw new Error(t('not a picture'));
         const data = bytesOf(f.bytes);
         // (a picture is drawn whole in the engine's memory: a 500-million-pixel scan would take it
         // down - but a JPEG goes into the PDF as it is, never opened up: an A0 sheet scanned at
         // 600 dpi is ~560 million pixels and only a few MB)
         const jpeg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
-        if (!jpeg) try { const im = guarded(() => new mupdf.Image(data)); const px = im.getWidth() * im.getHeight(); im.destroy?.(); if (px > 250e6) throw new Error(`too big (${Math.round(px / 1e6)} million pixels)`); } catch (e) { if (/too big/.test(String((e as Error)?.message))) throw e; }
+        if (!jpeg) try { const im = guarded(() => new mupdf.Image(data)); const px = im.getWidth() * im.getHeight(); im.destroy?.(); if (px > 250e6) throw Object.assign(new Error(t('too big ({n} million pixels)', { n: Math.round(px / 1e6) })), { tooBig: true }); } catch (e) { if ((e as { tooBig?: boolean })?.tooBig) throw e; }
         d = mupdf.Document.openDocument(data, f.name);
         const n = d.countPages();
-        if (!n) throw new Error('no pictures in it');
+        if (!n) throw new Error(t('no pictures in it'));
         for (let i = 0; i < n; i++) {
           const pg = d.loadPage(i);
           try {
@@ -6848,7 +7135,7 @@ export function picturesToPdf(files: { bytes: In; name: string }[], o: { size: '
       } finally { d?.destroy?.(); }
     }
     try { w.close(); } catch (e) { throw memoryFailed(e) ? new Error(tooManyPictures(est)) : e; }
-    if (!pages) throw new Error('None of those could be read as pictures: ' + skipped.join(', '));
+    if (!pages) throw new Error(t('None of those could be read as pictures: {list}', { list: skipped.join(', ') }));
     try {
       if (failed.length) {
         const doc = mupdf.Document.openDocument(buf.asUint8Array().slice(), 'application/pdf').asPDF()!;
@@ -6907,7 +7194,7 @@ export function pageCountOf(bytes: In): number {
 export function pagePicture(bytes: In, page: number, dpi: number, maxSide: number): { px: Uint8ClampedArray; w: number; h: number; s: number; pages: number } {
   const d = openIn(bytes);
   try {
-    if (d.needsPassword()) throw new Error('This PDF is protected with a password - open it in PDF Editor, then use "From a page".');
+    if (d.needsPassword()) throw new Error(t('This PDF is protected with a password - open it in PDF Editor, then use "From a page".'));
     const pages = d.countPages();
     const p = d.loadPage(page);
     let pix: mupdf.Pixmap | undefined;

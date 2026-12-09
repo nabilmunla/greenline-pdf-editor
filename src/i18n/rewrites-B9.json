@@ -1,0 +1,13 @@
+{
+  "removed": [
+    "English + Arabic",
+    "OCR, English + Arabic",
+    "Read scanned pages (English + Arabic) and add invisible, searchable text",
+    "Several pages are read at once. English only is faster than English + Arabic."
+  ],
+  "added": [
+    "Read scanned pages and add invisible, searchable text",
+    "Several pages are read at once. The fewer languages are ticked, the faster.",
+    "OCR in four languages"
+  ]
+}

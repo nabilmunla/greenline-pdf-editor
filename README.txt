@@ -1,8 +1,8 @@
-PDF EDITOR - version 0.14.3
+PDF EDITOR - version 0.15.0
 ==========================
 
 INSTALL IT
-  Run "PDF Editor Setup 0.14.3.exe" (one file). Install puts it in your own Programs
+  Run "PDF Editor Setup 0.15.0.exe" (one file). Install puts it in your own Programs
   folder - no admin rights - with a Start menu shortcut, a desktop shortcut and PDF
   Editor listed in "Open with" for PDFs. Options: install for everyone on the PC
   (asks for admin rights; Program Files), another folder, no desktop shortcut, not
@@ -11,14 +11,14 @@ INSTALL IT
   (as \\server\share, not a drive letter). Your settings and keys survive reinstalls.
   Remove: Windows Settings > Apps > PDF Editor > Uninstall (or "PDF Editor Setup.exe"
   in the app folder). Optionally removes your settings too; your PDFs are never touched.
-  For IT: "PDF Editor Setup 0.14.3.exe" --silent [--all-users] [--dir "D:\Apps\PDF Editor"]
+  For IT: "PDF Editor Setup 0.15.0.exe" --silent [--all-users] [--dir "D:\Apps\PDF Editor"]
   [--no-desktop] [--no-open-with] [--updates "\\server\share\PDF Editor"];
   uninstall: "<app folder>\PDF Editor Setup.exe" --uninstall --silent. Log:
   %TEMP%\PDF Editor Setup.log.
   Windows may warn on first run ("Windows protected your PC" > More info > Run anyway)
   because the setup isn't signed with a company code-signing certificate.
   If the setup window stays empty, it switches to plain Windows prompts by itself after
-  a few seconds; "PDF Editor Setup 0.14.3.exe" --plain uses the plain prompts straight away.
+  a few seconds; "PDF Editor Setup 0.15.0.exe" --plain uses the plain prompts straight away.
 
 UPDATES
   An installed copy looks in its updates folder for a newer version at start and every
@@ -83,8 +83,15 @@ START IT
   From then on a double-clicked PDF opens as a new TAB in the running window.
 
 EVERYTHING STAYS ON THIS PC
-  No internet, no cloud, no account. OCR (English + Arabic) runs offline.
+  No internet, no cloud, no account. OCR runs offline.
   The only exception is the AI assistant (AI tab), and only when you use it: see below.
+
+LANGUAGE
+  The app speaks English, Arabic (beta), Malayalam (beta) and Russian (beta). It asks once,
+  at the first start; change it in Settings > Language (the app restarts, your open files come
+  back).
+  In Arabic the window runs from right to left; the PDF page is never mirrored. Numbers are
+  written 0-9 in every language. Windows' own windows (Open, Save, Print) follow Windows.
 
 HOW IT IS ORGANISED
   Ribbon tabs at the top: File, Home, Comment, Measure, Edit, Organize, Protect,
@@ -198,6 +205,8 @@ MARKUPS  (Comment tab)
   ARABIC works in text boxes, callouts and typewriter text: letters joined, right to left,
   mixed with English and numbers, starting on the right. If the chosen font has no Arabic
   letters (e.g. Calibri), they come from Arial / Tahoma / Segoe UI.
+  Malayalam and Russian run from left to right, like English. The fonts Noto Sans Arabic and
+  Noto Sans Malayalam come with the app, so these letters show on any PC.
   Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste markups (also into another open file);
   Ctrl+D duplicates; right-click on the page > Paste markups here puts them there.
   Arrow keys nudge (Shift = 10x). Delete removes. Ctrl+Z / Ctrl+Y undo / redo
@@ -355,6 +364,9 @@ ORGANIZE
   rotate, duplicate, extract, replace, save as pictures, delete, insert a blank page
   before/after, insert from another file, OCR, translate or ask the AI about them.
   Each file keeps its place in the Pages panel when you switch tabs.
+  - Rotate... (on Home and on Organize) opens a window on the selected pages, or on this page when none
+    is selected, with 90 degrees right chosen: Enter turns them. Rotate left / Rotate right (Organize)
+    and the right-click entries turn at once.
   - Insert from file: pages of another file that is OPEN in a tab (as it is now, unsaved
     changes too - no file dialog) or of a file on disk. Type the pages like when printing
     (1-3, 5, 8-10 - in the order typed) and where they go (after / before page N, start, end).
@@ -397,13 +409,14 @@ SEARCH  (Ctrl+F)
   at a time - for more, open Merge in the app and drag the files into it.
 
 OCR  (OCR tab)
-  Make searchable: reads scanned pages (English, Arabic or both) and adds invisible
+  Make searchable: reads scanned pages (tick the languages on them: English,
+  Arabic, Malayalam, Russian) and adds invisible
   text - the pages look the same but you can search, select and copy. Crooked and
   sideways scans are handled. Pages that already have text are left alone; "Read again
   pages made searchable before" redoes only pages this program made searchable (pages
   with typed text are never given a second, hidden copy). One run is one Undo.
   Speed: several pages are read at once (about one per processor core, up to 4).
-  English only is faster than English + Arabic (that reads every page with both).
+  The fewer languages are ticked, the faster (every page is read with all of them).
   Accuracy is not traded for speed: every page is read at 300 dpi (sheets bigger than A2
   at up to 7,000 dots along the long side - about 210 dpi on A1, 150 dpi on A0).
   Read area: drag a box, its text is copied (also on scans).

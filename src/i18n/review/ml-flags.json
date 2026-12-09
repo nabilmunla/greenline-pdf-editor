@@ -1,0 +1,6 @@
+{
+ "Accepted": "changed after the back-translation check - was: status 'Accepted' rendered as 'approved' (same word as 'Approved'), so two review statuses collapse",
+ "Unmark the area": "changed after the back-translation check - was: 'Unmark the area' rendered with നീക്കുക, the same word used for 'Move' - reads as move/remove the mark",
+ "Match case": "second checker (2 Dec): a reader may take it as 'match letter variants', not capitals and small letters - for the native reader; the 0.15.0 notes name the option with this same word",
+ "With the letters typed": "second checker (2 Dec): clumsy as a label; the group of fonts that have the letters typed - for the native reader"
+}

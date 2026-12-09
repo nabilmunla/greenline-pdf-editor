@@ -1,0 +1,506 @@
+{
+ "PDF Editor Setup": {
+  "t": "برنامج إعداد PDF Editor",
+  "b": "PDF Editor setup program"
+ },
+ "Minimise": {
+  "t": "تصغير",
+  "b": "Minimize"
+ },
+ "Close": {
+  "t": "إغلاق",
+  "b": "Close"
+ },
+ "Install PDF Editor": {
+  "t": "تثبيت PDF Editor",
+  "b": "Install PDF Editor"
+ },
+ "View, mark up, measure and edit PDFs: drawings, specifications and scans.": {
+  "t": "عرض ملفات PDF ووضع علامات توضيحية عليها وقياسها وتحريرها: المخططات والمواصفات والمستندات الممسوحة ضوئيًا.",
+  "b": "View PDF files, mark them up with annotations, measure them and edit them: drawings, specifications and scanned documents."
+ },
+ "Options": {
+  "t": "الخيارات",
+  "b": "Options"
+ },
+ "Open PDF Editor": {
+  "t": "فتح PDF Editor",
+  "b": "Open PDF Editor"
+ },
+ "Install": {
+  "t": "تثبيت",
+  "b": "Install"
+ },
+ "Install for": {
+  "t": "التثبيت لـ",
+  "b": "Install for"
+ },
+ "Just me": {
+  "t": "لي فقط",
+  "b": "Only me"
+ },
+ "No admin rights needed": {
+  "t": "لا يتطلب صلاحيات المسؤول",
+  "b": "Does not require administrator privileges"
+ },
+ "Everyone on this PC": {
+  "t": "جميع المستخدمين على هذا الكمبيوتر",
+  "b": "All users on this computer"
+ },
+ "Asks for admin rights": {
+  "t": "يطلب صلاحيات المسؤول",
+  "b": "Asks for administrator privileges"
+ },
+ "Folder": {
+  "t": "المجلد",
+  "b": "Folder"
+ },
+ "Browse…": {
+  "t": "استعراض…",
+  "b": "Browse…"
+ },
+ "Also": {
+  "t": "أيضًا",
+  "b": "Also"
+ },
+ "Desktop shortcut": {
+  "t": "اختصار على سطح المكتب",
+  "b": "Desktop shortcut"
+ },
+ "Open PDFs with PDF Editor": {
+  "t": "فتح ملفات PDF باستخدام PDF Editor",
+  "b": "Open PDF files with PDF Editor"
+ },
+ "Updates from": {
+  "t": "التحديثات من",
+  "b": "Updates from"
+ },
+ "No automatic updates": {
+  "t": "بلا تحديثات تلقائية",
+  "b": "No automatic updates"
+ },
+ "Default": {
+  "t": "الافتراضي",
+  "b": "Default"
+ },
+ "The download page this app comes from": {
+  "t": "صفحة التنزيل التي جاء منها هذا التطبيق",
+  "b": "The download page this app came from"
+ },
+ "Where new versions are published (a shared folder or a web address). Empty: no automatic updates.": {
+  "t": "المكان الذي تُنشر فيه الإصدارات الجديدة (مجلد مشترك أو عنوان ويب). فارغ: بلا تحديثات تلقائية.",
+  "b": "The place where new versions are published (a shared folder or a web address). Empty: no automatic updates."
+ },
+ "Back": {
+  "t": "رجوع",
+  "b": "Back"
+ },
+ "Installing PDF Editor…": {
+  "t": "جارٍ تثبيت PDF Editor…",
+  "b": "Installing PDF Editor…"
+ },
+ "Copying the app to your PC.": {
+  "t": "جارٍ نسخ التطبيق إلى الكمبيوتر.",
+  "b": "Copying the app to the computer."
+ },
+ "Starting": {
+  "t": "جارٍ البدء",
+  "b": "Starting"
+ },
+ "PDF Editor is ready": {
+  "t": "PDF Editor جاهز",
+  "b": "PDF Editor is ready"
+ },
+ "To open every PDF with PDF Editor, choose it once in Windows' settings.": {
+  "t": "لفتح كل ملفات PDF باستخدام PDF Editor، اخترْه مرة واحدة في إعدادات Windows.",
+  "b": "To open all PDF files with PDF Editor, choose it once in the Windows settings."
+ },
+ "Set as default…": {
+  "t": "تعيين كافتراضي…",
+  "b": "Set as default…"
+ },
+ "Couldn't install": {
+  "t": "تعذّر التثبيت",
+  "b": "Installation failed"
+ },
+ "Try again": {
+  "t": "حاول مرة أخرى",
+  "b": "Try again"
+ },
+ "Remove PDF Editor": {
+  "t": "إزالة PDF Editor",
+  "b": "Remove PDF Editor"
+ },
+ "PDF Editor, its shortcuts and its link to PDF files": {
+  "t": "PDF Editor واختصاراته وارتباطه بملفات PDF",
+  "b": "PDF Editor, its shortcuts and its association with PDF files"
+ },
+ "Also remove my settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work": {
+  "t": "إزالة إعداداتي أيضًا، وقائمة الملفات الأخيرة، ومفاتيح الذكاء الاصطناعي المحفوظة، والنسخ الاحتياطية للملفات المحفوظة، ونسخ الاسترداد للعمل غير المحفوظ",
+  "b": "Also remove my settings, the recent files list, the saved AI keys, the backup copies of saved files, and the recovery copies of unsaved work"
+ },
+ "Cancel": {
+  "t": "إلغاء",
+  "b": "Cancel"
+ },
+ "Remove": {
+  "t": "إزالة",
+  "b": "Remove"
+ },
+ "Asks for admin rights once": {
+  "t": "يطلب صلاحيات المسؤول مرة واحدة",
+  "b": "Asks for administrator privileges once"
+ },
+ "Just for you": {
+  "t": "لك فقط",
+  "b": "For you only"
+ },
+ "Shortcuts: Start menu": {
+  "t": "الاختصارات: قائمة ابدأ",
+  "b": "Shortcuts: Start menu"
+ },
+ "Shortcuts: Start menu and desktop": {
+  "t": "الاختصارات: قائمة ابدأ وسطح المكتب",
+  "b": "Shortcuts: Start menu and desktop"
+ },
+ "Listed in \"Open with\" for PDF files": {
+  "t": "مُدرج في قائمة «فتح باستخدام» لملفات PDF",
+  "b": "Listed in the \"Open with\" menu for PDF files"
+ },
+ "Not linked to PDF files": {
+  "t": "غير مرتبط بملفات PDF",
+  "b": "Not associated with PDF files"
+ },
+ "Updates from the download page": {
+  "t": "التحديثات من صفحة التنزيل",
+  "b": "Updates from the download page"
+ },
+ "Updates from the shared folder": {
+  "t": "التحديثات من المجلد المشترك",
+  "b": "Updates from the shared folder"
+ },
+ "Choose a folder under Options to get new versions automatically": {
+  "t": "اختر مجلدًا ضمن «الخيارات» للحصول على الإصدارات الجديدة تلقائيًا",
+  "b": "Choose a folder under \"Options\" to get new versions automatically"
+ },
+ "PDF Editor {version} is installed": {
+  "t": "PDF Editor {version} مثبّت",
+  "b": "PDF Editor {version} is installed"
+ },
+ "You can install it again over the same copy (your settings stay), or just open it.": {
+  "t": "يمكنك تثبيته مرة أخرى فوق النسخة نفسها (تبقى إعداداتك)، أو فتحه فقط.",
+  "b": "You can install it again over the same version (your settings remain), or just open it."
+ },
+ "Reinstall": {
+  "t": "إعادة التثبيت",
+  "b": "Reinstall"
+ },
+ "Update PDF Editor": {
+  "t": "تحديث PDF Editor",
+  "b": "Update PDF Editor"
+ },
+ "Version {old} is on this PC. This replaces it with {new}. Your settings, recent files and AI keys stay.": {
+  "t": "الإصدار {old} مثبّت على هذا الكمبيوتر. سيحل الإصدار {new} محله. تبقى إعداداتك وملفاتك الأخيرة ومفاتيح الذكاء الاصطناعي.",
+  "b": "Version {old} is installed on this computer. Version {new} will replace it. Your settings, recent files and AI keys remain."
+ },
+ "Update": {
+  "t": "تحديث",
+  "b": "Update"
+ },
+ "Installed in this folder. To move it, remove PDF Editor first.": {
+  "t": "مثبّت في هذا المجلد. لنقله، أزل PDF Editor أولاً.",
+  "b": "Installed in this folder. To move it, remove PDF Editor first."
+ },
+ "Updating PDF Editor…": {
+  "t": "جارٍ تحديث PDF Editor…",
+  "b": "Updating PDF Editor is in progress..."
+ },
+ "Windows may ask for admin rights.": {
+  "t": "قد يطلب Windows صلاحيات المسؤول.",
+  "b": "Windows may ask for administrator privileges."
+ },
+ "Copying files": {
+  "t": "جارٍ نسخ الملفات",
+  "b": "Copying files"
+ },
+ "Finishing": {
+  "t": "جارٍ الإنهاء",
+  "b": "Finishing"
+ },
+ "Creating shortcuts": {
+  "t": "جارٍ إنشاء الاختصارات",
+  "b": "Creating shortcuts"
+ },
+ "Registering with Windows": {
+  "t": "جارٍ التسجيل في Windows",
+  "b": "Registering with Windows"
+ },
+ "Done": {
+  "t": "تم",
+  "b": "Done"
+ },
+ "Removing shortcuts": {
+  "t": "جارٍ إزالة الاختصارات",
+  "b": "Removing shortcuts"
+ },
+ "Removing from Windows": {
+  "t": "جارٍ الإزالة من Windows",
+  "b": "Removing from Windows"
+ },
+ "Removing files": {
+  "t": "جارٍ إزالة الملفات",
+  "b": "Removing files"
+ },
+ "PDF Editor has been removed": {
+  "t": "تمت إزالة PDF Editor",
+  "b": "PDF Editor has been removed"
+ },
+ "Thanks for using it.": {
+  "t": "شكرًا لاستخدامك له.",
+  "b": "Thank you for using it."
+ },
+ "Couldn't remove PDF Editor": {
+  "t": "تعذّرت إزالة PDF Editor",
+  "b": "PDF Editor could not be removed"
+ },
+ "PDF Editor is up to date": {
+  "t": "PDF Editor محدّث",
+  "b": "PDF Editor is updated"
+ },
+ "Find it in the Start menu and on your desktop.": {
+  "t": "ستجده في قائمة ابدأ وعلى سطح المكتب.",
+  "b": "You will find it in the Start menu and on the desktop."
+ },
+ "Find it in the Start menu.": {
+  "t": "ستجده في قائمة ابدأ.",
+  "b": "You will find it in the Start menu."
+ },
+ "Couldn't update": {
+  "t": "تعذّر التحديث",
+  "b": "Update failed"
+ },
+ "PDF Editor is open. Close it (save your work first), then try again.": {
+  "t": "PDF Editor مفتوح. أغلقه (احفظ عملك أولاً) ثم حاول مرة أخرى.",
+  "b": "PDF Editor is open. Close it (save your work first) and then try again."
+ },
+ "Nothing was changed. The reason:": {
+  "t": "لم يتم تغيير أي شيء. السبب:",
+  "b": "Nothing was changed. Reason:"
+ },
+ "Unknown error": {
+  "t": "خطأ غير معروف",
+  "b": "Unknown error"
+ },
+ "Removing PDF Editor…": {
+  "t": "جارٍ إزالة PDF Editor…",
+  "b": "Removing PDF Editor…"
+ },
+ "Removing the app from your PC.": {
+  "t": "جارٍ إزالة التطبيق من الكمبيوتر.",
+  "b": "Removing the app from the computer."
+ },
+ "This removes PDF Editor from this PC. Your PDF files aren't touched.": {
+  "t": "سيؤدي هذا إلى إزالة PDF Editor من هذا الكمبيوتر. لا تتأثر ملفات PDF الخاصة بك.",
+  "b": "This will remove PDF Editor from this computer. Your PDF files are not affected."
+ },
+ "This removes PDF Editor {version} from this PC. Your PDF files aren't touched.": {
+  "t": "سيؤدي هذا إلى إزالة PDF Editor {version} من هذا الكمبيوتر. لا تتأثر ملفات PDF الخاصة بك.",
+  "b": "This will remove PDF Editor {version} from this computer. Your PDF files are not affected."
+ },
+ "{name} Setup": {
+  "t": "برنامج إعداد {name}",
+  "b": "{name} setup program"
+ },
+ "the setup file is damaged (bad trailer)": {
+  "t": "ملف الإعداد تالف (نهاية الملف غير صحيحة)",
+  "b": "The setup file is corrupt (the end of the file is incorrect)"
+ },
+ "the setup file is damaged (meta): {err}": {
+  "t": "ملف الإعداد تالف (البيانات الوصفية): {err}",
+  "b": "The setup file is corrupt (metadata): {err}"
+ },
+ "the setup file is damaged: {err}": {
+  "t": "ملف الإعداد تالف: {err}",
+  "b": "The setup file is corrupt: {err}"
+ },
+ "bad path in package: {name}": {
+  "t": "مسار غير صالح في الحزمة: {name}",
+  "b": "Invalid path in the package: {name}"
+ },
+ "a file in {dir} is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing was changed": {
+  "t": "ملف في {dir} قيد الاستخدام (نافذة مستكشف الملفات تعرض هذا المجلد، أو فحص مضاد الفيروسات) - أغلقه وحاول مرة أخرى؛ لم يتم تغيير أي شيء",
+  "b": "A file in {dir} is in use (a File Explorer window showing this folder, or an antivirus scan) - close it and try again; nothing was changed"
+ },
+ "can't read the update package: {err}": {
+  "t": "تعذّرت قراءة حزمة التحديث: {err}",
+  "b": "The update package could not be read: {err}"
+ },
+ "the update package is damaged (checksum doesn't match)": {
+  "t": "حزمة التحديث تالفة (المجموع الاختباري غير مطابق)",
+  "b": "The update package is corrupt (the checksum does not match)"
+ },
+ "can't unpack the update: {err}": {
+  "t": "تعذّر فك ضغط التحديث: {err}",
+  "b": "The update could not be unzipped: {err}"
+ },
+ "the update package holds version \"{have}\", expected \"{want}\"": {
+  "t": "حزمة التحديث تحتوي على الإصدار \"{have}\" بينما المتوقع \"{want}\"",
+  "b": "The update package contains version \"{have}\" whereas \"{want}\" was expected"
+ },
+ "the previous version's folder (resources\\app.old) couldn't be removed - the version you have is unchanged: {err}": {
+  "t": "تعذّرت إزالة مجلد الإصدار السابق (resources\\app.old) - الإصدار الذي لديك لم يتغير: {err}",
+  "b": "The previous version folder (resources\\app.old) could not be removed - the version you have has not changed: {err}"
+ },
+ "{name}'s files are still in use: {err}": {
+  "t": "ملفات {name} ما زالت قيد الاستخدام: {err}",
+  "b": "The files of {name} are still in use: {err}"
+ },
+ "there is no previous version to go back to": {
+  "t": "لا يوجد إصدار سابق للرجوع إليه",
+  "b": "There is no previous version to go back to"
+ },
+ "this copy of the setup has no app inside": {
+  "t": "هذه النسخة من برنامج الإعداد لا تحتوي على التطبيق",
+  "b": "This copy of the setup program does not contain the app"
+ },
+ "{dir} already has other files in it - choose an empty or new folder": {
+  "t": "يحتوي {dir} على ملفات أخرى بالفعل - اختر مجلدًا فارغًا أو جديدًا",
+  "b": "{dir} already contains other files - choose an empty or new folder"
+ },
+ "can't write the uninstaller: {err}": {
+  "t": "تعذّرت كتابة برنامج الإزالة: {err}",
+  "b": "The uninstaller could not be written: {err}"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was removed": {
+  "t": "{dir} لا يبدو أنه تثبيت لـ {name} - لم تتم إزالة أي شيء",
+  "b": "{dir} does not look like an installation of {name} - nothing was removed"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was changed": {
+  "t": "{dir} لا يبدو أنه تثبيت لـ {name} - لم يتم تغيير أي شيء",
+  "b": "{dir} does not look like an installation of {name} - nothing was changed"
+ },
+ "some files couldn't be removed: {err}": {
+  "t": "تعذّرت إزالة بعض الملفات: {err}",
+  "b": "Some files could not be removed: {err}"
+ },
+ "administrator permission was not given": {
+  "t": "لم يتم منح إذن المسؤول",
+  "b": "Administrator permission was not granted"
+ },
+ "the installer with admin rights stopped without finishing": {
+  "t": "توقف برنامج الإعداد الذي يعمل بصلاحيات المسؤول قبل أن ينتهي",
+  "b": "The setup program running with administrator privileges stopped before it finished"
+ },
+ "Can't find the setup program: {err}": {
+  "t": "تعذّر العثور على برنامج الإعداد: {err}",
+  "b": "The setup program could not be found: {err}"
+ },
+ "Unknown option: {args}": {
+  "t": "خيار غير معروف: {args}",
+  "b": "Unknown option: {args}"
+ },
+ "This setup file is incomplete (the app part is missing) - it may not have been copied completely. Get it again from where you got it.": {
+  "t": "ملف الإعداد هذا غير مكتمل (جزء التطبيق مفقود) - ربما لم يتم نسخه بالكامل. احصل عليه مرة أخرى من المكان الذي حصلت عليه منه.",
+  "b": "This setup file is incomplete (the app part is missing) - perhaps it was not copied completely. Get it again from the place you got it from."
+ },
+ "{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.": {
+  "t": "تعذّر تحديث {name}:\n\n{err}\n\nالإصدار الذي كان لديك لم يتغير.",
+  "b": "{name} could not be updated:\n\n{err}\n\nThe version you had has not changed."
+ },
+ "{name} is still open, so it can't go back to the previous version now. Close it and try again.": {
+  "t": "{name} ما زال مفتوحًا، لذلك لا يمكن الرجوع إلى الإصدار السابق الآن. أغلقه وحاول مرة أخرى.",
+  "b": "{name} is still open, so it is not possible to go back to the previous version now. Close it and try again."
+ },
+ "{name} couldn't go back to the previous version:\n\n{err}": {
+  "t": "تعذّر على {name} الرجوع إلى الإصدار السابق:\n\n{err}",
+  "b": "{name} could not go back to the previous version:\n\n{err}"
+ },
+ "{name} isn't installed here:\n{dir}": {
+  "t": "{name} غير مثبّت هنا:\n{dir}",
+  "b": "{name} is not installed here:\n{dir}"
+ },
+ "Enter a full folder path, like C:\\Apps\\PDF Editor.": {
+  "t": "أدخل مسار مجلد كاملاً، مثل C:\\Apps\\PDF Editor.",
+  "b": "Enter a complete folder path, for example C:\\Apps\\PDF Editor."
+ },
+ "Install on this PC, not on a network folder.": {
+  "t": "ثبّت على هذا الكمبيوتر وليس في مجلد شبكة.",
+  "b": "Install on this computer and not in a network folder."
+ },
+ "Choose a folder, not a whole drive.": {
+  "t": "اختر مجلدًا وليس محرك أقراص كاملاً.",
+  "b": "Choose a folder and not a whole drive."
+ },
+ "That folder has other files in it. Choose an empty or new one.": {
+  "t": "يحتوي هذا المجلد على ملفات أخرى. اختر مجلدًا فارغًا أو جديدًا.",
+  "b": "This folder contains other files. Choose an empty or new folder."
+ },
+ "That folder needs admin rights. Choose another, or install for everyone.": {
+  "t": "يتطلب هذا المجلد صلاحيات المسؤول. اختر مجلدًا آخر، أو ثبّت لجميع المستخدمين.",
+  "b": "This folder requires administrator privileges. Choose another folder, or install for all users."
+ },
+ "The setup was started with another account's admin rights, so \"Just me\" would install PDF Editor for that account. Choose \"Everyone on this PC\", or start the setup normally (not as administrator).": {
+  "t": "بدأ برنامج الإعداد بصلاحيات المسؤول لحساب آخر، لذلك سيثبّت الخيار «لي فقط» برنامج PDF Editor لذلك الحساب. اختر «جميع المستخدمين على هذا الكمبيوتر»، أو شغّل برنامج الإعداد بشكل عادي (وليس كمسؤول).",
+  "b": "The setup program was started with administrator privileges of another account, so the \"Only me\" option will install PDF Editor for that account. Choose \"All users on this computer\", or run the setup program normally (not as administrator)."
+ },
+ "Choose where to install {name}": {
+  "t": "اختر مكان تثبيت {name}",
+  "b": "Choose where to install {name}"
+ },
+ "Choose the folder where new versions are published": {
+  "t": "اختر المجلد الذي تُنشر فيه الإصدارات الجديدة",
+  "b": "Choose the folder where new versions are published"
+ },
+ "Install {name} {version} for you (no admin rights needed)?\n\nFolder: {dir}": {
+  "t": "تثبيت {name} {version} لك (لا يتطلب صلاحيات المسؤول)؟\n\nالمجلد: {dir}",
+  "b": "Install {name} {version} for you (does not require administrator privileges)?\n\nFolder: {dir}"
+ },
+ "Update {name} {old} to {version}?\nYour settings stay.\n\nFolder: {dir}": {
+  "t": "تحديث {name} {old} إلى {version}؟\nتبقى إعداداتك.\n\nالمجلد: {dir}",
+  "b": "Update {name} {old} to {version}?\nYour settings remain.\n\nFolder: {dir}"
+ },
+ "{name} is open. Close it, then press Yes to continue.": {
+  "t": "{name} مفتوح. أغلقه ثم اضغط «نعم» للمتابعة.",
+  "b": "{name} is open. Close it and then press \"Yes\" to continue."
+ },
+ "{name} couldn't be installed:\n\n{err}": {
+  "t": "تعذّر تثبيت {name}:\n\n{err}",
+  "b": "{name} could not be installed:\n\n{err}"
+ },
+ "{name} is installed. Open it now?": {
+  "t": "تم تثبيت {name}. هل تريد فتحه الآن؟",
+  "b": "{name} has been installed. Do you want to open it now?"
+ },
+ "Remove {name} from this PC?\n\n{dir}": {
+  "t": "إزالة {name} من هذا الكمبيوتر؟\n\n{dir}",
+  "b": "Remove {name} from this computer?\n\n{dir}"
+ },
+ "Also remove your {name} settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work?": {
+  "t": "هل تريد أيضًا إزالة إعدادات {name} وقائمة الملفات الأخيرة ومفاتيح الذكاء الاصطناعي المحفوظة والنسخ الاحتياطية للملفات المحفوظة ونسخ الاسترداد للعمل غير المحفوظ؟",
+  "b": "Do you also want to remove the settings of {name}, the recent files list, the saved AI keys, the backup copies of saved files, and the recovery copies of unsaved work?"
+ },
+ "{name} couldn't be removed completely:\n\n{err}": {
+  "t": "تعذّرت إزالة {name} بالكامل:\n\n{err}",
+  "b": "{name} could not be removed completely:\n\n{err}"
+ },
+ "{name} has been removed.": {
+  "t": "تمت إزالة {name}.",
+  "b": "{name} has been removed."
+ },
+ "PDF document": {
+  "t": "مستند PDF",
+  "b": "PDF document"
+ },
+ "Combine with {name}": {
+  "t": "دمج باستخدام {name}",
+  "b": "Merge using {name}"
+ },
+ "Combine PDFs with {name}": {
+  "t": "دمج ملفات PDF باستخدام {name}",
+  "b": "Merge PDF files using {name}"
+ },
+ "View, mark up, measure and edit PDFs": {
+  "t": "عرض ملفات PDF ووضع علامات توضيحية عليها وقياسها وتحريرها",
+  "b": "View PDF files, mark them up with annotations, measure them and edit them"
+ }
+}

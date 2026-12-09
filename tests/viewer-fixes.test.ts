@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zoomToShow, placeOnPage, shiftOnPages } from '../src/ui/geom';
-import { BUILTIN_STAMPS, fillFields, designSize } from '../src/ui/stamps';
+import { builtinStamps, fillFields, designSize } from '../src/ui/stamps';
 import { stampSize, type StampDesign } from '../src/engine/mu';
 
 test('BUG-89: going to a small comment does not zoom to 1000-2000 %', () => {
@@ -48,7 +48,7 @@ test('BUG-25: nudging a selection over pages keeps every page\'s markups on that
 });
 
 test('BUG-141: a stamp\'s size is worked out as the engine does it', () => {
-  const designs: StampDesign[] = BUILTIN_STAMPS.map((s) => fillFields(s.design!, 'Nabil Munla'));
+  const designs: StampDesign[] = builtinStamps('en').map((s) => fillFields(s.design!, 'Nabil Munla'));
   designs.push({ lines: [{ text: 'CHECKED & PASSED – “OK”', size: 18, bold: true }, { text: 'José Müller – 27/10/2026 · €1,000™', size: 8 }], color: [0, 0, 0], border: 'box' });
   designs.push({ lines: [{ text: 'iiiiiiiiii', size: 20 }, { text: 'WWWWW', size: 20, bold: true }], color: [0, 0, 0], border: 'double' });
   for (const d of designs) {

@@ -1,0 +1,508 @@
+{
+ "PDF Editor Setup": {
+  "t": "PDF Editor സെറ്റപ്പ്",
+  "b": "PDF Editor setup"
+ },
+ "Minimise": {
+  "t": "ചെറുതാക്കുക",
+  "b": "Make small (minimize)"
+ },
+ "Close": {
+  "t": "അടയ്ക്കുക",
+  "b": "Close"
+ },
+ "Install PDF Editor": {
+  "t": "PDF Editor ഇൻസ്റ്റാൾ ചെയ്യുക",
+  "b": "Install PDF Editor"
+ },
+ "View, mark up, measure and edit PDFs: drawings, specifications and scans.": {
+  "t": "PDF ഫയലുകൾ കാണുക, മാർക്കപ്പ് ചെയ്യുക, അളക്കുക, എഡിറ്റ് ചെയ്യുക: ഡ്രോയിംഗുകൾ, സ്പെസിഫിക്കേഷനുകൾ, സ്കാനുകൾ.",
+  "b": "View, markup, measure, edit PDF files: drawings, specifications, scans."
+ },
+ "Options": {
+  "t": "ഓപ്ഷനുകൾ",
+  "b": "Options"
+ },
+ "Open PDF Editor": {
+  "t": "PDF Editor തുറക്കുക",
+  "b": "Open PDF Editor"
+ },
+ "Install": {
+  "t": "ഇൻസ്റ്റാൾ ചെയ്യുക",
+  "b": "Install"
+ },
+ "Install for": {
+  "t": "ആർക്കായി",
+  "b": "For whom"
+ },
+ "Just me": {
+  "t": "ഞാൻ മാത്രം",
+  "b": "Only me"
+ },
+ "No admin rights needed": {
+  "t": "അഡ്മിൻ അവകാശങ്ങൾ ആവശ്യമില്ല",
+  "b": "Admin rights not required"
+ },
+ "Everyone on this PC": {
+  "t": "ഈ PC-യിലെ എല്ലാവരും",
+  "b": "Everyone on this PC"
+ },
+ "Asks for admin rights": {
+  "t": "അഡ്മിൻ അവകാശങ്ങൾ ചോദിക്കും",
+  "b": "Admin rights will be asked for"
+ },
+ "Folder": {
+  "t": "ഫോൾഡർ",
+  "b": "Folder"
+ },
+ "Browse…": {
+  "t": "ബ്രൗസ്…",
+  "b": "Browse…"
+ },
+ "Also": {
+  "t": "കൂടാതെ",
+  "b": "In addition"
+ },
+ "Desktop shortcut": {
+  "t": "ഡെസ്ക്ടോപ്പ് ഷോർട്ട്കട്ട്",
+  "b": "Desktop shortcut"
+ },
+ "Open PDFs with PDF Editor": {
+  "t": "PDF ഫയലുകൾ PDF Editor ഉപയോഗിച്ച് തുറക്കുക",
+  "b": "Open PDF files using PDF Editor"
+ },
+ "Updates from": {
+  "t": "അപ്ഡേറ്റുകൾ എവിടെ നിന്ന്",
+  "b": "Where updates come from"
+ },
+ "No automatic updates": {
+  "t": "സ്വയമേവയുള്ള അപ്ഡേറ്റുകളില്ല",
+  "b": "No automatic updates"
+ },
+ "Default": {
+  "t": "ഡിഫോൾട്ട്",
+  "b": "Default"
+ },
+ "The download page this app comes from": {
+  "t": "ഈ ആപ്പ് വന്ന ഡൗൺലോഡ് പേജ്",
+  "b": "The download page this app came from"
+ },
+ "Where new versions are published (a shared folder or a web address). Empty: no automatic updates.": {
+  "t": "പുതിയ പതിപ്പുകൾ പ്രസിദ്ധീകരിക്കുന്ന സ്ഥലം (പങ്കിട്ട ഫോൾഡർ അല്ലെങ്കിൽ വെബ് വിലാസം). ശൂന്യമെങ്കിൽ: സ്വയമേവയുള്ള അപ്ഡേറ്റുകളില്ല.",
+  "b": "The place where new versions are published (shared folder or web address). If empty: no automatic updates."
+ },
+ "Back": {
+  "t": "പിന്നോട്ട്",
+  "b": "Backward [?probably 'Back']"
+ },
+ "Installing PDF Editor…": {
+  "t": "PDF Editor ഇൻസ്റ്റാൾ ചെയ്യുന്നു…",
+  "b": "Installing PDF Editor…"
+ },
+ "Copying the app to your PC.": {
+  "t": "ആപ്പ് നിങ്ങളുടെ PC-യിലേക്ക് പകർത്തുന്നു.",
+  "b": "Copying the app to your PC."
+ },
+ "Starting": {
+  "t": "തുടങ്ങുന്നു",
+  "b": "Starting"
+ },
+ "PDF Editor is ready": {
+  "t": "PDF Editor തയ്യാറാണ്",
+  "b": "PDF Editor is ready"
+ },
+ "To open every PDF with PDF Editor, choose it once in Windows' settings.": {
+  "t": "എല്ലാ PDF ഫയലുകളും PDF Editor ഉപയോഗിച്ച് തുറക്കാൻ, Windows ക്രമീകരണങ്ങളിൽ ഒരിക്കൽ അത് തിരഞ്ഞെടുക്കുക.",
+  "b": "To open all PDF files using PDF Editor, select it once in Windows settings."
+ },
+ "Set as default…": {
+  "t": "ഡിഫോൾട്ട് ആയി സജ്ജമാക്കുക…",
+  "b": "Set as default…"
+ },
+ "Couldn't install": {
+  "t": "ഇൻസ്റ്റാൾ ചെയ്യാൻ കഴിഞ്ഞില്ല",
+  "b": "Could not install"
+ },
+ "Try again": {
+  "t": "വീണ്ടും ശ്രമിക്കുക",
+  "b": "Try again"
+ },
+ "Remove PDF Editor": {
+  "t": "PDF Editor നീക്കം ചെയ്യുക",
+  "b": "Remove PDF Editor"
+ },
+ "PDF Editor, its shortcuts and its link to PDF files": {
+  "t": "PDF Editor, അതിന്റെ ഷോർട്ട്കട്ടുകൾ, PDF ഫയലുകളുമായുള്ള ബന്ധം",
+  "b": "PDF Editor, its shortcuts, the association with PDF files"
+ },
+ "Also remove my settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work": {
+  "t": "എന്റെ ക്രമീകരണങ്ങൾ, സമീപകാല ഫയലുകളുടെ പട്ടിക, സേവ് ചെയ്ത AI കീകൾ, സേവ് ചെയ്ത ഫയലുകളുടെ ബാക്കപ്പുകൾ, സേവ് ചെയ്യാത്ത ജോലിയുടെ വീണ്ടെടുക്കൽ പകർപ്പുകൾ എന്നിവയും നീക്കം ചെയ്യുക",
+  "b": "Also remove my settings, the list of recent files, saved AI keys, backups of saved files, recovery copies of unsaved work"
+ },
+ "Cancel": {
+  "t": "റദ്ദാക്കുക",
+  "b": "Cancel"
+ },
+ "Remove": {
+  "t": "നീക്കം ചെയ്യുക",
+  "b": "Remove"
+ },
+ "Asks for admin rights once": {
+  "t": "അഡ്മിൻ അവകാശങ്ങൾ ഒരു തവണ ചോദിക്കും",
+  "b": "Admin rights will be asked for once"
+ },
+ "Just for you": {
+  "t": "നിങ്ങൾക്ക് മാത്രം",
+  "b": "Only for you"
+ },
+ "Shortcuts: Start menu": {
+  "t": "ഷോർട്ട്കട്ടുകൾ: സ്റ്റാർട്ട് മെനു",
+  "b": "Shortcuts: Start menu"
+ },
+ "Shortcuts: Start menu and desktop": {
+  "t": "ഷോർട്ട്കട്ടുകൾ: സ്റ്റാർട്ട് മെനുവും ഡെസ്ക്ടോപ്പും",
+  "b": "Shortcuts: Start menu and desktop"
+ },
+ "Listed in \"Open with\" for PDF files": {
+  "t": "PDF ഫയലുകൾക്കായി \"ഇതുപയോഗിച്ച് തുറക്കുക\" പട്ടികയിൽ ഉൾപ്പെടുത്തും",
+  "b": "It will be included in the \"Open with\" list for PDF files [? future passive 'will be included/added'; \"പട്ടിക\" = list/table/menu]"
+ },
+ "Not linked to PDF files": {
+  "t": "PDF ഫയലുകളുമായി ബന്ധിപ്പിച്ചിട്ടില്ല",
+  "b": "Not linked with PDF files"
+ },
+ "Updates from the download page": {
+  "t": "ഡൗൺലോഡ് പേജിൽ നിന്നുള്ള അപ്ഡേറ്റുകൾ",
+  "b": "Updates from the download page"
+ },
+ "Updates from the shared folder": {
+  "t": "പങ്കിട്ട ഫോൾഡറിൽ നിന്നുള്ള അപ്ഡേറ്റുകൾ",
+  "b": "Updates from the shared folder"
+ },
+ "Choose a folder under Options to get new versions automatically": {
+  "t": "പുതിയ പതിപ്പുകൾ സ്വയമേവ ലഭിക്കാൻ ഓപ്ഷനുകളിൽ ഒരു ഫോൾഡർ തിരഞ്ഞെടുക്കുക",
+  "b": "To receive new versions automatically, choose a folder in the options"
+ },
+ "PDF Editor {version} is installed": {
+  "t": "PDF Editor {version} ഇൻസ്റ്റാൾ ചെയ്തിട്ടുണ്ട്",
+  "b": "PDF Editor {version} is installed"
+ },
+ "You can install it again over the same copy (your settings stay), or just open it.": {
+  "t": "അതേ പകർപ്പിന് മുകളിൽ വീണ്ടും ഇൻസ്റ്റാൾ ചെയ്യാം (നിങ്ങളുടെ ക്രമീകരണങ്ങൾ നിലനിൽക്കും), അല്ലെങ്കിൽ തുറക്കുക മാത്രം ചെയ്യാം.",
+  "b": "You can install again over the same copy (your settings will remain), or just open it."
+ },
+ "Reinstall": {
+  "t": "വീണ്ടും ഇൻസ്റ്റാൾ ചെയ്യുക",
+  "b": "Install again"
+ },
+ "Update PDF Editor": {
+  "t": "PDF Editor അപ്ഡേറ്റ് ചെയ്യുക",
+  "b": "Update PDF Editor"
+ },
+ "Version {old} is on this PC. This replaces it with {new}. Your settings, recent files and AI keys stay.": {
+  "t": "പതിപ്പ് {old} ഈ PC-യിലുണ്ട്. ഇത് {new} ഉപയോഗിച്ച് മാറ്റിസ്ഥാപിക്കും. നിങ്ങളുടെ ക്രമീകരണങ്ങൾ, സമീപകാല ഫയലുകൾ, AI കീകൾ എന്നിവ നിലനിൽക്കും.",
+  "b": "Version {old} is on this PC. It will be replaced with {new}. Your settings, recent files and AI keys will remain."
+ },
+ "Update": {
+  "t": "അപ്ഡേറ്റ് ചെയ്യുക",
+  "b": "Update"
+ },
+ "Installed in this folder. To move it, remove PDF Editor first.": {
+  "t": "ഈ ഫോൾഡറിൽ ഇൻസ്റ്റാൾ ചെയ്തിട്ടുണ്ട്. മറ്റൊരു സ്ഥലത്തേക്ക് മാറ്റാൻ, ആദ്യം PDF Editor നീക്കം ചെയ്യുക.",
+  "b": "It is installed in this folder. To move it to another place, first remove PDF Editor. [? \"നീക്കം ചെയ്യുക\" = remove/take away; could also mean uninstall]"
+ },
+ "Updating PDF Editor…": {
+  "t": "PDF Editor അപ്ഡേറ്റ് ചെയ്യുന്നു…",
+  "b": "Updating PDF Editor…"
+ },
+ "Windows may ask for admin rights.": {
+  "t": "Windows അഡ്മിൻ അവകാശങ്ങൾ ചോദിച്ചേക്കാം.",
+  "b": "Windows may ask for admin rights."
+ },
+ "Copying files": {
+  "t": "ഫയലുകൾ പകർത്തുന്നു",
+  "b": "Copying files"
+ },
+ "Finishing": {
+  "t": "പൂർത്തിയാക്കുന്നു",
+  "b": "Finishing"
+ },
+ "Creating shortcuts": {
+  "t": "ഷോർട്ട്കട്ടുകൾ ഉണ്ടാക്കുന്നു",
+  "b": "Making shortcuts"
+ },
+ "Registering with Windows": {
+  "t": "Windows-ൽ രജിസ്റ്റർ ചെയ്യുന്നു",
+  "b": "Registering in Windows"
+ },
+ "Done": {
+  "t": "പൂർത്തിയായി",
+  "b": "Completed"
+ },
+ "Removing shortcuts": {
+  "t": "ഷോർട്ട്കട്ടുകൾ നീക്കം ചെയ്യുന്നു",
+  "b": "Removing shortcuts"
+ },
+ "Removing from Windows": {
+  "t": "Windows-ൽ നിന്ന് നീക്കം ചെയ്യുന്നു",
+  "b": "Removing from Windows"
+ },
+ "Removing files": {
+  "t": "ഫയലുകൾ നീക്കം ചെയ്യുന്നു",
+  "b": "Removing files"
+ },
+ "PDF Editor has been removed": {
+  "t": "PDF Editor നീക്കം ചെയ്തു",
+  "b": "PDF Editor removed"
+ },
+ "Thanks for using it.": {
+  "t": "ഉപയോഗിച്ചതിന് നന്ദി.",
+  "b": "Thank you for using it."
+ },
+ "Couldn't remove PDF Editor": {
+  "t": "PDF Editor നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല",
+  "b": "Could not remove PDF Editor"
+ },
+ "PDF Editor is up to date": {
+  "t": "PDF Editor ഏറ്റവും പുതിയ പതിപ്പിലാണ്",
+  "b": "PDF Editor is at the latest version"
+ },
+ "Find it in the Start menu and on your desktop.": {
+  "t": "സ്റ്റാർട്ട് മെനുവിലും ഡെസ്ക്ടോപ്പിലും ഇത് കാണാം.",
+  "b": "It can be seen in the Start menu and on the desktop."
+ },
+ "Find it in the Start menu.": {
+  "t": "സ്റ്റാർട്ട് മെനുവിൽ ഇത് കാണാം.",
+  "b": "It can be seen in the Start menu."
+ },
+ "Couldn't update": {
+  "t": "അപ്ഡേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല",
+  "b": "Could not update."
+ },
+ "PDF Editor is open. Close it (save your work first), then try again.": {
+  "t": "PDF Editor തുറന്നിരിക്കുന്നു. ഇത് അടയ്ക്കുക (ആദ്യം നിങ്ങളുടെ ജോലി സേവ് ചെയ്യുക), എന്നിട്ട് വീണ്ടും ശ്രമിക്കുക.",
+  "b": "PDF Editor is open. Close it (first save your work), then try again."
+ },
+ "Nothing was changed. The reason:": {
+  "t": "ഒന്നും മാറ്റിയിട്ടില്ല. കാരണം:",
+  "b": "Nothing has been changed. Reason:"
+ },
+ "Unknown error": {
+  "t": "അജ്ഞാത പിശക്",
+  "b": "Unknown error"
+ },
+ "Removing PDF Editor…": {
+  "t": "PDF Editor നീക്കം ചെയ്യുന്നു…",
+  "b": "Removing PDF Editor…"
+ },
+ "Removing the app from your PC.": {
+  "t": "ആപ്പ് നിങ്ങളുടെ PC-യിൽ നിന്ന് നീക്കം ചെയ്യുന്നു.",
+  "b": "Removing the app from your PC."
+ },
+ "This removes PDF Editor from this PC. Your PDF files aren't touched.": {
+  "t": "ഇത് ഈ PC-യിൽ നിന്ന് PDF Editor നീക്കം ചെയ്യും. നിങ്ങളുടെ PDF ഫയലുകളെ ബാധിക്കില്ല.",
+  "b": "This will remove PDF Editor from this PC. It will not affect your PDF files."
+ },
+ "This removes PDF Editor {version} from this PC. Your PDF files aren't touched.": {
+  "t": "ഇത് ഈ PC-യിൽ നിന്ന് PDF Editor {version} നീക്കം ചെയ്യും. നിങ്ങളുടെ PDF ഫയലുകളെ ബാധിക്കില്ല.",
+  "b": "This will remove PDF Editor {version} from this PC. It will not affect your PDF files."
+ },
+ "{name} Setup": {
+  "t": "{name} സെറ്റപ്പ്",
+  "b": "{name} setup"
+ },
+ "the setup file is damaged (bad trailer)": {
+  "t": "സെറ്റപ്പ് ഫയൽ കേടായി (ട്രെയിലർ തെറ്റാണ്)",
+  "b": "The setup file is corrupted (the trailer is wrong)"
+ },
+ "the setup file is damaged (meta): {err}": {
+  "t": "സെറ്റപ്പ് ഫയൽ കേടായി (മെറ്റാ): {err}",
+  "b": "The setup file is corrupted (meta): {err}"
+ },
+ "the setup file is damaged: {err}": {
+  "t": "സെറ്റപ്പ് ഫയൽ കേടായി: {err}",
+  "b": "The setup file is corrupted: {err}"
+ },
+ "bad path in package: {name}": {
+  "t": "പാക്കേജിൽ തെറ്റായ പാത്ത്: {name}",
+  "b": "Wrong path in the package: {name}"
+ },
+ "a file in {dir} is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing was changed": {
+  "t": "{dir}-ലെ ഒരു ഫയൽ ഉപയോഗത്തിലാണ് (ആ ഫോൾഡർ കാണിക്കുന്ന ഒരു Explorer വിൻഡോ, അല്ലെങ്കിൽ ആന്റിവൈറസ് സ്കാൻ) - അത് അടച്ച് വീണ്ടും ശ്രമിക്കുക; ഒന്നും മാറ്റിയിട്ടില്ല",
+  "b": "A file in {dir} is in use (an Explorer window showing that folder, or an antivirus scan) - close it and try again; nothing has been changed"
+ },
+ "can't read the update package: {err}": {
+  "t": "അപ്ഡേറ്റ് പാക്കേജ് വായിക്കാൻ കഴിയുന്നില്ല: {err}",
+  "b": "The update package cannot be read: {err}"
+ },
+ "the update package is damaged (checksum doesn't match)": {
+  "t": "അപ്ഡേറ്റ് പാക്കേജ് കേടായി (ചെക്ക്സം പൊരുത്തപ്പെടുന്നില്ല)",
+  "b": "The update package is corrupted (checksum does not match)"
+ },
+ "can't unpack the update: {err}": {
+  "t": "അപ്ഡേറ്റ് അൺപാക്ക് ചെയ്യാൻ കഴിയുന്നില്ല: {err}",
+  "b": "The update cannot be unpacked: {err}"
+ },
+ "the update package holds version \"{have}\", expected \"{want}\"": {
+  "t": "അപ്ഡേറ്റ് പാക്കേജിൽ പതിപ്പ് \"{have}\" ആണ് ഉള്ളത്, പ്രതീക്ഷിച്ചത് \"{want}\"",
+  "b": "The update package contains version \"{have}\"; expected \"{want}\""
+ },
+ "the previous version's folder (resources\\app.old) couldn't be removed - the version you have is unchanged: {err}": {
+  "t": "മുൻ പതിപ്പിന്റെ ഫോൾഡർ (resources\\app.old) നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല - നിങ്ങളുടെ പതിപ്പിന് മാറ്റമില്ല: {err}",
+  "b": "The previous version's folder (resources\\app.old) could not be removed - there is no change to your version: {err}"
+ },
+ "{name}'s files are still in use: {err}": {
+  "t": "{name}-ന്റെ ഫയലുകൾ ഇപ്പോഴും ഉപയോഗത്തിലാണ്: {err}",
+  "b": "The files of {name} are still in use: {err}"
+ },
+ "there is no previous version to go back to": {
+  "t": "മടങ്ങിപ്പോകാൻ മുൻ പതിപ്പ് ഇല്ല",
+  "b": "There is no previous version to go back to"
+ },
+ "this copy of the setup has no app inside": {
+  "t": "സെറ്റപ്പിന്റെ ഈ പകർപ്പിനുള്ളിൽ ആപ്പ് ഇല്ല",
+  "b": "The app is not inside this copy of the setup"
+ },
+ "{dir} already has other files in it - choose an empty or new folder": {
+  "t": "{dir}-ൽ ഇതിനകം മറ്റ് ഫയലുകൾ ഉണ്ട് - ശൂന്യമായതോ പുതിയതോ ആയ ഫോൾഡർ തിരഞ്ഞെടുക്കുക",
+  "b": "{dir} already contains other files - choose an empty or new folder"
+ },
+ "can't write the uninstaller: {err}": {
+  "t": "അൺഇൻസ്റ്റാളർ എഴുതാൻ കഴിയുന്നില്ല: {err}",
+  "b": "The uninstaller cannot be written: {err}"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was removed": {
+  "t": "{dir} ഒരു {name} ഇൻസ്റ്റലേഷൻ പോലെ തോന്നുന്നില്ല - ഒന്നും നീക്കം ചെയ്തിട്ടില്ല",
+  "b": "{dir} does not seem like a {name} installation - nothing has been removed"
+ },
+ "{dir} doesn't look like a {name} installation - nothing was changed": {
+  "t": "{dir} ഒരു {name} ഇൻസ്റ്റലേഷൻ പോലെ തോന്നുന്നില്ല - ഒന്നും മാറ്റിയിട്ടില്ല",
+  "b": "{dir} does not seem like a {name} installation - nothing has been changed"
+ },
+ "some files couldn't be removed: {err}": {
+  "t": "ചില ഫയലുകൾ നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല: {err}",
+  "b": "Some files could not be removed: {err}"
+ },
+ "administrator permission was not given": {
+  "t": "അഡ്മിനിസ്ട്രേറ്റർ അനുമതി ലഭിച്ചില്ല",
+  "b": "Administrator permission was not obtained [? literally 'was not received/did not come to hand'; may mean permission was not granted or not given]"
+ },
+ "the installer with admin rights stopped without finishing": {
+  "t": "അഡ്മിൻ അവകാശങ്ങളുള്ള സെറ്റപ്പ് പൂർത്തിയാക്കാതെ നിന്നുപോയി",
+  "b": "The setup with admin rights stopped without completing"
+ },
+ "Can't find the setup program: {err}": {
+  "t": "സെറ്റപ്പ് പ്രോഗ്രാം കണ്ടെത്താനായില്ല: {err}",
+  "b": "The setup program could not be found: {err}"
+ },
+ "Unknown option: {args}": {
+  "t": "അജ്ഞാത ഓപ്ഷൻ: {args}",
+  "b": "Unknown option: {args}"
+ },
+ "This setup file is incomplete (the app part is missing) - it may not have been copied completely. Get it again from where you got it.": {
+  "t": "ഈ സെറ്റപ്പ് ഫയൽ അപൂർണ്ണമാണ് (ആപ്പ് ഭാഗം ഇല്ല) - ഇത് പൂർണ്ണമായി പകർത്തിയിട്ടില്ലായിരിക്കാം. ലഭിച്ച സ്ഥലത്തുനിന്ന് വീണ്ടും എടുക്കുക.",
+  "b": "This setup file is incomplete (the app part is missing) - it may not have been copied completely. Take it again from the place you got it."
+ },
+ "{name} couldn't be updated:\n\n{err}\n\nThe version you had is unchanged.": {
+  "t": "{name} അപ്ഡേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല:\n\n{err}\n\nനിങ്ങളുടെ കൈവശമുണ്ടായിരുന്ന പതിപ്പിന് മാറ്റമില്ല.",
+  "b": "{name} could not be updated:\n\n{err}\n\nThere is no change to the version you had."
+ },
+ "{name} is still open, so it can't go back to the previous version now. Close it and try again.": {
+  "t": "{name} ഇപ്പോഴും തുറന്നിരിക്കുന്നതിനാൽ ഇപ്പോൾ മുൻ പതിപ്പിലേക്ക് മടങ്ങാൻ കഴിയില്ല. ഇത് അടച്ച് വീണ്ടും ശ്രമിക്കുക.",
+  "b": "Since {name} is still open, it is not possible to go back to the previous version now. Close it and try again."
+ },
+ "{name} couldn't go back to the previous version:\n\n{err}": {
+  "t": "{name}-ന് മുൻ പതിപ്പിലേക്ക് മടങ്ങാൻ കഴിഞ്ഞില്ല:\n\n{err}",
+  "b": "{name} could not go back to the previous version:\n\n{err}"
+ },
+ "{name} isn't installed here:\n{dir}": {
+  "t": "{name} ഇവിടെ ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല:\n{dir}",
+  "b": "{name} is not installed here:\n{dir}"
+ },
+ "Enter a full folder path, like C:\\Apps\\PDF Editor.": {
+  "t": "പൂർണ്ണമായ ഫോൾഡർ പാത്ത് നൽകുക, ഉദാ. C:\\Apps\\PDF Editor.",
+  "b": "Enter the complete folder path, e.g. C:\\Apps\\PDF Editor."
+ },
+ "Install on this PC, not on a network folder.": {
+  "t": "ഒരു നെറ്റ്‌വർക്ക് ഫോൾഡറിലല്ല, ഈ PC-യിൽ ഇൻസ്റ്റാൾ ചെയ്യുക.",
+  "b": "Install on this PC, not in a network folder."
+ },
+ "Choose a folder, not a whole drive.": {
+  "t": "ഒരു ഫോൾഡർ തിരഞ്ഞെടുക്കുക, മുഴുവൻ ഡ്രൈവല്ല.",
+  "b": "Choose a folder, not a whole drive."
+ },
+ "That folder has other files in it. Choose an empty or new one.": {
+  "t": "ആ ഫോൾഡറിൽ മറ്റ് ഫയലുകൾ ഉണ്ട്. ശൂന്യമായതോ പുതിയതോ ആയ ഒന്ന് തിരഞ്ഞെടുക്കുക.",
+  "b": "That folder has other files. Choose an empty or new one."
+ },
+ "That folder needs admin rights. Choose another, or install for everyone.": {
+  "t": "ആ ഫോൾഡറിന് അഡ്മിൻ അവകാശങ്ങൾ വേണം. മറ്റൊന്ന് തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ എല്ലാവർക്കുമായി ഇൻസ്റ്റാൾ ചെയ്യുക.",
+  "b": "That folder needs admin rights. Choose another one, or install for everyone."
+ },
+ "The setup was started with another account's admin rights, so \"Just me\" would install PDF Editor for that account. Choose \"Everyone on this PC\", or start the setup normally (not as administrator).": {
+  "t": "സെറ്റപ്പ് മറ്റൊരു അക്കൗണ്ടിന്റെ അഡ്മിൻ അവകാശങ്ങളോടെയാണ് തുടങ്ങിയത്, അതിനാൽ \"ഞാൻ മാത്രം\" എന്നത് PDF Editor ആ അക്കൗണ്ടിനായി ഇൻസ്റ്റാൾ ചെയ്യും. \"ഈ PC-യിലെ എല്ലാവരും\" തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ സെറ്റപ്പ് സാധാരണ രീതിയിൽ (അഡ്മിനിസ്ട്രേറ്ററായല്ലാതെ) തുടങ്ങുക.",
+  "b": "Setup was started with another account's admin rights, so \"Only me\" will install PDF Editor for that account. Choose \"Everyone on this PC\", or start setup in the normal way (not as administrator)."
+ },
+ "Choose where to install {name}": {
+  "t": "{name} എവിടെ ഇൻസ്റ്റാൾ ചെയ്യണമെന്ന് തിരഞ്ഞെടുക്കുക",
+  "b": "Choose where {name} should be installed"
+ },
+ "Choose the folder where new versions are published": {
+  "t": "പുതിയ പതിപ്പുകൾ പ്രസിദ്ധീകരിക്കുന്ന ഫോൾഡർ തിരഞ്ഞെടുക്കുക",
+  "b": "Choose the folder where new versions are published"
+ },
+ "Install {name} {version} for you (no admin rights needed)?\n\nFolder: {dir}": {
+  "t": "{name} {version} നിങ്ങൾക്കായി ഇൻസ്റ്റാൾ ചെയ്യണോ (അഡ്മിൻ അവകാശങ്ങൾ ആവശ്യമില്ല)?\n\nഫോൾഡർ: {dir}",
+  "b": "Install {name} {version} for you (admin rights not required)?\n\nFolder: {dir}"
+ },
+ "Update {name} {old} to {version}?\nYour settings stay.\n\nFolder: {dir}": {
+  "t": "{name} {old} എന്നതിനെ {version} ആയി അപ്ഡേറ്റ് ചെയ്യണോ?\nനിങ്ങളുടെ ക്രമീകരണങ്ങൾ നിലനിൽക്കും.\n\nഫോൾഡർ: {dir}",
+  "b": "Update {name} {old} to {version}?\nYour settings will remain.\n\nFolder: {dir}"
+ },
+ "{name} is open. Close it, then press Yes to continue.": {
+  "t": "{name} തുറന്നിരിക്കുന്നു. ഇത് അടച്ച ശേഷം തുടരാൻ \"അതെ\" അമർത്തുക.",
+  "b": "{name} is open. After closing it, press \"Yes\" to continue."
+ },
+ "{name} couldn't be installed:\n\n{err}": {
+  "t": "{name} ഇൻസ്റ്റാൾ ചെയ്യാൻ കഴിഞ്ഞില്ല:\n\n{err}",
+  "b": "{name} could not be installed:\n\n{err}"
+ },
+ "{name} is installed. Open it now?": {
+  "t": "{name} ഇൻസ്റ്റാൾ ചെയ്തു. ഇപ്പോൾ തുറക്കണോ?",
+  "b": "{name} has been installed. Open it now?"
+ },
+ "Remove {name} from this PC?\n\n{dir}": {
+  "t": "ഈ PC-യിൽ നിന്ന് {name} നീക്കം ചെയ്യണോ?\n\n{dir}",
+  "b": "Remove {name} from this PC?\n\n{dir}"
+ },
+ "Also remove your {name} settings, recent files list, saved AI keys, backups of saved files and copies of unsaved work?": {
+  "t": "{name}-ന്റെ ക്രമീകരണങ്ങൾ, സമീപകാല ഫയലുകളുടെ പട്ടിക, സേവ് ചെയ്ത AI കീകൾ, സേവ് ചെയ്ത ഫയലുകളുടെ ബാക്കപ്പുകൾ, സേവ് ചെയ്യാത്ത ജോലിയുടെ വീണ്ടെടുക്കൽ പകർപ്പുകൾ എന്നിവയും നീക്കം ചെയ്യണോ?",
+  "b": "Also remove {name}'s settings, list of recent files, saved AI keys, backups of saved files, recovery copies of unsaved work?"
+ },
+ "{name} couldn't be removed completely:\n\n{err}": {
+  "t": "{name} പൂർണ്ണമായി നീക്കം ചെയ്യാൻ കഴിഞ്ഞില്ല:\n\n{err}",
+  "b": "{name} could not be removed completely:\n\n{err}"
+ },
+ "{name} has been removed.": {
+  "t": "{name} നീക്കം ചെയ്തു.",
+  "b": "{name} has been removed."
+ },
+ "PDF document": {
+  "t": "PDF ഡോക്യുമെന്റ്",
+  "b": "PDF document"
+ },
+ "Combine with {name}": {
+  "t": "{name} ഉപയോഗിച്ച് സംയോജിപ്പിക്കുക",
+  "b": "Combine using {name} [?'സംയോജിപ്പിക്കുക' means combine/integrate/merge]",
+  "remark": "\"സംയോജിപ്പിക്കുക\" is stiff and \"ഉപയോഗിച്ച്\" means \"using\" (the app as tool), not \"with\"; sense of merging PDFs is only weakly conveyed. Better: \"{name} ഉപയോഗിച്ച് ലയിപ്പിക്കുക\" - stays: word for word the app's own text (PLAN-I18N section 13)"
+ },
+ "Combine PDFs with {name}": {
+  "t": "PDF ഫയലുകൾ {name} ഉപയോഗിച്ച് സംയോജിപ്പിക്കുക",
+  "b": "Combine PDF files using {name} [?'സംയോജിപ്പിക്കുക' means combine/integrate/merge]",
+  "remark": "Same as s124: \"സംയോജിപ്പിക്കുക\" (integrate) is a weak/odd word for merging PDFs. Better: \"PDF ഫയലുകൾ {name} ഉപയോഗിച്ച് ലയിപ്പിക്കുക\" - stays: word for word the app's own text (PLAN-I18N section 13)"
+ },
+ "View, mark up, measure and edit PDFs": {
+  "t": "PDF ഫയലുകൾ കാണുക, മാർക്കപ്പ് ചെയ്യുക, അളക്കുക, എഡിറ്റ് ചെയ്യുക",
+  "b": "View, markup, measure, edit PDF files"
+ }
+}

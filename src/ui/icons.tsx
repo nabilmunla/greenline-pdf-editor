@@ -109,9 +109,12 @@ const P: Record<string, string> = {
   word: 'M4 3.5h12v13H4zM6.5 7l1.4 6 2.1-4.5 2.1 4.5 1.4-6',
 };
 
+/** icons that show a direction of reading, not of the page: mirrored right to left (PLAN-I18N 2.3);
+ *  rotate left / right, arrows of the arrow tool, alignment and the logo are not */
+const MIRROR = new Set(['undo', 'redo', 'send', 'reply', 'chev', 'chevr']);
 export function Ico({ n, size = 20, className }: { n: string; size?: number; className?: string }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg className={MIRROR.has(n) ? (className ? className + ' ico-m' : 'ico-m') : className} width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={P[n] || P.file} />
     </svg>
   );

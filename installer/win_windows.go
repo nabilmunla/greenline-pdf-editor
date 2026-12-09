@@ -59,9 +59,22 @@ func messageBox(text string, flags uint32) int {
 		return idYes
 	}
 	t, _ := windows.UTF16PtrFromString(text)
-	c, _ := windows.UTF16PtrFromString(displayName + " Setup")
-	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), uintptr(flags|0x10000 /*MB_SETFOREGROUND*/))
+	c, _ := windows.UTF16PtrFromString(T("{name} Setup", "name", displayName))
+	flags |= 0x10000 /*MB_SETFOREGROUND*/
+	if uiRTL() {
+		flags |= 0x00080000 | 0x00100000 // MB_RIGHT | MB_RTLREADING: the box reads right to left
+	}
+	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), uintptr(flags))
 	return int(r)
+}
+
+var procGetUserDefaultUILanguage = kernel32.NewProc("GetUserDefaultUILanguage")
+
+// windowsLang: the code (ar | ml | ru) of Windows' display language when the setup has texts for it
+// ("" otherwise): GetUserDefaultUILanguage's primary language.
+func windowsLang() string {
+	id, _, _ := procGetUserDefaultUILanguage.Call()
+	return winLangCode(uint16(id))
 }
 
 func isElevated() bool {
@@ -409,13 +422,13 @@ func runElevated(j Job, prog progressFn) error {
 		case err := <-done:
 			if err != nil {
 				if errors.Is(err, windows.ERROR_CANCELLED) {
-					return errors.New("administrator permission was not given")
+					return newT("administrator permission was not given")
 				}
 				return err
 			}
 			var res jobResult
 			if err := readJSON(jf+".result", &res); err != nil {
-				return errors.New("the installer with admin rights stopped without finishing")
+				return newT("the installer with admin rights stopped without finishing")
 			}
 			if !res.OK {
 				if res.Running {
@@ -788,7 +801,7 @@ func registerApp(dir string, ii InstallInfo) error {
 	add(setStr(root, appPathsKey, "Path", dir))
 	classes := `Software\Classes`
 	if ii.OpenWith {
-		add(setStr(root, classes+`\`+progID, "", "PDF document"))
+		add(setStr(root, classes+`\`+progID, "", T("PDF document")))
 		add(setStr(root, classes+`\`+progID+`\DefaultIcon`, "", icon))
 		add(setStr(root, classes+`\`+progID+`\shell\open\command`, "", `"`+exe+`" "%1"`))
 		add(setNone(root, classes+`\.pdf\OpenWithProgids`, progID))
@@ -798,7 +811,7 @@ func registerApp(dir string, ii InstallInfo) error {
 		add(setStr(root, classes+`\Applications\PDF Editor.exe\shell\open\command`, "", `"`+exe+`" "%1"`))
 		// listed in Settings > Default apps
 		add(setStr(root, capsKey, "ApplicationName", displayName))
-		add(setStr(root, capsKey, "ApplicationDescription", "View, mark up, measure and edit PDFs"))
+		add(setStr(root, capsKey, "ApplicationDescription", T("View, mark up, measure and edit PDFs")))
 		add(setStr(root, capsKey, "ApplicationIcon", `"`+exe+`",0`))
 		add(setStr(root, capsKey+`\FileAssociations`, ".pdf", progID))
 		add(setStr(root, `Software\RegisteredApplications`, appName, capsKey))
@@ -808,12 +821,15 @@ func registerApp(dir string, ii InstallInfo) error {
 	// Explorer: select PDFs > right-click > "Combine with PDF Editor" (Windows 11: under Show more
 	// options). Player: offered for any number of files (Windows hides it above 15 otherwise);
 	// Windows starts the app once per file and the running copy collects them.
-	add(setStr(root, classes+combineKey, "", "Combine with "+displayName))
+	add(setStr(root, classes+combineKey, "", T("Combine with {name}", "name", displayName)))
+	// (the language of these texts: the app looks at it at its start and writes them again when its own
+	// language is another - see refreshRegistration in electron/main.cjs)
+	add(setStr(root, classes+combineKey, "PdfedLang", uiLang))
 	add(setStr(root, classes+combineKey, "Icon", `"`+exe+`",0`))
 	add(setStr(root, classes+combineKey, "MultiSelectModel", "Player"))
 	add(setStr(root, classes+combineKey+`\command`, "", `"`+exe+`" --combine "%1"`))
 	// a folder (or several) > right-click > "Combine PDFs with ...": every PDF under it, as a tree
-	add(setStr(root, classes+combineFolderKey, "", "Combine PDFs with "+displayName))
+	add(setStr(root, classes+combineFolderKey, "", T("Combine PDFs with {name}", "name", displayName)))
 	add(setStr(root, classes+combineFolderKey, "Icon", `"`+exe+`",0`))
 	add(setStr(root, classes+combineFolderKey, "MultiSelectModel", "Player"))
 	add(setStr(root, classes+combineFolderKey+`\command`, "", `"`+exe+`" --combine "%1"`))
