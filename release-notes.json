@@ -1,15 +1,24 @@
 {
+  "0.15.2": {
+    "Fixes": [
+      "On some PCs, Ctrl+P or Print closed the whole app at once. This came with 0.15.1 and is fixed.",
+      "To fix it, the Print panel no longer reads each printer's papers, two-sided printing and colour from Windows. It offers every choice again, as before 0.15.1."
+    ],
+    "Good to know": [
+      "Paper, sides and colour are still remembered for each printer once you print on it. A printer you have not printed on yet starts with what you printed with last.",
+      "As before 0.15.1, the Print panel does not start on a printer's own Windows settings, such as black & white or two-sided. Choose them in the panel when you want them."
+    ]
+  },
   "0.15.1": {
     "Fixes": [
       "Right-click on selected text › Highlight now highlights it, in the Highlight tool's colour. Before, it only switched to the Highlight tool.",
       "A highlight drawn over an area has straight sides. Before, its left and right sides bulged. One made before this update is straightened when you change or move it.",
       "Printing no longer holds you up: the Print panel closes as soon as the pages are ready, and a note then says how many pages were sent to the print queue, or that printing failed and why.",
-      "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
+      "The Print panel remembers paper, sides and colour for each printer you print on. Before, every printer got the settings of the last one used.",
       "Press Enter in the Print panel to print."
     ],
     "Good to know": [
-      "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
-      "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before."
+      "Orientation, size, margin, markups and Send as are kept for all printers, as before."
     ]
   },
   "0.15.0": {

@@ -66,7 +66,6 @@ contextBridge.exposeInMainWorld('gcc', {
   print: (data, name) => ipcRenderer.invoke('app:print', data, name),
   printers: () => ipcRenderer.invoke('print:printers'),
   sessionPrinter: (name, def) => ipcRenderer.invoke('print:sessionPrinter', name, def),
-  printerCaps: (name) => ipcRenderer.invoke('print:caps', name),
   printRun: (file, o) => ipcRenderer.invoke('print:run', file, o),
   printPrefs: (name) => ipcRenderer.invoke('print:prefs', name),
   aiKeys: () => ipcRenderer.invoke('ai:keys'),

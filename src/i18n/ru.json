@@ -1345,7 +1345,6 @@
  "Reading text… {n} of {total} pages": "Чтение текста… страниц: {n} из {total}",
  "Reading the area…": "Чтение области…",
  "Reading the file…": "Чтение файла…",
- "Reading the settings of {name}…": "Чтение параметров «{name}»…",
  "Reading the table…": "Чтение таблицы…",
  "Reading the text of {n} pages…": {
   "one": "Чтение текста {n} страницы…",

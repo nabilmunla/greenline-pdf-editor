@@ -1204,26 +1204,6 @@ ipcMain.handle('print:sessionPrinter', (_e, name, def) => {
   if (typeof name === 'string') sessionPrinter = { name: name.slice(0, 300), def: typeof def === 'string' ? def.slice(0, 300) : '' };
   return sessionPrinter;
 });
-/** each printer's papers, trays, two-sided, colour and its own defaults (winprint.printerCaps: a few
- *  seconds for some drivers) - kept for this run, read again after 10 minutes or once its
- *  Printing preferences were opened from the panel; not kept when they couldn't be read */
-const printerCaps = new Map();
-const capsOf = (name, fresh = false) => {
-  const c = printerCaps.get(name);
-  if (c && !fresh && Date.now() - c.at < 600000) return c.p;
-  const p = winprint.printerCaps(name).then((r) => {
-    if (!r && printerCaps.get(name)?.p === p) printerCaps.delete(name);
-    return r;
-  }, () => { if (printerCaps.get(name)?.p === p) printerCaps.delete(name); return null; });
-  printerCaps.set(name, { at: Date.now(), p });
-  return p;
-};
-ipcMain.handle('print:caps', async (_e, name) => {
-  const t0 = Date.now();
-  const r = await capsOf(String(name || '').slice(0, 300));
-  if (Date.now() - t0 > 50) log('printers: settings of "' + name + '" ' + (r ? 'read' : 'not read') + ' in ' + (Date.now() - t0) + ' ms');
-  return r;
-});
 /** printers on this PC (name, displayName, isDefault, status...) */
 ipcMain.handle('print:printers', async (_e) => {
   try {
@@ -1231,9 +1211,6 @@ ipcMain.handle('print:printers', async (_e) => {
     const [l, def] = await Promise.all([winOf(_e).webContents.getPrintersAsync(), winprint.defaultPrinter()]);
     const out = winprint.markDefault(l.map((p) => ({ name: p.name, displayName: p.displayName || p.name, description: p.description || '', status: p.status ?? 0 })), def);
     if (def && !out.some((p) => p.isDefault)) log('printers: the default printer "' + def + '" is not in the list');
-    // (the one the panel is likely to show first: its settings are read meanwhile)
-    const first = out.find((p) => p.name === sessionPrinter.name) || out.find((p) => p.isDefault);
-    if (first) void capsOf(first.name);
     return out;
   } catch (e) { log('printers: ' + e); return []; }
 });
@@ -1241,8 +1218,6 @@ ipcMain.handle('print:printers', async (_e) => {
 ipcMain.handle('print:prefs', async (_e, name) => {
   const r = await winprint.openPrefs(name);
   log('print: preferences of "' + name + '" ' + (r.ok ? 'opened' : 'not opened: ' + r.reason));
-  // (its defaults may have been changed there)
-  if (r.ok) printerCaps.delete(String(name));
   return r;
 });
 /**

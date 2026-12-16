@@ -15,7 +15,10 @@ import { freshProfile } from './profile.mjs';
 const [OLD, REL] = process.argv.slice(2).map((p) => resolve(p));
 const EXE = join(OLD, 'PDF Editor.exe'), RES = join(OLD, 'resources');
 const ver = (d) => { try { return JSON.parse(readFileSync(join(RES, d, 'package.json'), 'utf8')).version; } catch { return ''; } };
-const FROM = ver('app'), TO = JSON.parse(JSON.parse(readFileSync(join(REL, 'latest.json'), 'utf8')).signed).version;
+const FEED = JSON.parse(JSON.parse(readFileSync(join(REL, 'latest.json'), 'utf8')).signed);
+const FROM = ver('app'), TO = FEED.version;
+// (the start of the newest version's first note: a fixed word from one version's notes failed on the next)
+const NOTE = String((FEED.notes || [])[0] || '').slice(0, 20);
 const TMP = resolve('tests/tmp-built-update');
 rmSync(TMP, { recursive: true, force: true });
 mkdirSync(TMP, { recursive: true });
@@ -56,7 +59,7 @@ try {
   await win.locator('.upcard', { hasText: TO + ' is available' }).waitFor({ timeout: 20000 });
   ok(true, `it finds ${TO} in the local feed by itself, and its signature is the publisher's`);
   await win.locator('.upcard .up-wn').click().catch(() => {});
-  ok((await win.locator('.upcard').innerText()).includes('Malayalam'), 'the card shows what is new');
+  ok((await win.locator('.upcard').innerText()).includes(NOTE), 'the card shows what is new: ' + NOTE);
   await win.locator('.upcard button', { hasText: /^Update/ }).first().click();
   const s = await until(async () => { const x = await win.evaluate(() => window.gcc.updateGet()); return ['ready', 'error'].includes(x.state) ? x : null; }, 60000);
   ok(s && s.state === 'ready', 'downloaded and its checksum checked: ' + (s && (s.state + ' ' + (s.err || ''))));

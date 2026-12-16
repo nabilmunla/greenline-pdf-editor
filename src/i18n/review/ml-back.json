@@ -4535,10 +4535,6 @@
   "t": "ഫയൽ വായിക്കുന്നു…",
   "b": "Reading the file…"
  },
- "Reading the settings of {name}…": {
-  "t": "{name}-ന്റെ ക്രമീകരണങ്ങൾ വായിക്കുന്നു…",
-  "b": "Reading the settings of {name}…"
- },
  "Reading the table…": {
   "t": "പട്ടിക വായിക്കുന്നു…",
   "b": "Reading the table…"

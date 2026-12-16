@@ -8744,15 +8744,6 @@
   ]
  },
  {
-  "k": "Reading the settings of {name}…",
-  "vars": [
-   "name"
-  ],
-  "at": [
-   "src/ui/PrintDlg.tsx"
-  ]
- },
- {
   "k": "Reading the table…",
   "vars": [],
   "at": [

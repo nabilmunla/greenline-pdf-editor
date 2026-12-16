@@ -1,4 +1,36 @@
 {
+ "0.15.2": [
+  {
+   "en": "Fixes",
+   "t": "Исправления",
+   "b": "Fixes"
+  },
+  {
+   "en": "On some PCs, Ctrl+P or Print closed the whole app at once. This came with 0.15.1 and is fixed.",
+   "t": "На некоторых ПК Ctrl+P или «Печать» сразу закрывали всю программу. Это появилось в 0.15.1 и исправлено.",
+   "b": "On some PCs, Ctrl+P or \"Print\" immediately closed the whole program. This appeared in 0.15.1 and is fixed."
+  },
+  {
+   "en": "To fix it, the Print panel no longer reads each printer's papers, two-sided printing and colour from Windows. It offers every choice again, as before 0.15.1.",
+   "t": "Чтобы это исправить, панель печати больше не читает у Windows бумагу, двустороннюю печать и цвет каждого принтера. Снова предлагаются все варианты, как до 0.15.1.",
+   "b": "To fix this, the print panel no longer reads each printer's paper, two-sided printing and color from Windows. All options are offered again, as before 0.15.1."
+  },
+  {
+   "en": "Good to know",
+   "t": "Полезно знать",
+   "b": "Useful to know"
+  },
+  {
+   "en": "Paper, sides and colour are still remembered for each printer once you print on it. A printer you have not printed on yet starts with what you printed with last.",
+   "t": "Бумага, стороны и цвет по-прежнему запоминаются для каждого принтера, когда вы на нём печатаете. Принтер, на котором вы ещё не печатали, начинает с последних использованных вами настроек.",
+   "b": "Paper, sides and color are still remembered for each printer when you print on it. A printer you have not printed on yet starts with the settings you used last."
+  },
+  {
+   "en": "As before 0.15.1, the Print panel does not start on a printer's own Windows settings, such as black & white or two-sided. Choose them in the panel when you want them.",
+   "t": "Как до 0.15.1, панель печати не начинает с собственных настроек принтера в Windows, например чёрно-белой или двусторонней печати. Выбирайте их в панели, когда они нужны.",
+   "b": "As before 0.15.1, the print panel does not start from the printer's own Windows settings, such as black-and-white or two-sided printing. Choose them in the panel when you need them."
+  }
+ ],
  "0.15.1": [
   {
    "en": "Fixes",
@@ -21,9 +53,9 @@
    "b": "Printing no longer holds you up: the print panel closes as soon as the pages are ready, and then a note reports how many pages were sent to the print queue, or that printing failed and why."
   },
   {
-   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
-   "t": "Панель печати показывает бумагу, двустороннюю печать и цвет выбранного принтера с его собственными значениями по умолчанию. Раньше она сохраняла настройки последнего использованного принтера.",
-   "b": "The print panel shows the paper, double-sided printing and color of the selected printer with its own default values. Previously it kept the settings of the last used printer."
+   "en": "The Print panel remembers paper, sides and colour for each printer you print on. Before, every printer got the settings of the last one used.",
+   "t": "Панель печати запоминает бумагу, стороны и цвет для каждого принтера, на котором вы печатаете. Раньше каждый принтер получал настройки последнего использованного.",
+   "b": "The print panel remembers paper, sides and color for each printer you print on. Previously every printer got the settings of the last used one."
   },
   {
    "en": "Press Enter in the Print panel to print.",
@@ -36,14 +68,9 @@
    "b": "Useful to know"
   },
   {
-   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
-   "t": "Изменённые вами бумага, стороны и цвет запоминаются только для этого принтера, после печати. «Ориентация», «Размер», «Поля», «Пометки» и «Отправить как» сохраняются для всех принтеров, как раньше.",
-   "b": "The paper, sides and color you changed are remembered only for that printer, after printing. \"Orientation\", \"Size\", \"Margins\", \"Marks\" and \"Send as\" are saved for all printers, as before."
-  },
-  {
-   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
-   "t": "Чтение настроек принтера может занять несколько секунд после его выбора. Если их не удаётся прочитать, предлагаются все варианты, как раньше.",
-   "b": "Reading the printer settings may take a few seconds after selecting it. If they cannot be read, all options are offered, as before."
+   "en": "Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "«Ориентация», «Размер», «Поля», «Пометки» и «Отправить как» сохраняются для всех принтеров, как раньше.",
+   "b": "\"Orientation\", \"Size\", \"Margins\", \"Marks\" and \"Send as\" are saved for all printers, as before."
   }
  ],
  "0.15.0": [

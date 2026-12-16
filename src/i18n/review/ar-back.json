@@ -4535,10 +4535,6 @@
   "t": "جارٍ قراءة الملف…",
   "b": "Reading the file..."
  },
- "Reading the settings of {name}…": {
-  "t": "جارٍ قراءة إعدادات {name}…",
-  "b": "Reading the settings of {name}..."
- },
  "Reading the table…": {
   "t": "جارٍ قراءة الجدول…",
   "b": "Reading the table..."

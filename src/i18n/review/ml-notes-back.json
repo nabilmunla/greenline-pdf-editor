@@ -1,4 +1,36 @@
 {
+ "0.15.2": [
+  {
+   "en": "Fixes",
+   "t": "പരിഹാരങ്ങൾ",
+   "b": "Solutions [? literally 'solutions/remedies']"
+  },
+  {
+   "en": "On some PCs, Ctrl+P or Print closed the whole app at once. This came with 0.15.1 and is fixed.",
+   "t": "ചില PC-കളിൽ Ctrl+P അല്ലെങ്കിൽ പ്രിന്റ് ചെയ്യുക അമർത്തിയാൽ ആപ്പ് മുഴുവൻ ഉടൻ അടഞ്ഞുപോകുമായിരുന്നു. ഇത് 0.15.1-ൽ തുടങ്ങിയതാണ്, ഇപ്പോൾ പരിഹരിച്ചു.",
+   "b": "On some PCs, if you pressed Ctrl+P or Print, the whole app used to close immediately. This started in 0.15.1; now fixed."
+  },
+  {
+   "en": "To fix it, the Print panel no longer reads each printer's papers, two-sided printing and colour from Windows. It offers every choice again, as before 0.15.1.",
+   "t": "ഇതിനായി, പ്രിന്റ് പാനൽ ഇനി ഓരോ പ്രിന്ററിന്റെയും പേപ്പർ, ഇരുവശം, നിറം എന്നിവ Windows-ൽ നിന്ന് വായിക്കില്ല. 0.15.1-ന് മുമ്പത്തെപ്പോലെ എല്ലാ തിരഞ്ഞെടുപ്പുകളും കാണിക്കും.",
+   "b": "For this, the print panel will no longer read each printer's paper, both-sides, and color from Windows. As before 0.15.1, it will show all the choices."
+  },
+  {
+   "en": "Good to know",
+   "t": "അറിഞ്ഞിരിക്കാൻ",
+   "b": "To be aware of [? literally 'to be known/kept in mind']"
+  },
+  {
+   "en": "Paper, sides and colour are still remembered for each printer once you print on it. A printer you have not printed on yet starts with what you printed with last.",
+   "t": "പേപ്പർ, വശങ്ങൾ, നിറം എന്നിവ ഓരോ പ്രിന്ററിലും പ്രിന്റ് ചെയ്തശേഷം ഇപ്പോഴും ഓർമ്മിക്കും. ഇതുവരെ പ്രിന്റ് ചെയ്യാത്ത പ്രിന്റർ, നിങ്ങൾ അവസാനം പ്രിന്റ് ചെയ്തതിലെ ക്രമീകരണങ്ങളോടെ തുടങ്ങും.",
+   "b": "Paper, sides, and color will still be remembered for each printer after printing on it. A printer not yet printed on will start with the settings of what you printed with last."
+  },
+  {
+   "en": "As before 0.15.1, the Print panel does not start on a printer's own Windows settings, such as black & white or two-sided. Choose them in the panel when you want them.",
+   "t": "0.15.1-ന് മുമ്പത്തെപ്പോലെ, പ്രിന്റ് പാനൽ പ്രിന്ററിന്റെ സ്വന്തം Windows ക്രമീകരണങ്ങളിൽ (കറുപ്പും വെളുപ്പും, ഇരുവശം പോലുള്ളവ) തുടങ്ങില്ല. വേണമെങ്കിൽ പാനലിൽ തിരഞ്ഞെടുക്കുക.",
+   "b": "As before 0.15.1, the print panel will not start on the printer's own Windows settings (such as black and white, both sides). If you want, choose them in the panel."
+  }
+ ],
  "0.15.1": [
   {
    "en": "Fixes",
@@ -21,9 +53,9 @@
    "b": "Printing will no longer block: the print panel closes as soon as the pages are ready; then a note will say how many pages were sent to the print queue, or that printing failed, and the reason."
   },
   {
-   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
-   "t": "പ്രിന്റ് പാനൽ തിരഞ്ഞെടുത്ത പ്രിന്ററിന്റെ പേപ്പർ, ഇരുവശത്തും പ്രിന്റ് ചെയ്യൽ, നിറം എന്നിവ അതിന്റെ സ്വന്തം ഡിഫോൾട്ടുകളോടെ കാണിക്കും. മുമ്പ് അവസാനം ഉപയോഗിച്ച പ്രിന്ററിന്റെ ക്രമീകരണം നിലനിർത്തിയിരുന്നു.",
-   "b": "The print panel will show the selected printer's paper, printing on both sides, and color with that printer's own defaults. Before, it used to keep the settings of the last-used printer."
+   "en": "The Print panel remembers paper, sides and colour for each printer you print on. Before, every printer got the settings of the last one used.",
+   "t": "പ്രിന്റ് പാനൽ, നിങ്ങൾ പ്രിന്റ് ചെയ്യുന്ന ഓരോ പ്രിന്ററിനും പേപ്പർ, വശങ്ങൾ, നിറം എന്നിവ ഓർമ്മിക്കും. മുമ്പ് എല്ലാ പ്രിന്ററിനും അവസാനം ഉപയോഗിച്ച പ്രിന്ററിന്റെ ക്രമീകരണങ്ങളാണ് ലഭിച്ചിരുന്നത്.",
+   "b": "The print panel will remember paper, sides, and color for each printer that you print on. Before, every printer used to get the settings of the last-used printer."
   },
   {
    "en": "Press Enter in the Print panel to print.",
@@ -36,14 +68,9 @@
    "b": "To be aware of [? literally 'to be known/kept in mind']"
   },
   {
-   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
-   "t": "മാറ്റുന്ന പേപ്പർ, വശങ്ങൾ, നിറം എന്നിവ പ്രിന്റ് ചെയ്തശേഷം ആ പ്രിന്ററിന് മാത്രം ഓർമ്മിക്കും. ഓറിയന്റേഷൻ, വലുപ്പം, മാർജിൻ, മാർക്കപ്പുകൾ, \"ഇങ്ങനെ അയയ്ക്കുക\" എന്നിവ മുമ്പത്തെപ്പോലെ എല്ലാ പ്രിന്ററുകൾക്കും.",
-   "b": "The paper, sides, and color that you change will be remembered only for that printer after printing. Orientation, size, margin, markups, \"Send like this\" [? literally 'send in this way'] for all printers, as before."
-  },
-  {
-   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
-   "t": "പ്രിന്റർ തിരഞ്ഞെടുക്കുമ്പോൾ അതിന്റെ ക്രമീകരണങ്ങൾ വായിക്കാൻ കുറച്ച് സെക്കൻഡ് എടുത്തേക്കാം. വായിക്കാൻ കഴിഞ്ഞില്ലെങ്കിൽ എല്ലാ തിരഞ്ഞെടുപ്പുകളും കാണിക്കും, മുമ്പത്തെപ്പോലെ.",
-   "b": "When a printer is selected, it may take a few seconds to read its settings. If it could not be read, all choices will be shown, as before."
+   "en": "Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "ഓറിയന്റേഷൻ, വലുപ്പം, മാർജിൻ, മാർക്കപ്പുകൾ, \"ഇങ്ങനെ അയയ്ക്കുക\" എന്നിവ മുമ്പത്തെപ്പോലെ എല്ലാ പ്രിന്ററുകൾക്കുമായി സൂക്ഷിക്കും.",
+   "b": "Orientation, size, margin, markups, and \"Send like this\" [? literally 'send in this way'] will be kept for all printers, as before."
   }
  ],
  "0.15.0": [

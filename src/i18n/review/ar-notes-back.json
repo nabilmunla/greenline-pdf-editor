@@ -1,4 +1,36 @@
 {
+ "0.15.2": [
+  {
+   "en": "Fixes",
+   "t": "إصلاحات",
+   "b": "Fixes"
+  },
+  {
+   "en": "On some PCs, Ctrl+P or Print closed the whole app at once. This came with 0.15.1 and is fixed.",
+   "t": "على بعض أجهزة الكمبيوتر كان الضغط على Ctrl+P أو الطباعة يغلق التطبيق كله فورًا. جاء هذا مع 0.15.1 وتم إصلاحه.",
+   "b": "On some computers, pressing Ctrl+P or Print used to close the whole app immediately. This came with 0.15.1 and has been fixed."
+  },
+  {
+   "en": "To fix it, the Print panel no longer reads each printer's papers, two-sided printing and colour from Windows. It offers every choice again, as before 0.15.1.",
+   "t": "ولإصلاح ذلك، لم تعد لوحة الطباعة تقرأ من Windows الورق والطباعة على الوجهين واللون لكل طابعة. وهي تعرض كل الخيارات من جديد، كما كان قبل 0.15.1.",
+   "b": "To fix that, the print panel no longer reads from Windows the paper, double-sided printing and color for each printer. It shows all the options again, as it was before 0.15.1."
+  },
+  {
+   "en": "Good to know",
+   "t": "من المفيد أن تعرف",
+   "b": "Good to know"
+  },
+  {
+   "en": "Paper, sides and colour are still remembered for each printer once you print on it. A printer you have not printed on yet starts with what you printed with last.",
+   "t": "ما زالت إعدادات الورق والوجهين واللون تُحفظ لكل طابعة بعد أن تطبع عليها. والطابعة التي لم تطبع عليها بعد تبدأ بما طبعت به آخر مرة.",
+   "b": "The settings of paper, double-sided and color are still saved for each printer after you print on it. A printer you have not printed on yet starts with what you last printed with."
+  },
+  {
+   "en": "As before 0.15.1, the Print panel does not start on a printer's own Windows settings, such as black & white or two-sided. Choose them in the panel when you want them.",
+   "t": "كما كان قبل 0.15.1، لا تبدأ لوحة الطباعة بإعدادات Windows الخاصة بالطابعة نفسها، مثل الأبيض والأسود أو الطباعة على الوجهين. اختر ما تريده منها في اللوحة.",
+   "b": "As it was before 0.15.1, the print panel does not start with the printer's own Windows settings, such as black and white or double-sided printing. Choose what you want of them in the panel."
+  }
+ ],
  "0.15.1": [
   {
    "en": "Fixes",
@@ -21,9 +53,9 @@
    "b": "Printing no longer holds you up: the print panel closes as soon as the pages are ready, then a note states how many pages were sent to the print queue, or that printing failed and why."
   },
   {
-   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
-   "t": "تعرض لوحة الطباعة الورق والطباعة على الوجهين واللون للطابعة التي تختارها، بإعداداتها الافتراضية هي. كانت من قبل تحتفظ بإعدادات آخر طابعة استُخدمت.",
-   "b": "The print panel shows the paper, double-sided printing, and color for the printer you choose, with that printer's own default settings. Previously it kept the settings of the last printer used."
+   "en": "The Print panel remembers paper, sides and colour for each printer you print on. Before, every printer got the settings of the last one used.",
+   "t": "تتذكر لوحة الطباعة الورق والوجهين واللون لكل طابعة تطبع عليها. كانت من قبل تعطي كل طابعة إعدادات آخر طابعة استُخدمت.",
+   "b": "The print panel remembers the paper, double-sided and color for each printer you print on. Previously it gave every printer the settings of the last printer used."
   },
   {
    "en": "Press Enter in the Print panel to print.",
@@ -36,14 +68,9 @@
    "b": "Good to know"
   },
   {
-   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
-   "t": "ما تغيّره من الورق والوجهين واللون يُحفظ لتلك الطابعة وحدها، بعد أن تطبع. أما اتجاه الورقة والحجم والهامش والعلامات التوضيحية و\"الإرسال كـ\" فتُحفظ لكل الطابعات، كما كان من قبل.",
-   "b": "What you change in paper, double-sided, and color is saved for that printer only, after you print. The paper orientation, size, margin, annotations, and \"Send as\" are saved for all printers, as before."
-  },
-  {
-   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
-   "t": "قد تستغرق قراءة إعدادات الطابعة بضع ثوانٍ عند اختيارها. وإن تعذّرت قراءتها عُرضت كل الخيارات، كما كان من قبل.",
-   "b": "Reading the printer's settings may take a few seconds when you select it. If they cannot be read, all the options are shown, as before."
+   "en": "Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "يُحفظ اتجاه الورقة والحجم والهامش والعلامات التوضيحية و\"الإرسال كـ\" لكل الطابعات، كما كان من قبل.",
+   "b": "The paper orientation, size, margin, annotations and \"Send as\" are saved for all printers, as before."
   }
  ],
  "0.15.0": [

@@ -97,56 +97,33 @@ test('P1: the app passes endToast to the Print panel (Dialogs, PrintDlg)', () =>
 
 // ------------------------------------------------------------------------------------------ P2
 type Caps = typeof import('../src/ui/printcaps');
-const MM = 72 / 25.4;
-const sz = (name: string, wmm: number, hmm: number) => ({ name, w: wmm * MM, h: hmm * MM });
-/** a small HP office printer: A4 / Letter / A5 / Legal, two-sided, colour; its defaults Letter, one-sided, colour */
-const HP = {
-  papers: [sz('Letter', 215.9, 279.4), sz('A4', 210, 297), sz('A5', 148, 210), sz('Legal', 215.9, 355.6), sz('Envelope #10', 104.8, 241.3)],
-  paper: sz('Letter', 215.9, 279.4), trays: ['Printer auto select', 'Manual Feed', 'Tray 1'], tray: 'Printer auto select',
-  canDuplex: true, canColor: true, duplex: 'simplex' as const, color: true,
-};
-/** a network copier (PCL): up to A3, two-sided, colour; its defaults A3, long edge, black & white */
-const COPIER = {
-  papers: [sz('A4', 210, 297), sz('A3', 297, 420), sz('A5', 148, 210), sz('Tabloid', 279.4, 431.8)],
-  paper: sz('A3', 297, 420), trays: ['Auto', 'Tray1', 'Bypass Tray'], tray: 'Auto',
-  canDuplex: true, canColor: true, duplex: 'longEdge' as const, color: false,
-};
-/** a black & white one-sided printer */
-const MONO = { papers: [sz('A4', 210, 297)], paper: sz('A4', 210, 297), canDuplex: false, canColor: false, duplex: null, color: null };
+// (0.15.2: the printer's own papers / sides / colour / defaults are no longer read - that took
+// PowerShell, and Sophos closed the app for it; see r0152-print.test.ts. What is kept per printer is
+// what was printed with on it.)
 
-test('P2: each printer shows its own papers, sides and colour, and its own defaults', async () => {
+test('P2: each printer shows what was printed with on it, else what was printed with last on any', async () => {
   const C = await load<Caps>('../src/ui/printcaps');
-  assert.deepEqual(C.viewOf(HP), { papers: ['A4', 'A5', 'Letter', 'Legal'], canDuplex: true, canColor: true });
-  assert.deepEqual(C.viewOf(COPIER), { papers: ['A4', 'A3', 'A5', 'Tabloid / Ledger'], canDuplex: true, canColor: true });
-  assert.deepEqual(C.viewOf(MONO), { papers: ['A4'], canDuplex: false, canColor: false });
-  assert.deepEqual(C.choiceFor(HP, undefined), { paper: 'Letter', duplex: 'simplex', color: true });
-  assert.deepEqual(C.choiceFor(COPIER, undefined), { paper: 'A3', duplex: 'longEdge', color: false });
-  assert.deepEqual(C.choiceFor(MONO, { paper: 'A3', duplex: 'longEdge', color: true }), { paper: 'A4', duplex: 'simplex', color: false }, 'what it cannot do is never shown');
-  // not known (not Windows, or not read): everything offered, the panel's defaults
-  assert.equal(C.viewOf(null).papers.length > 5, true);
-  assert.deepEqual(C.choiceFor(null, undefined), { paper: 'A4', duplex: 'simplex', color: true });
+  const seed = { paper: 'A3', duplex: 'longEdge' as const, color: false };
+  assert.deepEqual(C.choiceFor(undefined, seed), seed, 'a printer nothing was printed on: the last used anywhere (as 0.15.0)');
+  assert.deepEqual(C.choiceFor(undefined, {}), { paper: 'A4', duplex: 'simplex', color: true }, 'nothing kept at all');
+  assert.deepEqual(C.choiceFor({ color: true }, seed), { ...seed, color: true }, 'a 0.15.1 entry with one field: the rest from the seed');
+  assert.deepEqual(C.choiceFor({ paper: 'Huge', duplex: 'sideways' as never }, seed), seed, 'what the panel cannot show falls through');
+  assert.equal(C.choiceFor({ paper: 'page' }, seed).paper, 'page', '"Same as each page" kept');
 });
 
-test('P2: printed on the HP with its own choices, then the copier picked: the copier\'s settings, not the HP\'s', async () => {
+test('P2: printed on the HP, then the copier picked: the copier\'s settings, not the HP\'s', async () => {
   const C = await load<Caps>('../src/ui/printcaps');
-  // printed on the HP: A4 (its default is Letter), two-sided short edge, colour (its default)
-  let kept = C.rememberFor(undefined, 'HP Office', HP, { paper: 'A4', duplex: 'shortEdge', color: true });
-  assert.deepEqual(kept, { 'HP Office': { paper: 'A4', duplex: 'shortEdge' } }, 'only what differs from the HP\'s defaults is kept');
-  // the copier picked next: its own defaults
-  assert.deepEqual(C.choiceFor(COPIER, kept['Copier PCL']), { paper: 'A3', duplex: 'longEdge', color: false });
-  // printed on the copier in colour, else its defaults
-  kept = C.rememberFor(kept, 'Copier PCL', COPIER, { paper: 'A3', duplex: 'longEdge', color: true });
-  assert.deepEqual(kept['Copier PCL'], { color: true });
-  // back to the HP: what was chosen for it
-  assert.deepEqual(C.choiceFor(HP, kept['HP Office']), { paper: 'A4', duplex: 'shortEdge', color: true });
-  assert.deepEqual(C.choiceFor(COPIER, kept['Copier PCL']), { paper: 'A3', duplex: 'longEdge', color: true });
-  // the copier's default changed in Windows to A4: followed (A3 was its default, never kept)
-  assert.equal(C.choiceFor({ ...COPIER, paper: sz('A4', 210, 297) }, kept['Copier PCL']).paper, 'A4');
-  // printed with the printer's defaults again: nothing kept for it
-  kept = C.rememberFor(kept, 'Copier PCL', COPIER, { paper: 'A3', duplex: 'longEdge', color: false });
-  assert.equal(kept['Copier PCL'], undefined);
-  // defaults not known: what was chosen is kept whole
-  assert.deepEqual(C.rememberFor({}, 'Lp', null, { paper: 'A4', duplex: 'simplex', color: true }), { Lp: { paper: 'A4', duplex: 'simplex', color: true } });
+  let kept = C.rememberFor(undefined, 'HP Office', { paper: 'A4', duplex: 'shortEdge', color: true });
+  assert.deepEqual(kept, { 'HP Office': { paper: 'A4', duplex: 'shortEdge', color: true } }, 'all three kept');
+  kept = C.rememberFor(kept, 'Copier PCL', { paper: 'A3', duplex: 'longEdge', color: false });
+  assert.deepEqual(C.choiceFor(kept['HP Office'], { paper: 'A3', duplex: 'longEdge', color: false }), { paper: 'A4', duplex: 'shortEdge', color: true }, 'back to the HP: its own');
+  assert.deepEqual(C.choiceFor(kept['Copier PCL'], undefined), { paper: 'A3', duplex: 'longEdge', color: false });
+  kept = C.rememberFor(kept, 'HP Office', { paper: 'A5', duplex: 'simplex', color: true });
+  assert.deepEqual(Object.keys(kept), ['Copier PCL', 'HP Office'], 'the one printed on last goes last');
+  let many: Record<string, unknown> | undefined;
+  for (let i = 0; i < 45; i++) many = C.rememberFor(many as never, 'P' + i, { paper: 'A4', duplex: 'simplex', color: true });
+  assert.equal(Object.keys(many!).length, 40, 'at most 40 printers');
+  assert.equal((many as Record<string, unknown>).P0, undefined, 'the oldest dropped first');
 });
 
 test('P2: the printer offered - this run\'s choice, unless Windows\' default printer was changed since', async () => {
@@ -159,41 +136,14 @@ test('P2: the printer offered - this run\'s choice, unless Windows\' default pri
   assert.equal(C.pickPrinter(l, '', { name: 'Gone', def: 'Copier PCL' }), 'Copier PCL');
 });
 
-test('P2: Windows\' answer about a printer (PrinterSettings through PowerShell) is read into points', () => {
-  const { parseCaps } = require('../electron/winprint.cjs');
-  const out = JSON.stringify({
-    papers: [{ n: 'A4', k: 9, w: 827, h: 1169 }, { n: 'A3', k: 8, w: 1169, h: 1654 }, { n: 'Custom', k: 0, w: 0, h: 0 }],
-    trays: ['Auto', 'Tray1'], canDuplex: true, canColor: true,
-    paper: { n: 'A3', k: 8, w: 1169, h: 1654 }, tray: 'Auto', color: false, duplex: 'Vertical',
-  });
-  const c = parseCaps(out);
-  assert.equal(c.papers.length, 2, 'a size of 0 is left out');
-  assert.ok(Math.abs(c.papers[1].w - 297 * MM) < 1 && Math.abs(c.papers[1].h - 420 * MM) < 1, 'A3 in points');
-  assert.equal(c.paper.name, 'A3');
-  assert.equal(c.duplex, 'longEdge', 'Vertical = flip on the long edge');
-  assert.equal(parseCaps(JSON.stringify({ duplex: 'Horizontal', papers: { n: 'A4', k: 9, w: 827, h: 1169 } })).duplex, 'shortEdge');
-  assert.equal(parseCaps(JSON.stringify({ duplex: 'Default' })).duplex, null, 'the driver\'s own: not known');
-  assert.equal(c.color, false);
-  assert.deepEqual(c.trays, ['Auto', 'Tray1']);
-  assert.equal(parseCaps('null'), null, 'not a printer');
-  assert.equal(parseCaps('garbage'), null);
-  // (the name goes in through the environment, not into the script)
-  const w = src('electron/winprint.cjs');
-  assert.match(w, /\$env:GCC_PRINTER/);
-  assert.match(w, /GCC_PRINTER: String\(name\)/);
-});
-
-test('P2: the panel reads the printer\'s settings when one is picked and keeps choices per printer', () => {
+test('P2: the panel keeps paper / sides / colour per printer and as the last used on any', () => {
   const s = dlg();
-  assert.match(s, /gcc\.printerCaps\(/, 'the printer\'s capabilities and defaults are asked for');
-  assert.match(s, /choiceFor\(/, 'what it shows comes from that printer');
+  assert.match(s, /choiceFor\(S\.printers\?\.\[printer\], S\)/, 'what it shows comes from that printer, else the last used');
   assert.match(s, /\}, \[printer\]\);/, 'again whenever another printer is picked');
-  assert.match(s, /rememberFor\(S\.printers, printer, caps/, 'choices kept per printer');
-  assert.match(s, /viewOf\(caps\)/, 'its papers / sides / colour offered');
+  assert.match(s, /rememberFor\(S\.printers, printer, \{ paper, duplex, color \}\)/, 'choices kept per printer');
+  assert.match(s, /\.\.\.layout\(\), paper, duplex, color,/, 'and as the last used (0.15.1 dropped them: what 0.15.0 and a new printer start with)');
+  assert.match(s, /paper: S\.paper, duplex: S\.duplex, color: S\.color/, 'Save as PDF leaves them as they were');
   assert.match(s, /pickPrinter\(/);
-  const m = src('electron/main.cjs');
-  assert.match(m, /ipcMain\.handle\('print:caps'/);
-  assert.match(src('electron/preload.cjs'), /printerCaps: \(name\) => ipcRenderer\.invoke\('print:caps', name\)/);
 });
 
 // ------------------------------------------------------------------------------------------ P3
