@@ -1345,6 +1345,7 @@
  "Reading text… {n} of {total} pages": "Чтение текста… страниц: {n} из {total}",
  "Reading the area…": "Чтение области…",
  "Reading the file…": "Чтение файла…",
+ "Reading the settings of {name}…": "Чтение параметров «{name}»…",
  "Reading the table…": "Чтение таблицы…",
  "Reading the text of {n} pages…": {
   "one": "Чтение текста {n} страницы…",
@@ -1996,6 +1997,7 @@
  "This page is too heavy to draw": "Эта страница слишком тяжёлая для отображения",
  "This page isn't on screen – scroll to it first.": "Эта страница не видна на экране – сначала прокрутите до неё.",
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": "Чертёж на этой странице нельзя упростить (он состоит не из отдельных отрезков линий).",
+ "This print is still being sent to {where} – wait for it before printing it again.": "Это задание печати ещё отправляется на {where} — дождитесь завершения, прежде чем печатать снова.",
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": "Эта версия устанавливается с помощью своего установщика, а не самостоятельно (она приносит новую версию встроенного браузера). Закройте {app}, затем запустите <1>{name}</1>{where} - ваши файлы и параметры сохранятся.",
  "Those pages are already in {name} – to move them, drag them in the Pages panel.": "Эти страницы уже есть в «{name}» – чтобы переместить их, перетащите их на панели «Страницы».",
  "Those pages are in this file already – use Duplicate, or drag them in the Pages panel.": "Эти страницы уже есть в этом файле – используйте «Дублировать» или перетащите их на панели «Страницы».",

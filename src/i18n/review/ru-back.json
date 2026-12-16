@@ -4535,6 +4535,10 @@
   "t": "Чтение файла…",
   "b": "Reading the file..."
  },
+ "Reading the settings of {name}…": {
+  "t": "Чтение параметров «{name}»…",
+  "b": "Reading the parameters of \"{name}\"..."
+ },
  "Reading the table…": {
   "t": "Чтение таблицы…",
   "b": "Reading the table..."
@@ -6538,6 +6542,10 @@
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": {
   "t": "Чертёж на этой странице нельзя упростить (он состоит не из отдельных отрезков линий).",
   "b": "The drawing on this page cannot be simplified (it does not consist of separate line segments)."
+ },
+ "This print is still being sent to {where} – wait for it before printing it again.": {
+  "t": "Это задание печати ещё отправляется на {where} — дождитесь завершения, прежде чем печатать снова.",
+  "b": "This print job is still being sent to {where} - wait for it to finish before printing again."
  },
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": {
   "t": "Эта версия устанавливается с помощью своего установщика, а не самостоятельно (она приносит новую версию встроенного браузера). Закройте {app}, затем запустите <1>{name}</1>{where} - ваши файлы и параметры сохранятся.",

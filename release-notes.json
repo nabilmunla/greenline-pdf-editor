@@ -1,4 +1,17 @@
 {
+  "0.15.1": {
+    "Fixes": [
+      "Right-click on selected text › Highlight now highlights it, in the Highlight tool's colour. Before, it only switched to the Highlight tool.",
+      "A highlight drawn over an area has straight sides. Before, its left and right sides bulged. One made before this update is straightened when you change or move it.",
+      "Printing no longer holds you up: the Print panel closes as soon as the pages are ready, and a note then says how many pages were sent to the print queue, or that printing failed and why.",
+      "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
+      "Press Enter in the Print panel to print."
+    ],
+    "Good to know": [
+      "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+      "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before."
+    ]
+  },
   "0.15.0": {
     "New features": [
       "The app speaks Arabic, Malayalam and Russian as well as English, all three as beta. It asks once after this update; change it any time in Settings › Language. Open files come back after the restart.",

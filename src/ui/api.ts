@@ -102,8 +102,11 @@ export interface GccApi {
   /** print: bytes, or an engine temp file */
   print(data: Uint8Array | string, name: string): Promise<boolean>;
   printers(): Promise<{ name: string; displayName: string; description: string; isDefault: boolean; status: number }[]>;
-  /** the printer chosen last in this run ('' at first); with a name: remembers it (until the app closes) */
-  sessionPrinter(name?: string): Promise<string>;
+  /** the printer chosen last in this run ('' at first) and Windows' default printer then; with a
+   *  name (and that default): remembers them (until the app closes) */
+  sessionPrinter(name?: string, def?: string): Promise<{ name: string; def: string }>;
+  /** a printer's papers, trays, two-sided, colour and its own defaults (Windows); null: not known */
+  printerCaps(name: string): Promise<import('./printcaps').PrinterCaps | null>;
   /** send an engine print file to a printer (silent), or through Windows' print dialog */
   /** the printer's own preferences window (Windows): ok false when it couldn't open */
   printPrefs(name: string): Promise<{ ok: boolean; reason?: string }>;

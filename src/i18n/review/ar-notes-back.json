@@ -1,4 +1,51 @@
 {
+ "0.15.1": [
+  {
+   "en": "Fixes",
+   "t": "إصلاحات",
+   "b": "Fixes"
+  },
+  {
+   "en": "Right-click on selected text › Highlight now highlights it, in the Highlight tool's colour. Before, it only switched to the Highlight tool.",
+   "t": "النقر بزر الماوس الأيمن على نص محدد › تمييز يميّز النص الآن، بلون أداة \"تمييز\". كان من قبل يكتفي بالتبديل إلى أداة \"تمييز\".",
+   "b": "Right-clicking selected text › \"Highlight\" now highlights the text, in the color of the \"Highlight\" tool. Previously it merely switched to the \"Highlight\" tool."
+  },
+  {
+   "en": "A highlight drawn over an area has straight sides. Before, its left and right sides bulged. One made before this update is straightened when you change or move it.",
+   "t": "التمييز المرسوم على منطقة له جانبان مستقيمان. كان جانباه الأيمن والأيسر منتفخين من قبل. والتمييز المرسوم قبل هذا التحديث يُقوَّم عند تغييره أو نقله.",
+   "b": "A highlight drawn over an area has two straight sides. Its right and left sides were bulging before. A highlight drawn before this update is straightened when you change or move it."
+  },
+  {
+   "en": "Printing no longer holds you up: the Print panel closes as soon as the pages are ready, and a note then says how many pages were sent to the print queue, or that printing failed and why.",
+   "t": "لم تعد الطباعة تعطّلك: تُغلق لوحة الطباعة بمجرد جاهزية الصفحات، ثم تذكر ملاحظة عدد الصفحات التي أُرسلت إلى قائمة انتظار الطباعة، أو أن الطباعة فشلت وسبب ذلك.",
+   "b": "Printing no longer holds you up: the print panel closes as soon as the pages are ready, then a note states how many pages were sent to the print queue, or that printing failed and why."
+  },
+  {
+   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
+   "t": "تعرض لوحة الطباعة الورق والطباعة على الوجهين واللون للطابعة التي تختارها، بإعداداتها الافتراضية هي. كانت من قبل تحتفظ بإعدادات آخر طابعة استُخدمت.",
+   "b": "The print panel shows the paper, double-sided printing, and color for the printer you choose, with that printer's own default settings. Previously it kept the settings of the last printer used."
+  },
+  {
+   "en": "Press Enter in the Print panel to print.",
+   "t": "اضغط Enter في لوحة الطباعة للطباعة.",
+   "b": "Press Enter in the print panel to print."
+  },
+  {
+   "en": "Good to know",
+   "t": "من المفيد أن تعرف",
+   "b": "Good to know"
+  },
+  {
+   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "ما تغيّره من الورق والوجهين واللون يُحفظ لتلك الطابعة وحدها، بعد أن تطبع. أما اتجاه الورقة والحجم والهامش والعلامات التوضيحية و\"الإرسال كـ\" فتُحفظ لكل الطابعات، كما كان من قبل.",
+   "b": "What you change in paper, double-sided, and color is saved for that printer only, after you print. The paper orientation, size, margin, annotations, and \"Send as\" are saved for all printers, as before."
+  },
+  {
+   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
+   "t": "قد تستغرق قراءة إعدادات الطابعة بضع ثوانٍ عند اختيارها. وإن تعذّرت قراءتها عُرضت كل الخيارات، كما كان من قبل.",
+   "b": "Reading the printer's settings may take a few seconds when you select it. If they cannot be read, all the options are shown, as before."
+  }
+ ],
  "0.15.0": [
   {
    "en": "New features",

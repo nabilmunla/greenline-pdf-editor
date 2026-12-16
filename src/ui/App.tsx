@@ -1834,7 +1834,7 @@ export function App() {
           </div>
         );
       })()}
-      {menu && doc && <ContextMenu m={menu} doc={doc} sel={sel} A={A as unknown as Actions} close={() => setMenu(null)} setSel={setSel} viewer={viewer} toast={toast} setTool={setTool}
+      {menu && doc && <ContextMenu m={menu} doc={doc} sel={sel} A={A as unknown as Actions} close={() => setMenu(null)} setSel={setSel} viewer={viewer} toast={toast} setTool={setTool} hl={toolStyle('highlight', settings.styles?.highlight)}
         area={marked && marked.docId === doc.id && marked.page === menu.page && menu.at[0] >= marked.rect[0] && menu.at[0] <= marked.rect[2] && menu.at[1] >= marked.rect[1] && menu.at[1] <= marked.rect[3] ? {
           print: () => setDialog({ k: 'print', page: marked.page, area: marked.rect }),
           copy: () => busy(t('Copying picture…'), async () => { const { png } = await areaPng(doc, marked.page, marked.rect); await gcc.copyImage(png); toast(t('Picture copied – paste it into Word, Outlook or Excel.'), 'ok'); }),
@@ -1847,7 +1847,7 @@ export function App() {
           // insert, a merge - can end after another dialog came up in its place: a password
           // prompt or Combine's files waiting for it to close. They were closed with it, unseen)
           dialog={dialog} setDialog={(d) => { const mine = dialog; setDialog(d ?? ((cur) => (cur === mine ? null : cur))); }} doc={doc} docs={docs} settings={settings} saveSettings={saveSettings}
-          A={A as unknown as Actions} toast={toast} busy={(l, f) => busy(l, f, true)} fail={fail} passwordEntered={passwordEntered} author={settings.author || info?.user || ''}
+          A={A as unknown as Actions} toast={toast} endToast={endToast} busy={(l, f) => busy(l, f, true)} fail={fail} passwordEntered={passwordEntered} author={settings.author || info?.user || ''}
           useStamp={useStamp} useSignature={useSignature} newFromFile={newFromFile} info={info}
           pageSel={pageSel}
         />
@@ -1949,7 +1949,7 @@ function Start({ ready, recent, recovery, A, onRestore, onDiscard }: { ready: bo
   );
 }
 
-function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, area }: { m: { x: number; y: number; page: number; at: Pt; text: string | null }; doc: PdfDoc; sel: SelItem[]; A: Record<string, any>; close(): void; setSel(s: SelItem[]): void; viewer: React.MutableRefObject<ViewerApi | null>; toast: (t: string, k?: Toast['kind']) => void; setTool(t: ToolId): void; area?: { print(): unknown; copy(): unknown; save(): unknown; unmark(): unknown } | null }) {
+function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, area, hl }: { hl: Style; m: { x: number; y: number; page: number; at: Pt; text: string | null }; doc: PdfDoc; sel: SelItem[]; A: Record<string, any>; close(): void; setSel(s: SelItem[]): void; viewer: React.MutableRefObject<ViewerApi | null>; toast: (t: string, k?: Toast['kind']) => void; setTool(t: ToolId): void; area?: { print(): unknown; copy(): unknown; save(): unknown; unmark(): unknown } | null }) {
   const [list, setList] = useState<AnnotData[]>([]);
   // (only the pages of the selection - reading every page of a long file made the menu's Lock /
   // Rotate / Edit come a second late)
@@ -1991,7 +1991,7 @@ function ContextMenu({ m, doc, sel, A, close, setSel, viewer, toast, setTool, ar
       </>}
       {m.text && <>
         {item(t('Copy text'), () => gcc.copyText(m.text!), false, 'Ctrl+C')}
-        {item(t('Highlight'), () => setTool('highlight'))}
+        {item(t('Highlight'), () => viewer.current?.markSelection('Highlight', hl))}
         <div className="sep" />
       </>}
       {sel.length > 0 ? <>

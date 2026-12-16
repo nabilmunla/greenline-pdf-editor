@@ -4535,6 +4535,10 @@
   "t": "جارٍ قراءة الملف…",
   "b": "Reading the file..."
  },
+ "Reading the settings of {name}…": {
+  "t": "جارٍ قراءة إعدادات {name}…",
+  "b": "Reading the settings of {name}..."
+ },
  "Reading the table…": {
   "t": "جارٍ قراءة الجدول…",
   "b": "Reading the table..."
@@ -6538,6 +6542,10 @@
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": {
   "t": "لا يمكن تبسيط الرسم في هذه الصفحة (فهو غير مكوّن من أجزاء خطوط منفصلة).",
   "b": "The drawing on this page cannot be simplified (it is not made of separate line segments)."
+ },
+ "This print is still being sent to {where} – wait for it before printing it again.": {
+  "t": "لا تزال هذه الطباعة قيد الإرسال إلى {where} – انتظر اكتمالها قبل طباعتها مرة أخرى.",
+  "b": "This printing is still in the process of being sent to {where} - wait for it to complete before printing it again."
  },
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": {
   "t": "يُثبَّت هذا الإصدار باستخدام برنامج الإعداد الخاص به، وليس من تلقاء نفسه (فهو يأتي بإصدار جديد من المتصفح المدمج فيه). أغلق {app}، ثم شغّل <1>{name}</1>{where} - وتبقى ملفاتك وإعداداتك.",

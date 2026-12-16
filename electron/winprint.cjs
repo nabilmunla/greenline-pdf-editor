@@ -88,4 +88,66 @@ function openPrefs(name) {
   });
 }
 
-module.exports = { defaultFromReg, defaultPrinter, markDefault, mediaSizeFor, openPrefs, PAPER_IDS };
+// ---------------------------------------------------------------- what the printer takes, and its defaults
+// (0.15.1, P2) The Print panel kept one set of paper / sides / colour for every printer: picking
+// the network copier still showed what was last used on the small office printer. Each printer's
+// own papers, trays, two-sided and colour - and its defaults as set for this person in Windows
+// (Printing preferences) - are read with .NET's PrinterSettings (the driver's DeviceCapabilities and
+// its default DEVMODE). The name goes in through the environment, never into the script.
+const CAPS_PS = [
+  '$ErrorActionPreference="Stop"',
+  '[Console]::OutputEncoding=[Text.Encoding]::UTF8',
+  'Add-Type -AssemblyName System.Drawing',
+  '$s=New-Object System.Drawing.Printing.PrinterSettings',
+  '$s.PrinterName=$env:GCC_PRINTER',
+  'if(-not $s.IsValid){"null";exit}',
+  '$d=$s.DefaultPageSettings',
+  '$o=[ordered]@{',
+  ' papers=@($s.PaperSizes|ForEach-Object{[ordered]@{n=$_.PaperName;k=[int]$_.RawKind;w=$_.Width;h=$_.Height}})',
+  ' trays=@($s.PaperSources|ForEach-Object{$_.SourceName})',
+  ' canDuplex=$s.CanDuplex',
+  ' canColor=$s.SupportsColor',
+  ' paper=[ordered]@{n=$d.PaperSize.PaperName;k=[int]$d.PaperSize.RawKind;w=$d.PaperSize.Width;h=$d.PaperSize.Height}',
+  ' tray=$d.PaperSource.SourceName',
+  ' color=$d.Color',
+  ' duplex=[string]$s.Duplex',
+  '}',
+  'ConvertTo-Json -InputObject $o -Depth 4 -Compress',
+].join('\n');
+/** hundredths of an inch (PrinterSettings) -> points */
+const HI = 0.72;
+/** PrinterSettings' answer (JSON) -> { papers [{name, w, h} pt], paper, trays, tray, canDuplex,
+ *  canColor, duplex ('simplex' | 'longEdge' | 'shortEdge' | null), color } - null: not a printer */
+function parseCaps(out) {
+  let j;
+  try { j = JSON.parse(String(out || '').trim() || 'null'); } catch { return null; }
+  if (!j || typeof j !== 'object') return null;
+  const list = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+  const paper = (p) => (p && Number(p.w) > 0 && Number(p.h) > 0 ? { name: String(p.n || ''), w: Number(p.w) * HI, h: Number(p.h) * HI } : null);
+  // (Windows' duplex: Vertical = flip on the long edge of a portrait sheet, Horizontal = short edge)
+  const dup = { Simplex: 'simplex', Vertical: 'longEdge', Horizontal: 'shortEdge' }[String(j.duplex || '')] || null;
+  return {
+    papers: list(j.papers).map(paper).filter(Boolean),
+    paper: paper(j.paper),
+    trays: list(j.trays).map(String),
+    tray: j.tray ? String(j.tray) : null,
+    canDuplex: typeof j.canDuplex === 'boolean' ? j.canDuplex : null,
+    canColor: typeof j.canColor === 'boolean' ? j.canColor : null,
+    duplex: dup,
+    color: typeof j.color === 'boolean' ? j.color : null,
+  };
+}
+/** the printer's capabilities and defaults; null where they can't be read (not Windows, no such
+ *  printer, a driver that doesn't answer in time) - the panel then offers everything, as before */
+function printerCaps(name) {
+  if (process.platform !== 'win32' || !name) return Promise.resolve(null);
+  // (no -ExecutionPolicy Bypass: it is not needed for -Command, and security software on company PCs flags it)
+  const exe = require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise((res) => {
+    require('child_process').execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', CAPS_PS],
+      { windowsHide: true, timeout: 20000, encoding: 'utf8', maxBuffer: 4 << 20, env: { ...process.env, GCC_PRINTER: String(name) } },
+      (err, so) => res(err ? null : parseCaps(so)));
+  });
+}
+
+module.exports = { defaultFromReg, defaultPrinter, markDefault, mediaSizeFor, openPrefs, parseCaps, printerCaps, PAPER_IDS };

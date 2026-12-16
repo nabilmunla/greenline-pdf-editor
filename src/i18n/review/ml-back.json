@@ -4535,6 +4535,10 @@
   "t": "ഫയൽ വായിക്കുന്നു…",
   "b": "Reading the file…"
  },
+ "Reading the settings of {name}…": {
+  "t": "{name}-ന്റെ ക്രമീകരണങ്ങൾ വായിക്കുന്നു…",
+  "b": "Reading the settings of {name}…"
+ },
  "Reading the table…": {
   "t": "പട്ടിക വായിക്കുന്നു…",
   "b": "Reading the table…"
@@ -6538,6 +6542,10 @@
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": {
   "t": "ഈ പേജിന്റെ ഡ്രോയിംഗ് ലളിതമാക്കാൻ കഴിയില്ല (അത് വേറിട്ട വരകളുടെ കഷണങ്ങൾ കൊണ്ടല്ല നിർമ്മിച്ചിരിക്കുന്നത്).",
   "b": "This page's drawing cannot be simplified (it is not made of separate line pieces)."
+ },
+ "This print is still being sent to {where} – wait for it before printing it again.": {
+  "t": "ഈ പ്രിന്റ് ഇപ്പോഴും {where}-ലേക്ക് അയച്ചുകൊണ്ടിരിക്കുകയാണ് – വീണ്ടും പ്രിന്റ് ചെയ്യുന്നതിന് മുമ്പ് അത് പൂർത്തിയാകുന്നതുവരെ കാത്തിരിക്കുക.",
+  "b": "This print is still being sent to {where} - wait until it is completed before printing again."
  },
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": {
   "t": "ഈ പതിപ്പ് സ്വയം അല്ല, അതിന്റെ സെറ്റപ്പ് ഉപയോഗിച്ചാണ് ഇൻസ്റ്റാൾ ചെയ്യുന്നത് (ഇത് അതിന്റെ ബിൽറ്റ്-ഇൻ ബ്രൗസറിന്റെ ഒരു പുതിയ പതിപ്പ് കൊണ്ടുവരുന്നു). {app} അടയ്ക്കുക, തുടർന്ന് <1>{name}</1>{where} പ്രവർത്തിപ്പിക്കുക - നിങ്ങളുടെ ഫയലുകളും ക്രമീകരണങ്ങളും നിലനിൽക്കും.",

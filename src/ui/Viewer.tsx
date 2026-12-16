@@ -17,6 +17,7 @@ import { wrapText, TEXT_PAD, TYPE_PAD, AUTO_MIN } from '../engine/textwrap';
 import { jumpOf, type LinkView } from './linkview';
 import { hitList, geomBox, rectOf, dist, inRect, inPoly, overlaps, ortho, perpFootOn, fmtLen, segDist, calloutPath, measureValue, yRatio, realDist, LEGACY_FMT, circlePts, circleOf, CIRCLE_N, isAxisRect, rectKeep, parseTypedLength, zoomToShow, placeOnPage, shiftOnPages, type MeasureFmt, selfCrosses } from './geom';
 import { gcc } from './api';
+import { rectsFor as textRects, textMarkSpec, TEXT_MARK_KIND, type TextMarkType } from './textmark';
 import { t, tn, nt, td, fmtNum, latinKey, sitsAt } from '../i18n';
 
 const GAP = 14;
@@ -60,6 +61,8 @@ export interface ViewerApi {
   zoom(): number;
   page(): number;
   copySelection(): boolean;
+  /** the selected text becomes a text markup (right-click › Highlight), in the given style; the tool stays as it is. False: nothing was selected */
+  markSelection(type: TextMarkType, style: { color: number[] | null; opacity?: number }): Promise<boolean>;
   editAnnot(page: number, id: number): void;
   /** markups: copy / cut the selection, paste (at a point, or offset), duplicate */
   copyMarkups(cut?: boolean): Promise<void>;
@@ -657,6 +660,7 @@ export function Viewer(props: Props) {
           openFreeEditor(b);
         }).catch(() => {});
       },
+      markSelection: (type, style) => markSelection(type, style),
       copyMarkups: (cut) => copyMarkups(!!cut),
       pasteMarkups: (at) => pasteMarkups(at),
       duplicate: () => duplicate(),
@@ -724,18 +728,7 @@ export function Viewer(props: Props) {
     return best;
   };
   /** one rectangle per line piece */
-  const rectsFor = (c: { text: string; box: Float32Array }, a: number, b: number): number[][] => {
-    const out: number[][] = [];
-    let cur: number[] | null = null;
-    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) {
-      const x0 = c.box[i * 4], y0 = c.box[i * 4 + 1], x1 = c.box[i * 4 + 2], y1 = c.box[i * 4 + 3];
-      if (Number.isNaN(x0) || x1 <= x0) continue;
-      if (cur && Math.abs((cur[1] + cur[3]) / 2 - (y0 + y1) / 2) < (cur[3] - cur[1]) * 0.6 && x0 >= cur[0] - 2 && x0 - cur[2] < (y1 - y0) * 3) {
-        cur[0] = Math.min(cur[0], x0); cur[1] = Math.min(cur[1], y0); cur[2] = Math.max(cur[2], x1); cur[3] = Math.max(cur[3], y1);
-      } else { cur = [x0, y0, x1, y1]; out.push(cur); }
-    }
-    return out;
-  };
+  const rectsFor = textRects;
   useEffect(() => {
     if (!textSel) { setSelRects([]); return; }
     void charsOf(textSel.page).then((c) => setSelRects(rectsFor(c, textSel.a, textSel.b))).catch(() => {});
@@ -795,6 +788,19 @@ export function Viewer(props: Props) {
     return c.text.slice(Math.min(textSel.a, textSel.b), Math.max(textSel.a, textSel.b) + 1).replace(/\r\n/g, '\n');
   };
   const copyText = async () => { const t = await selectedText(); if (t) await gcc.copyText(t); };
+  /** right-click › Highlight: the markup the text tool's drag would have made over this selection
+   *  (one markup, one Undo step), the selection let go; the tool is not changed */
+  async function markSelection(type: TextMarkType, style: { color: number[] | null; opacity?: number }): Promise<boolean> {
+    const sel = textSel;
+    if (!sel) return false;
+    const c = await charsOf(sel.page);
+    const spec = textMarkSpec(c, sel.a, sel.b, type, style, TEXT_MARK_KIND[type]);
+    setTextSel(null);
+    if (!spec) return false;
+    await create(sel.page, spec, false);
+    void doc.annots(sel.page).then((l) => setAnnots((x) => ({ ...x, [sel.page]: l }))).catch(() => {});
+    return true;
+  }
 
   // ---------------------------------------------------------------- snapping
 
@@ -2163,8 +2169,8 @@ export function Viewer(props: Props) {
                 P.current.onEvent({ type: 'status', text: t('Marked for redaction – press Apply redactions to remove it for good.') });
               } else {
                 const type = tool === 'highlight' ? 'Highlight' : tool === 'underline' ? 'Underline' : tool === 'strike' ? 'StrikeOut' : 'Squiggly';
-                const contents = c.text.slice(Math.min(textSel.a, textSel.b), Math.max(textSel.a, textSel.b) + 1);
-                await create(textSel.page, { type, quads: rects.map((r) => [r[0], r[1], r[2], r[1], r[0], r[3], r[2], r[3]]), color: st().color, opacity: st().opacity, contents, kind: tool }, false);
+                const spec = textMarkSpec(c, textSel.a, textSel.b, type, st(), tool);
+                if (spec) await create(textSel.page, spec, false);
               }
             }
             break;

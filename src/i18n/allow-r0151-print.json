@@ -1,0 +1,5 @@
+[
+ "Add-Type -AssemblyName System.Drawing",
+ "ConvertTo-Json -InputObject $o -Depth 4 -Compress",
+ "Bypass"
+]

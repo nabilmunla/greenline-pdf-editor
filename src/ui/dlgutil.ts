@@ -202,3 +202,36 @@ export function paperSheets(pages: number, copies: number, collate: boolean, two
   if (!twoSided) return pages * copies;
   return collate ? copies * Math.ceil(pages / 2) : Math.ceil((pages * copies) / 2);
 }
+
+/** the key event as enterPrints needs it (a KeyboardEvent, or a test's stand-in) */
+export interface EnterKey {
+  key: string; target: EventTarget | null; defaultPrevented?: boolean; isComposing?: boolean; repeat?: boolean;
+  ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; metaKey?: boolean;
+}
+/**
+ * (0.15.1, P3) Enter in a dialog runs its default button (Print) - unless Enter already means
+ * something where the keyboard is: a button (Enter presses that one: Cancel, Save as PDF), a
+ * dropdown list (it picks from the list - never printed with a list open), a text area, a link.
+ * In a number box Enter takes what was typed: printed only when it is a number the box accepts (the
+ * value used is the one shown). In a text box (the pages to print) Enter prints: no box of the Print
+ * panel uses it for anything else. With Ctrl / Alt / Shift, held down, or while an input method is
+ * composing: nothing. `host`: the dialog's selector (the focus on the page itself counts as in it).
+ */
+export function enterPrints(e: EnterKey, host: string): boolean {
+  if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return false;
+  const el = e.target as (HTMLElement & Partial<HTMLInputElement>) | null;
+  const tag = String(el?.tagName || '').toUpperCase();
+  if (!el || tag === 'BODY' || tag === 'HTML') return true;
+  if (!el.closest?.(host)) return false;
+  if (tag === 'SELECT' || tag === 'BUTTON' || tag === 'TEXTAREA' || tag === 'A' || el.isContentEditable) return false;
+  if (el.getAttribute?.('role') === 'button' || el.getAttribute?.('role') === 'listbox' || el.getAttribute?.('aria-expanded') === 'true') return false;
+  if (tag === 'INPUT') {
+    const type = String(el.type || 'text').toLowerCase();
+    if (['button', 'submit', 'reset', 'file', 'color', 'image'].includes(type)) return false;
+    if (type === 'number') {
+      const v = el.validity;
+      if (String(el.value ?? '').trim() === '' || v?.badInput || v?.rangeUnderflow || v?.rangeOverflow) return false;
+    }
+  }
+  return true;
+}

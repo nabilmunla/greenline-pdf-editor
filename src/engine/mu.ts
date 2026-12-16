@@ -2578,6 +2578,7 @@ function finish(o: Open, a: mupdf.PDFAnnotation) {
   } finally {
     if (realText !== null) obj.put('Contents', o.doc.newString(realText));
   }
+  if (t === 'Highlight' && kind0 === 'area-highlight') areaHighlightLook(o, a);
   if (t === 'Text') noteIcon(a);
   // custom stamps: MuPDF would redraw them as its own default stamp
   const des = obj.get('GCCDesign');
@@ -2630,6 +2631,36 @@ function finish(o: Open, a: mupdf.PDFAnnotation) {
     ends = { a: v[0], b: v[1], le: names, lw: a.getBorderWidth(), op: a.getOpacity() };
   }
   labelAppearance(o, a, text.split('\n'), at!, size, col, kind === 'measure-angle', ends);
+}
+
+/**
+ * An area highlight (a box dragged on the page, kept as a Highlight): drawn as its box, filled -
+ * multiply-blended at its opacity, as MuPDF draws a highlight. MuPDF's own drawing gives each quad
+ * curved ends (right on a line of text, its bulge grows with the quad's height: a tall box came out
+ * with bulging sides). Written after every MuPDF redraw (finish); its /Rect is the box, so every
+ * PDF program shows the same straight rectangle. A text highlight keeps MuPDF's drawing.
+ */
+function areaHighlightLook(o: Open, a: mupdf.PDFAnnotation) {
+  const obj = a.getObject();
+  const qp = obj.get('QuadPoints');
+  const c = a.getColor() as number[];
+  if (!qp.isArray() || qp.length < 8 || !c?.length) return; // (nothing to draw: MuPDF's stays)
+  const xs: number[] = [], ys: number[] = [];
+  for (let i = 0; i + 1 < qp.length; i += 2) { xs.push(qp.get(i).asNumber()); ys.push(qp.get(i + 1).asNumber()); }
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (!(x1 > x0 && y1 > y0)) return;
+  const n = (v: number) => String(Math.round(v * 10000) / 10000);
+  const col = c.map(n).join(' ') + (c.length === 1 ? ' g' : c.length === 4 ? ' k' : ' rg');
+  const op = a.getOpacity();
+  const gs: Record<string, unknown> = { Type: 'ExtGState', BM: 'Multiply' };
+  if (op < 1) { gs.ca = op; gs.CA = op; }
+  const res = o.doc.addObject({ ExtGState: { H: gs } });
+  const box = [x0, y0, x1, y1];
+  const ap = o.doc.addStream(`/H gs\n${col}\n${n(x0)} ${n(y0)} ${n(x1 - x0)} ${n(y1 - y0)} re\nf\n`, { Type: 'XObject', Subtype: 'Form', BBox: box, Resources: res });
+  obj.put('Rect', box);
+  const apd = o.doc.newDictionary();
+  apd.put('N', ap);
+  obj.put('AP', apd);
 }
 
 /** a measured length's two ends (page space) and how each ends: drawn with the number */
@@ -3617,9 +3648,11 @@ export function moveAnnots(id: string, items: { page: number; id: number }[], dx
     const obj = a.getObject();
     // moving keeps the markup's own drawing, just shifted: markups made in other programs
     // (hatches, rich text, their own clouds) used to be redrawn by MuPDF in its own style.
-    // (Not a callout: its line has to be routed again.)
+    // (Not a callout: its line has to be routed again. Not an area highlight: drawn again straight -
+    // one from before 0.15.1 kept MuPDF's bulging sides when only moved)
     const n = obj.get('AP', 'N');
-    const keep = n.isStream() && !(a.getType() === 'FreeText' && calloutOf(o, a).length) ? cloneStream(o, n) : null;
+    const areaHl = a.getType() === 'Highlight' && obj.get('GCCKind').isName() && obj.get('GCCKind').asName() === 'area-highlight';
+    const keep = n.isStream() && !areaHl && !(a.getType() === 'FreeText' && calloutOf(o, a).length) ? cloneStream(o, n) : null;
     const r0 = arr(obj.get('Rect'), [0, 0, 0, 0]);
     transformAnnot(a, (p) => [p[0] + dx, p[1] + dy]);
     if (!keep) finish(o, a);

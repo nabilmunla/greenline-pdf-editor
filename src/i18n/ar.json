@@ -1427,6 +1427,7 @@
  "Reading text… {n} of {total} pages": "جارٍ قراءة النص… {n} من {total} صفحة",
  "Reading the area…": "جارٍ قراءة المنطقة…",
  "Reading the file…": "جارٍ قراءة الملف…",
+ "Reading the settings of {name}…": "جارٍ قراءة إعدادات {name}…",
  "Reading the table…": "جارٍ قراءة الجدول…",
  "Reading the text of {n} pages…": {
   "zero": "جارٍ قراءة نص {n} صفحة…",
@@ -2138,6 +2139,7 @@
  "This page is too heavy to draw": "هذه الصفحة أثقل من أن تُرسم",
  "This page isn't on screen – scroll to it first.": "هذه الصفحة غير ظاهرة على الشاشة – مرر إليها أولاً.",
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": "لا يمكن تبسيط الرسم في هذه الصفحة (فهو غير مكوّن من أجزاء خطوط منفصلة).",
+ "This print is still being sent to {where} – wait for it before printing it again.": "لا تزال هذه الطباعة قيد الإرسال إلى {where} – انتظر اكتمالها قبل طباعتها مرة أخرى.",
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": "يُثبَّت هذا الإصدار باستخدام برنامج الإعداد الخاص به، وليس من تلقاء نفسه (فهو يأتي بإصدار جديد من المتصفح المدمج فيه). أغلق {app}، ثم شغّل <1>{name}</1>{where} - وتبقى ملفاتك وإعداداتك.",
  "Those pages are already in {name} – to move them, drag them in the Pages panel.": "هذه الصفحات موجودة بالفعل في {name} – لنقلها، اسحبها في لوحة الصفحات.",
  "Those pages are in this file already – use Duplicate, or drag them in the Pages panel.": "هذه الصفحات موجودة في هذا الملف بالفعل – استخدم \"تكرار\"، أو اسحبها في لوحة الصفحات.",

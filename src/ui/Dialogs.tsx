@@ -45,6 +45,8 @@ interface Props {
   saveSettings(p: Partial<Settings>): void;
   A: Record<string, any>;
   toast(t: string, k?: Toast['kind'], a?: Toast['action'], ms?: number): number;
+  /** ends a busy note (a print handed to the printer in the background) */
+  endToast?(id: number, text?: string, kind?: Toast['kind']): void;
   busy<T>(label: string, fn: (set: (t: string) => void) => Promise<T>): Promise<T | undefined>;
   fail(e: unknown): void;
   passwordEntered(pw: string): Promise<void>;
@@ -84,7 +86,7 @@ export function Dialogs(p: Props) {
     case 'redact-search': return <RedactSearchDlg {...p} />;
     case 'props': return <PropsDlg {...p} />;
     case 'counttag': return p.doc ? <CountTagDlg doc={p.doc} page={d.page} style={p.settings.styles?.['m-count']} close={close} toast={p.toast} fail={p.fail} setCountGroup={(g) => p.A.setCounting(g)} showTotals={() => p.A.totals()} /> : null;
-    case 'print': return p.doc ? <PrintDlg doc={p.doc} openPaths={p.docs.map((x) => x.path).filter((x): x is string => !!x)} page={d.page} area={d.area} pageSel={p.pageSel} settings={p.settings.print || {}} save={(s) => p.saveSettings({ print: s })} close={close} toast={p.toast} fail={p.fail} /> : null;
+    case 'print': return p.doc ? <PrintDlg doc={p.doc} openPaths={p.docs.map((x) => x.path).filter((x): x is string => !!x)} page={d.page} area={d.area} pageSel={p.pageSel} settings={p.settings.print || {}} save={(s) => p.saveSettings({ print: s })} close={close} toast={p.toast} endToast={p.endToast} fail={p.fail} /> : null;
     case 'settings': return <SettingsDlg {...p} />;
     case 'count': return <CountDlg close={close} fail={p.fail} />;
     case 'moved': return <MovedDlg close={close} />;

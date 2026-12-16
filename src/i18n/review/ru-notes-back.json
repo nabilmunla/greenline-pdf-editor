@@ -1,4 +1,51 @@
 {
+ "0.15.1": [
+  {
+   "en": "Fixes",
+   "t": "Исправления",
+   "b": "Fixes"
+  },
+  {
+   "en": "Right-click on selected text › Highlight now highlights it, in the Highlight tool's colour. Before, it only switched to the Highlight tool.",
+   "t": "Правая кнопка мыши на выделенном тексте › «Выделение цветом» теперь выделяет текст цветом инструмента «Выделение цветом». Раньше этот пункт лишь переключал на инструмент.",
+   "b": "Right mouse button on selected text › \"Highlight\" (lit. \"Highlighting with color\") now highlights the text with the color of the \"Highlight\" tool. Previously this item only switched to the tool."
+  },
+  {
+   "en": "A highlight drawn over an area has straight sides. Before, its left and right sides bulged. One made before this update is straightened when you change or move it.",
+   "t": "Выделение цветом, проведённое по области, имеет прямые стороны. Раньше его левая и правая стороны выгибались. Сделанное до этого обновления выпрямляется, когда вы его изменяете или перемещаете.",
+   "b": "A highlight drawn over an area has straight sides. Previously its left and right sides curved outward. One made before this update is straightened when you edit or move it."
+  },
+  {
+   "en": "Printing no longer holds you up: the Print panel closes as soon as the pages are ready, and a note then says how many pages were sent to the print queue, or that printing failed and why.",
+   "t": "Печать больше не задерживает вас: панель печати закрывается, как только страницы готовы, а затем заметка сообщает, сколько страниц отправлено в очередь печати, либо что печать не удалась и почему.",
+   "b": "Printing no longer holds you up: the print panel closes as soon as the pages are ready, and then a note reports how many pages were sent to the print queue, or that printing failed and why."
+  },
+  {
+   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
+   "t": "Панель печати показывает бумагу, двустороннюю печать и цвет выбранного принтера с его собственными значениями по умолчанию. Раньше она сохраняла настройки последнего использованного принтера.",
+   "b": "The print panel shows the paper, double-sided printing and color of the selected printer with its own default values. Previously it kept the settings of the last used printer."
+  },
+  {
+   "en": "Press Enter in the Print panel to print.",
+   "t": "Нажмите Enter в панели печати, чтобы напечатать.",
+   "b": "Press Enter in the print panel to print."
+  },
+  {
+   "en": "Good to know",
+   "t": "Полезно знать",
+   "b": "Useful to know"
+  },
+  {
+   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "Изменённые вами бумага, стороны и цвет запоминаются только для этого принтера, после печати. «Ориентация», «Размер», «Поля», «Пометки» и «Отправить как» сохраняются для всех принтеров, как раньше.",
+   "b": "The paper, sides and color you changed are remembered only for that printer, after printing. \"Orientation\", \"Size\", \"Margins\", \"Marks\" and \"Send as\" are saved for all printers, as before."
+  },
+  {
+   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
+   "t": "Чтение настроек принтера может занять несколько секунд после его выбора. Если их не удаётся прочитать, предлагаются все варианты, как раньше.",
+   "b": "Reading the printer settings may take a few seconds after selecting it. If they cannot be read, all options are offered, as before."
+  }
+ ],
  "0.15.0": [
   {
    "en": "New features",

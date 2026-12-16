@@ -1,4 +1,51 @@
 {
+ "0.15.1": [
+  {
+   "en": "Fixes",
+   "t": "പരിഹാരങ്ങൾ",
+   "b": "Solutions [? literally 'solutions/remedies']"
+  },
+  {
+   "en": "Right-click on selected text › Highlight now highlights it, in the Highlight tool's colour. Before, it only switched to the Highlight tool.",
+   "t": "തിരഞ്ഞെടുത്ത ടെക്സ്റ്റിൽ റൈറ്റ്-ക്ലിക്ക് › ഹൈലൈറ്റ് ഇപ്പോൾ അത് ഹൈലൈറ്റ് ചെയ്യും, ഹൈലൈറ്റ് ഉപകരണത്തിന്റെ നിറത്തിൽ. മുമ്പ് അത് ഹൈലൈറ്റ് ഉപകരണത്തിലേക്ക് മാറുക മാത്രമേ ചെയ്തിരുന്നുള്ളൂ.",
+   "b": "Right-click on selected text › Highlight now highlights it, in the color of the Highlight tool. Before, it only used to switch to the Highlight tool."
+  },
+  {
+   "en": "A highlight drawn over an area has straight sides. Before, its left and right sides bulged. One made before this update is straightened when you change or move it.",
+   "t": "ഒരു ഭാഗത്തിന് മുകളിൽ വരച്ച ഹൈലൈറ്റിന്റെ വശങ്ങൾ നേരെയാണ്. മുമ്പ് ഇടത്തും വലത്തും വശങ്ങൾ വീർത്തിരുന്നു. ഈ അപ്ഡേറ്റിന് മുമ്പ് ഉണ്ടാക്കിയതിനെ മാറ്റുമ്പോഴോ നീക്കുമ്പോഴോ നേരെയാക്കും.",
+   "b": "The sides of a highlight drawn over a portion are straight. Before, the left and right sides used to be swollen/bulging. When you change or move one made before this update, it will be straightened. [? 'ഒരു ഭാഗത്തിന്' literally 'a part/portion']"
+  },
+  {
+   "en": "Printing no longer holds you up: the Print panel closes as soon as the pages are ready, and a note then says how many pages were sent to the print queue, or that printing failed and why.",
+   "t": "പ്രിന്റ് ചെയ്യുന്നത് ഇനി തടസ്സമാകില്ല: പേജുകൾ തയ്യാറായ ഉടൻ പ്രിന്റ് പാനൽ അടയും; പിന്നെ എത്ര പേജുകൾ പ്രിന്റ് ക്യൂവിലേക്ക് അയച്ചു എന്നോ പ്രിന്റ് ചെയ്യൽ പരാജയപ്പെട്ടെന്നും കാരണവും ഒരു കുറിപ്പ് പറയും.",
+   "b": "Printing will no longer block: the print panel closes as soon as the pages are ready; then a note will say how many pages were sent to the print queue, or that printing failed, and the reason."
+  },
+  {
+   "en": "The Print panel shows the papers, two-sided printing and colour of the printer you choose, with that printer's own defaults. Before, it kept the settings of the last printer used.",
+   "t": "പ്രിന്റ് പാനൽ തിരഞ്ഞെടുത്ത പ്രിന്ററിന്റെ പേപ്പർ, ഇരുവശത്തും പ്രിന്റ് ചെയ്യൽ, നിറം എന്നിവ അതിന്റെ സ്വന്തം ഡിഫോൾട്ടുകളോടെ കാണിക്കും. മുമ്പ് അവസാനം ഉപയോഗിച്ച പ്രിന്ററിന്റെ ക്രമീകരണം നിലനിർത്തിയിരുന്നു.",
+   "b": "The print panel will show the selected printer's paper, printing on both sides, and color with that printer's own defaults. Before, it used to keep the settings of the last-used printer."
+  },
+  {
+   "en": "Press Enter in the Print panel to print.",
+   "t": "പ്രിന്റ് ചെയ്യാൻ പ്രിന്റ് പാനലിൽ Enter അമർത്തുക.",
+   "b": "To print, press Enter in the print panel."
+  },
+  {
+   "en": "Good to know",
+   "t": "അറിഞ്ഞിരിക്കാൻ",
+   "b": "To be aware of [? literally 'to be known/kept in mind']"
+  },
+  {
+   "en": "Paper, sides and colour you change are remembered for that printer only, once you print. Orientation, size, margin, markups and Send as are kept for all printers, as before.",
+   "t": "മാറ്റുന്ന പേപ്പർ, വശങ്ങൾ, നിറം എന്നിവ പ്രിന്റ് ചെയ്തശേഷം ആ പ്രിന്ററിന് മാത്രം ഓർമ്മിക്കും. ഓറിയന്റേഷൻ, വലുപ്പം, മാർജിൻ, മാർക്കപ്പുകൾ, \"ഇങ്ങനെ അയയ്ക്കുക\" എന്നിവ മുമ്പത്തെപ്പോലെ എല്ലാ പ്രിന്ററുകൾക്കും.",
+   "b": "The paper, sides, and color that you change will be remembered only for that printer after printing. Orientation, size, margin, markups, \"Send like this\" [? literally 'send in this way'] for all printers, as before."
+  },
+  {
+   "en": "Reading a printer's settings can take a few seconds when it is chosen. If they can't be read, every choice is offered, as before.",
+   "t": "പ്രിന്റർ തിരഞ്ഞെടുക്കുമ്പോൾ അതിന്റെ ക്രമീകരണങ്ങൾ വായിക്കാൻ കുറച്ച് സെക്കൻഡ് എടുത്തേക്കാം. വായിക്കാൻ കഴിഞ്ഞില്ലെങ്കിൽ എല്ലാ തിരഞ്ഞെടുപ്പുകളും കാണിക്കും, മുമ്പത്തെപ്പോലെ.",
+   "b": "When a printer is selected, it may take a few seconds to read its settings. If it could not be read, all choices will be shown, as before."
+  }
+ ],
  "0.15.0": [
   {
    "en": "New features",

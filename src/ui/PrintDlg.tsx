@@ -16,13 +16,19 @@ import { T } from '../i18n/T';
 /** the printer driver's own preferences window exists only on Windows */
 const WINDOWS = /Windows/i.test(navigator.userAgent);
 import { PAPERS, paperName, sheetLayout, PRINT_BIG, printShare, type PrintOpts } from '../engine/printlayout';
-import { toRanges, paperSheets, copyTargetRefused, pickPages, rangeNote } from './dlgutil';
+import { toRanges, paperSheets, copyTargetRefused, pickPages, rangeNote, enterPrints } from './dlgutil';
 import { PagePick } from './PagePick';
+import { choiceFor, pickPrinter, rememberFor, viewOf, type PrinterCaps, type PrinterChoice } from './printcaps';
+import { handOff, handoffRunning } from './printjobs';
 
 export interface PrintSettings {
   /** (up to 0.8.5: the printer used last, offered at every start - now only for the run it was
    *  chosen in, kept by the main process; a saved one is ignored) */
   printer?: string;
+  /** (0.15.1) paper, sides and colour chosen for each printer - only where they differ from that
+   *  printer's own defaults (see printcaps.ts). The single paper / duplex / color below were kept
+   *  for all printers up to 0.15.0: no longer used */
+  printers?: Record<string, PrinterChoice>;
   paper?: string; // a PAPERS name, or 'page' (each page on a sheet of its own size)
   orient?: PrintOpts['orient'];
   scale?: PrintOpts['scale'];
@@ -47,6 +53,8 @@ interface Props {
   save(s: PrintSettings): void;
   close(): void;
   toast(t: string, k?: Toast['kind'], a?: Toast['action'], ms?: number): number;
+  /** ends a busy note (the print handed over in the background); without it a short note instead */
+  endToast?(id: number, text?: string, kind?: Toast['kind']): void;
   fail(e: unknown): void;
 }
 
@@ -73,13 +81,15 @@ export function PrintDlg(p: Props) {
   const [subset, setSubset] = useState<'all' | 'odd' | 'even'>('all');
   const [reverse, setReverse] = useState(false);
   const [markups, setMarkups] = useState(S.markups ?? true);
-  const [paper, setPaper] = useState(S.paper || 'A4');
+  // (paper, colour and sides are the printer's: set once it is known - its own defaults, or what
+  // was chosen for it; up to 0.15.0 one set for all printers, from the printer used last)
+  const [paper, setPaper] = useState('A4');
   const [orient, setOrient] = useState<PrintOpts['orient']>(S.orient || 'auto');
   const [scale, setScale] = useState<PrintOpts['scale']>(S.scale || 'fit');
   const [pct, setPct] = useState(S.pct || 100);
   const [marginMm, setMarginMm] = useState(S.marginMm ?? 5);
-  const [color, setColor] = useState(S.color ?? true);
-  const [duplex, setDuplex] = useState<NonNullable<PrintSettings['duplex']>>(S.duplex || 'simplex');
+  const [color, setColor] = useState(true);
+  const [duplex, setDuplex] = useState<NonNullable<PrintSettings['duplex']>>('simplex');
   const [send, setSend] = useState<NonNullable<PrintSettings['send']>>(S.send || 'auto');
   /** Cancel pressed while the pictures are being made (or a big print file is) */
   const stop = useRef(false);
@@ -97,12 +107,43 @@ export function PrintDlg(p: Props) {
   const view = doc.visRects.get(p.page) ?? null;
 
   useEffect(() => {
-    // the printer chosen earlier in this run, else Windows' default printer
-    void Promise.all([gcc.printers(), gcc.sessionPrinter().catch(() => '')]).then(([l, last]) => {
+    // the printer chosen earlier in this run (unless Windows' default was changed since), else Windows' default printer
+    void Promise.all([gcc.printers(), gcc.sessionPrinter().catch(() => null)]).then(([l, last]) => {
       setPrinters(l);
-      setPrinter((cur) => (cur && l.some((x) => x.name === cur) ? cur : l.some((x) => x.name === last) ? last : (l.find((x) => x.isDefault) || l[0])?.name || ''));
+      setPrinter((cur) => pickPrinter(l, cur, last));
     }).catch(() => {});
   }, []);
+
+  // the picked printer's own papers, sides and colour, and its defaults (read from Windows: a few
+  // seconds for some drivers). Shown: what was chosen for that printer, else its defaults - for
+  // each printer picked, never the one before's (P2). undefined: being read; null: not known.
+  const [caps, setCaps] = useState<PrinterCaps | null | undefined>(undefined);
+  /** what was changed by hand since this printer was picked: left alone when its settings arrive */
+  const touched = useRef(new Set<'paper' | 'duplex' | 'color'>());
+  useEffect(() => {
+    if (!printer) return;
+    touched.current = new Set();
+    const saved = S.printers?.[printer];
+    const apply = (c: PrinterCaps | null) => {
+      const ch = choiceFor(c, saved);
+      if (!touched.current.has('paper')) setPaper(ch.paper);
+      if (!touched.current.has('duplex')) setDuplex(ch.duplex);
+      if (!touched.current.has('color')) setColor(ch.color);
+      // (what the printer can't do is never left chosen)
+      const v = viewOf(c);
+      if (!v.canDuplex) setDuplex('simplex');
+      if (!v.canColor) setColor(false);
+    };
+    let live = true;
+    setCaps(undefined);
+    apply(null);
+    void gcc.printerCaps(printer).catch(() => null).then((c) => { if (!live) return; setCaps(c); apply(c); });
+    return () => { live = false; };
+  }, [printer]);
+  const choosePaper = (v: string) => { touched.current.add('paper'); setPaper(v); };
+  const chooseDuplex = (v: NonNullable<PrintSettings['duplex']>) => { touched.current.add('duplex'); setDuplex(v); };
+  const chooseColor = (v: boolean) => { touched.current.add('color'); setColor(v); };
+  const can = viewOf(caps);
 
   // the pages, in print order
   const pages = useMemo(() => {
@@ -118,9 +159,17 @@ export function PrintDlg(p: Props) {
     paper: paper === 'page' ? null : paperDef, orient, scale, pct, margin: marginMm * MM, markups,
     send, gray: !color,
   };
+  /** what is about the document: kept for all printers */
+  const layout = (): PrintSettings => ({ printers: S.printers, orient, scale, pct, marginMm, markups, send });
+  /** printed: the layout, and paper / sides / colour for this printer (what differs from its defaults) */
   const keep = (): PrintSettings => {
-    if (printer) void gcc.sessionPrinter(printer).catch(() => {});
-    return { paper, orient, scale, pct, marginMm, markups, color, duplex, send };
+    if (printer) void gcc.sessionPrinter(printer, printers?.find((x) => x.isDefault)?.name ?? '').catch(() => {});
+    // (its settings not read yet: what was changed by hand is added to what was kept for it; not
+    // readable at all: all three kept for it)
+    const now = { paper, duplex, color };
+    const kept = caps !== undefined || !printer ? rememberFor(S.printers, printer, caps, now)
+      : touched.current.size ? { ...S.printers, [printer]: { ...S.printers?.[printer], ...Object.fromEntries([...touched.current].map((k) => [k, now[k]])) } } : S.printers;
+    return { ...layout(), printers: kept };
   };
   useEffect(() => { if (sheet >= pages.length) setSheet(Math.max(0, pages.length - 1)); }, [pages.length]);
 
@@ -265,9 +314,22 @@ export function PrintDlg(p: Props) {
       void gcc.dropTemp([vec.path]).catch(() => {});
     }
   };
+  /** the same print: this file as it is now, these pages, this printer, these settings */
+  const printKey = () => JSON.stringify([doc.id, pages, pages.map((i) => doc.crev[i]), printer, copies, collate, color, duplex, opts.region, paper, orient, scale, pct, marginMm, markups, send]);
+  /**
+   * Print: the print file is made here (progress, Cancel); then the panel closes and the file is
+   * handed to the printer in the background (P1 - up to 0.15.0 the panel waited for Windows to say
+   * the job was in the printer's queue: ~170 s on a network copier, and nothing else could be done).
+   * A note in the corner says how it went; the same print can't be sent again while it goes.
+   */
   const go = async (dialog = false) => {
     if (listBad) return;
     if (!pages.length) { p.toast(t('No pages to print – check the page numbers.'), 'info'); return; }
+    const pr = printers?.find((x) => x.name === printer);
+    const where = pr?.displayName || printer || t('the printer');
+    const key = printKey();
+    const still = () => p.toast(t('This print is still being sent to {where} – wait for it before printing it again.', { where }), 'info', undefined, 8000);
+    if (handoffRunning(key)) { still(); return; }
     p.save(keep());
     stop.current = false;
     try {
@@ -275,26 +337,26 @@ export function PrintDlg(p: Props) {
       const m = await make();
       if (!m) { setBusy(null); if (stop.current) p.toast(t('The print was stopped.'), 'info'); return; }
       const f = m.path;
-      step(dialog ? t('Opening the Windows print dialog…') : t('Sending to the printer…'));
-      const t0 = Date.now();
       // (the job's paper and orientation: the first sheet's - also with "Same as each page",
       // where it is that page's own size: a print job given no paper size is refused)
       const p0 = doc.pages[pages[0]];
       const first = sheetLayout(p0.w, p0.h, opts.region, opts);
-      const r = await gcc.printRun(f, { deviceName: printer, copies, collate, color, duplex, sheet: { w: first.W, h: first.H }, sheets: pages.length, dialog });
-      gcc.log(`print: handed to ${printer || 'the printer'} in ${Date.now() - t0} ms (${r.ok ? 'ok' : r.reason})`);
-      if (!r.ok) {
-        setBusy(null);
-        if (/cancel/i.test(r.reason)) return;
-        p.toast(r.reason ? t('Printing failed: {reason}.', { reason: r.reason }) : t('Printing failed.'), 'err');
-        return;
-      }
-      p.close();
-      const pr = printers?.find((x) => x.name === printer);
+      const job = { deviceName: printer, copies, collate, color, duplex, sheet: { w: first.W, h: first.H }, sheets: pages.length, dialog };
       const how = m.pictures ? (m.pictures === pages.length ? (pages.length === 1 ? t('as a picture') : t('as pictures')) : t('{n} as pictures', { n: m.pictures })) : '';
       const what = copies > 1 ? t('{pages} × {copies}', { pages: tn(pages.length, '{n} page', '{n} pages'), copies }) : tn(pages.length, '{n} page', '{n} pages');
-      const where = pr?.displayName || printer || t('the printer');
-      p.toast(dialog ? t('Sent to the printer.') : how ? t('{what} sent to {where} ({how}).', { what, where, how }) : t('{what} sent to {where}.', { what, where }), 'ok');
+      const started = handOff(key, async () => {
+        const t0 = Date.now();
+        const r = await gcc.printRun(f, job);
+        gcc.log(`print: handed to ${printer || 'the printer'} in ${Date.now() - t0} ms (${r.ok ? 'ok' : r.reason})`);
+        return r;
+      }, { toast: p.toast, endToast: p.endToast }, {
+        busy: dialog ? t('Opening the Windows print dialog…') : t('Sending to the printer…'),
+        done: dialog ? t('Sent to the printer.') : how ? t('{what} sent to {where} ({how}).', { what, where, how }) : t('{what} sent to {where}.', { what, where }),
+        failed: (reason) => (reason ? t('Printing failed: {reason}.', { reason }) : t('Printing failed.')),
+      });
+      // (the same print started meanwhile: this file isn't sent a second time)
+      if (!started) { void gcc.dropTemp([f]).catch(() => {}); setBusy(null); still(); return; }
+      p.close();
     } catch (e) { setBusy(null); p.fail(e); }
   };
   /** the picked printer's own preferences (tray, quality, finishing) - then Print here; where that
@@ -311,7 +373,8 @@ export function PrintDlg(p: Props) {
   };
   const savePdf = async () => {
     if (!pages.length || listBad) return;
-    p.save(keep());
+    // (not printed: nothing kept for the printer)
+    p.save(layout());
     const to = await gcc.saveDialog({ title: t('Save as PDF (as it would print)'), name: doc.name.replace(/\.pdf$/i, '') + ' (print).pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (!to) return;
     // (the open PDF itself: replaced by its print version while its tab still held the old one - F16)
@@ -327,6 +390,21 @@ export function PrintDlg(p: Props) {
       p.toast(t('Saved.'), 'ok', { label: t('Show'), run: () => void gcc.showInFolder(to).catch(p.fail) });
     } catch (e) { setBusy(null); p.fail(e); }
   };
+
+  // Enter = Print, the panel's default button (P3) - with Print's own conditions; not where Enter
+  // means something else (dlgutil.enterPrints: a button, a dropdown list, a bad number)
+  const canPrint = !busy && pages.length > 0 && !!printers?.length && !listBad;
+  const onEnter = useRef<(e: KeyboardEvent) => void>(() => {});
+  onEnter.current = (e) => {
+    if (!enterPrints(e, '.printdlg') || !canPrint) return;
+    e.preventDefault();
+    void go(false);
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => onEnter.current(e);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
 
   const seg = <T extends string>(v: T, set: (x: T) => void, items: [T, string, string?][]) => (
     <div className="seg full">{items.map(([k, label, title]) => <button key={k} title={title} className={v === k ? 'on' : ''} onClick={() => set(k)}>{label}</button>)}</div>
@@ -353,6 +431,7 @@ export function PrintDlg(p: Props) {
               {printers?.map((x) => <option key={x.name} value={x.name}>{x.isDefault ? t('{name}  (default)', { name: x.displayName }) : x.displayName}</option>)}
             </select>
             {pr?.description && <div className="faint small">{pr.description}</div>}
+            {printer && caps === undefined && <div className="faint small"><span className="dot busy" /> {t('Reading the settings of {name}…', { name: pr?.displayName || printer })}</div>}
             <div className="pd-row">
               <label>{t('Copies')}</label>
               <NumIn className="input num" min={1} max={999} int value={copies} onChange={setCopies} />
@@ -380,8 +459,9 @@ export function PrintDlg(p: Props) {
             <h4>{t('Paper and size')}</h4>
             <div className="pd-row">
               <label>{t('Paper')}</label>
-              <select className="input" value={paper} onChange={(e) => setPaper(e.target.value)}>
-                {PAPERS.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+              <select className="input" value={paper} onChange={(e) => choosePaper(e.target.value)}>
+                {/* (the papers this printer takes - all where that isn't known) */}
+                {PAPERS.filter((x) => can.papers.includes(x.name) || x.name === paper).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
                 <option value="page">{pageSize ? t('Same as each page ({size})', { size: pageSize }) : t('Same as each page')}</option>
               </select>
             </div>
@@ -402,14 +482,16 @@ export function PrintDlg(p: Props) {
               ['vector', t('As they are'), t('Every sheet exactly as it is: sharpest, but big scans and dense drawings can take a long time to print')],
               ['picture', t('Pictures'), t('Every sheet as one picture (300 dpi): quickest for printers, text a touch less sharp (Save as PDF too)')],
             ])}</div>
-            <div className="pd-row"><label>{t('Colour')}</label>{seg<'c' | 'g'>(color ? 'c' : 'g', (v) => setColor(v === 'c'), [['c', tc('print choice', 'Colour')], ['g', t('Black & white')]])}</div>
+            <div className="pd-row"><label>{t('Colour')}</label>{seg<'c' | 'g'>(color ? 'c' : 'g', (v) => chooseColor(v === 'c'), can.canColor ? [['c', tc('print choice', 'Colour')], ['g', t('Black & white')]] : [['g', t('Black & white')]])}</div>
             {/* (black & white is the printer's: the preview shows it, a PDF saved here keeps its colours
                 - only sheets sent as pictures are made grey) */}
             {!color && <div className="pd-row"><label /><span className="faint small">{send === 'picture' ? t('Save as PDF makes grey pictures of the sheets too.') : t('The printer prints in black & white; Save as PDF keeps the colours.')}</span></div>}
             <div className="pd-row">
               <label>{t('Sides')}</label>
-              <select className="input" value={duplex} onChange={(e) => setDuplex(e.target.value as typeof duplex)}>
-                <option value="simplex">{t('One-sided')}</option><option value="longEdge">{t('Two-sided, flip on long edge')}</option><option value="shortEdge">{t('Two-sided, flip on short edge')}</option>
+              <select className="input" value={duplex} onChange={(e) => chooseDuplex(e.target.value as typeof duplex)}>
+                <option value="simplex">{t('One-sided')}</option>
+                {/* (two-sided only on a printer that can) */}
+                {can.canDuplex && <><option value="longEdge">{t('Two-sided, flip on long edge')}</option><option value="shortEdge">{t('Two-sided, flip on short edge')}</option></>}
               </select>
             </div>
           </section>

@@ -8744,6 +8744,15 @@
   ]
  },
  {
+  "k": "Reading the settings of {name}…",
+  "vars": [
+   "name"
+  ],
+  "at": [
+   "src/ui/PrintDlg.tsx"
+  ]
+ },
+ {
   "k": "Reading the table…",
   "vars": [],
   "at": [
@@ -12624,6 +12633,15 @@
   "vars": [],
   "at": [
    "src/engine/mu.ts"
+  ]
+ },
+ {
+  "k": "This print is still being sent to {where} – wait for it before printing it again.",
+  "vars": [
+   "where"
+  ],
+  "at": [
+   "src/ui/PrintDlg.tsx"
   ]
  },
  {

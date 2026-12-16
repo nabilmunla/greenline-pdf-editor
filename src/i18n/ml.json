@@ -1263,6 +1263,7 @@
  "Reading text… {n} of {total} pages": "ടെക്സ്റ്റ് വായിക്കുന്നു… {total} പേജുകളിൽ {n}",
  "Reading the area…": "ഭാഗം വായിക്കുന്നു…",
  "Reading the file…": "ഫയൽ വായിക്കുന്നു…",
+ "Reading the settings of {name}…": "{name}-ന്റെ ക്രമീകരണങ്ങൾ വായിക്കുന്നു…",
  "Reading the table…": "പട്ടിക വായിക്കുന്നു…",
  "Reading the text of {n} pages…": {
   "one": "{n} പേജിലെ ടെക്സ്റ്റ് വായിക്കുന്നു…",
@@ -1854,6 +1855,7 @@
  "This page is too heavy to draw": "ഈ പേജ് വരയ്ക്കാൻ കഴിയാത്തത്ര ഭാരമേറിയതാണ്",
  "This page isn't on screen – scroll to it first.": "ഈ പേജ് സ്ക്രീനിൽ ഇല്ല – ആദ്യം അതിലേക്ക് സ്ക്രോൾ ചെയ്യുക.",
  "This page's drawing can't be simplified (it isn't made of separate line pieces).": "ഈ പേജിന്റെ ഡ്രോയിംഗ് ലളിതമാക്കാൻ കഴിയില്ല (അത് വേറിട്ട വരകളുടെ കഷണങ്ങൾ കൊണ്ടല്ല നിർമ്മിച്ചിരിക്കുന്നത്).",
+ "This print is still being sent to {where} – wait for it before printing it again.": "ഈ പ്രിന്റ് ഇപ്പോഴും {where}-ലേക്ക് അയച്ചുകൊണ്ടിരിക്കുകയാണ് – വീണ്ടും പ്രിന്റ് ചെയ്യുന്നതിന് മുമ്പ് അത് പൂർത്തിയാകുന്നതുവരെ കാത്തിരിക്കുക.",
  "This version installs with its setup, not by itself (it brings a new version of its built-in browser). Close {app}, then run <1>{name}</1>{where} - your files and settings stay.": "ഈ പതിപ്പ് സ്വയം അല്ല, അതിന്റെ സെറ്റപ്പ് ഉപയോഗിച്ചാണ് ഇൻസ്റ്റാൾ ചെയ്യുന്നത് (ഇത് അതിന്റെ ബിൽറ്റ്-ഇൻ ബ്രൗസറിന്റെ ഒരു പുതിയ പതിപ്പ് കൊണ്ടുവരുന്നു). {app} അടയ്ക്കുക, തുടർന്ന് <1>{name}</1>{where} പ്രവർത്തിപ്പിക്കുക - നിങ്ങളുടെ ഫയലുകളും ക്രമീകരണങ്ങളും നിലനിൽക്കും.",
  "Those pages are already in {name} – to move them, drag them in the Pages panel.": "ആ പേജുകൾ ഇതിനകം {name}-ൽ ഉണ്ട് – അവ നീക്കാൻ, പേജുകൾ പാനലിൽ വലിച്ചിടുക.",
  "Those pages are in this file already – use Duplicate, or drag them in the Pages panel.": "ആ പേജുകൾ ഇതിനകം ഈ ഫയലിൽ ഉണ്ട് – ഡ്യൂപ്ലിക്കേറ്റ് ഉപയോഗിക്കുക, അല്ലെങ്കിൽ പേജുകൾ പാനലിൽ അവ വലിച്ചിടുക.",
